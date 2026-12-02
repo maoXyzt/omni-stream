@@ -114,6 +114,16 @@ active = true
 local = { root_path = "/var/lib/omni-stream", follow_symlinks = false }  # default true
 ```
 
+Local storage hides directories whose names start with `.` by default. The
+file API returns HTTP 404 for those directories and their contents, including
+through direct URLs. Dot-prefixed files remain visible and accessible. To
+show and access dot directories, set `hide_dot_directories = false` under
+`[storages.local]` or add it to the inline `local` table above.
+
+The rule checks names in the requested path. A symlink with a regular name
+can still reach a dot directory according to `follow_symlinks`. DuckDB
+queries and conversions retain access under their existing rules.
+
 > An explicit `s3.region` takes precedence; otherwise, `aws_profile` credentials
 > inherit the selected profile's region. Without a profile region,
 > `s3.region` defaults to `us-east-1`, which is fine for MinIO / LocalStack
