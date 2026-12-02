@@ -160,12 +160,19 @@ impl LocalFsBackend {
     key: &str,
     metadata: &std::fs::Metadata,
   ) -> Result<(), AppError> {
-    if self.has_dot_leaf(key)
-      && (metadata.is_dir()
-        || (self.follow_symlinks
-          && metadata.is_symlink()
-          && fs::metadata(full).await.is_ok_and(|target| target.is_dir())))
-    {
+    if !self.has_dot_leaf(key) {
+      return Ok(());
+    }
+    let is_dir = if self.follow_symlinks && metadata.is_symlink() {
+      match fs::metadata(full).await {
+        Ok(target) => target.is_dir(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(AppError::Io(e)),
+      }
+    } else {
+      metadata.is_dir()
+    };
+    if is_dir {
       return Err(AppError::NotFound(key.to_string()));
     }
     Ok(())
@@ -861,6 +868,24 @@ mod tests {
       1
     );
     assert!(shown.get_file(key, GetOptions::default()).await.is_ok());
+    fs::remove_dir_all(dir).await.unwrap();
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn dot_symlink_mutations_distinguish_missing_targets_from_io_errors() {
+    let dir = tempdir();
+    fs::symlink("absent", dir.join(".dangling")).await.unwrap();
+    fs::symlink(".loop", dir.join(".loop")).await.unwrap();
+    let backend = LocalFsBackend::new(&dir, true, true);
+    assert!(matches!(
+      backend.delete_file(".dangling").await,
+      Err(AppError::Forbidden(_))
+    ));
+    assert!(matches!(
+      backend.delete_file(".loop").await,
+      Err(AppError::Io(_))
+    ));
     fs::remove_dir_all(dir).await.unwrap();
   }
 

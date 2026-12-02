@@ -95,27 +95,23 @@ pub async fn convert_handler(
   // (unknown storage → 404, follow_symlinks=false → 400 Unsupported).
   let target = sql_state.resolve(req.storage.as_deref())?;
 
-  // Existence check via the storage backend so we can return 409 before
-  // spinning up DuckDB at all.
   let backend = state.resolve(req.storage.as_deref())?;
-  match backend.stat(&output_key).await {
-    Ok(_) if !req.overwrite => {
-      return Err(AppError::Conflict(format!(
-        "output file already exists: '{output_key}'. \
-         Set overwrite=true to replace it."
-      )));
-    }
-    // File exists and overwrite is allowed — proceed.
-    Ok(_) => {}
-    // File does not exist — proceed.
-    Err(AppError::NotFound(_)) => {}
-    Err(AppError::Io(ref e)) if e.kind() == io::ErrorKind::NotFound => {}
-    // Any other stat error (auth failure, backend unavailable, …) → surface it.
-    Err(e) => return Err(e),
-  }
-
-  // Build the DuckDB-visible URIs for source and destination.
   let (in_uri, out_uri) = build_uris(target, key, &output_key)?;
+  // Local SQL can reach dot directories hidden by the file API.
+  let exists = match target {
+    SqlTarget::Local { .. } => tokio::fs::try_exists(&out_uri).await?,
+    SqlTarget::S3(_) => match backend.stat(&output_key).await {
+      Ok(_) => true,
+      Err(AppError::NotFound(_)) => false,
+      Err(AppError::Io(e)) if e.kind() == io::ErrorKind::NotFound => false,
+      Err(e) => return Err(e),
+    },
+  };
+  if exists && !req.overwrite {
+    return Err(AppError::Conflict(format!(
+      "output file already exists: '{output_key}'. Set overwrite=true to replace it."
+    )));
+  }
 
   // Conversions use a separate thread count (typically 1) so the per-thread
   // non-spillable Parquet row-group write buffer (~64 MiB × threads) fits
@@ -454,8 +450,8 @@ mod tests {
     )
   }
 
-  fn sql_state_local(root: &std::path::Path, follow_symlinks: bool) -> Arc<SqlState> {
-    let cfg = crate::config::Config {
+  fn local_config(root: &std::path::Path, follow_symlinks: bool) -> crate::config::Config {
+    crate::config::Config {
       server: Default::default(),
       storages: vec![StorageConfig {
         name: "t".into(),
@@ -473,8 +469,11 @@ mod tests {
       thumbnails: Default::default(),
       transcoding: Default::default(),
       sql: SqlConfig::default(),
-    };
-    Arc::new(SqlState::from_config(&cfg))
+    }
+  }
+
+  fn sql_state_local(root: &std::path::Path, follow_symlinks: bool) -> Arc<SqlState> {
+    Arc::new(SqlState::from_config(&local_config(root, follow_symlinks)))
   }
 
   fn tmp_root() -> PathBuf {
@@ -631,14 +630,38 @@ mod tests {
 
   #[tokio::test]
   async fn rejects_conflict_when_output_exists() {
-    // Verify the Conflict variant maps to the right HTTP status.
-    let err = AppError::Conflict(
-      "output file already exists: 'exists.parquet'. Set overwrite=true to replace it.".into(),
+    use axum::response::IntoResponse;
+
+    let root = tmp_root();
+    let private = root.join(".private");
+    tokio::fs::create_dir_all(&private).await.unwrap();
+    tokio::fs::write(private.join("data.csv"), b"id\n1\n")
+      .await
+      .unwrap();
+    let output = private.join("data.parquet");
+    tokio::fs::write(&output, b"original output").await.unwrap();
+    let cfg = local_config(&root, true);
+    let registry = crate::storage::factory::create_registry(&cfg)
+      .await
+      .unwrap();
+    let state = AppState::new(
+      registry,
+      None,
+      None,
+      Arc::new("test".into()),
+      true,
+      true,
+      true,
     );
-    assert_eq!(
-      err.to_string(),
-      "conflict: output file already exists: 'exists.parquet'. Set overwrite=true to replace it."
-    );
+    let err = convert_handler(
+      State(state),
+      Extension(Arc::new(SqlState::from_config(&cfg))),
+      req(".private/data.csv", false),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.into_response().status(), StatusCode::CONFLICT);
+    assert_eq!(tokio::fs::read(output).await.unwrap(), b"original output");
   }
 
   #[tokio::test]
@@ -694,29 +717,10 @@ mod tests {
     let _ = std::fs::remove_file(&parquet_path);
 
     let sql_st = sql_state_local(&root, true);
-    // We need a real backend for the stat check.
-    use crate::config::{Config, LocalConfig, SqlConfig, StorageConfig, StorageType};
-    use crate::storage::factory::create_registry;
-    let cfg = Config {
-      server: Default::default(),
-      storages: vec![StorageConfig {
-        name: "t".into(),
-        r#type: StorageType::Local,
-        active: true,
-        writeable: false,
-        s3: None,
-        local: Some(LocalConfig {
-          root_path: root.clone(),
-          follow_symlinks: true,
-          hide_dot_directories: true,
-        }),
-      }],
-      auth: Default::default(),
-      thumbnails: Default::default(),
-      transcoding: Default::default(),
-      sql: SqlConfig::default(),
-    };
-    let reg = create_registry(&cfg).await.unwrap();
+    let cfg = local_config(&root, true);
+    let reg = crate::storage::factory::create_registry(&cfg)
+      .await
+      .unwrap();
     let state = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
 
     // POST → 202 + job_id
@@ -748,28 +752,10 @@ mod tests {
     std::fs::write(&tsv_path, b"id\tname\n1\talice\n2\tbob\n").unwrap();
     let _ = std::fs::remove_file(&parquet_path);
 
-    use crate::config::{Config, LocalConfig, SqlConfig, StorageConfig, StorageType};
-    use crate::storage::factory::create_registry;
-    let cfg = Config {
-      server: Default::default(),
-      storages: vec![StorageConfig {
-        name: "t".into(),
-        r#type: StorageType::Local,
-        active: true,
-        writeable: false,
-        s3: None,
-        local: Some(LocalConfig {
-          root_path: root.clone(),
-          follow_symlinks: true,
-          hide_dot_directories: true,
-        }),
-      }],
-      auth: Default::default(),
-      thumbnails: Default::default(),
-      transcoding: Default::default(),
-      sql: SqlConfig::default(),
-    };
-    let reg = create_registry(&cfg).await.unwrap();
+    let cfg = local_config(&root, true);
+    let reg = crate::storage::factory::create_registry(&cfg)
+      .await
+      .unwrap();
     let state = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
     let sql_st = sql_state_local(&root, true);
 
