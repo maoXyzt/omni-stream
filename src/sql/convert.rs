@@ -462,7 +462,7 @@ mod tests {
         local: Some(LocalConfig {
           root_path: root.to_path_buf(),
           follow_symlinks,
-          hide_dot_directories: true,
+          hide_dot_entries: true,
         }),
       }],
       auth: Default::default(),

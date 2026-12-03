@@ -121,7 +121,7 @@ local = { root_path = "/var/lib/omni-stream", follow_symlinks = false }  # 默�
 
 本地存储默认隐藏名称以 `.` 开头的文件和目录。通过文件 API 访问 `.env` 或
 `.git/config` 等路径时会返回 HTTP 404。要显示和访问这些条目，
-在 `[storages.local]` 下设置 `hide_dot_directories = false`，或将其加到上方的
+在 `[storages.local]` 下设置 `hide_dot_entries = false`，或将其加到上方的
 内联 `local` 表中。
 
 这条规则检查请求路径中的名称。普通名称的符号链接仍可按照 `follow_symlinks` 的配置访问

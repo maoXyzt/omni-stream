@@ -249,7 +249,7 @@ async fn build_one(entry: &StorageConfig) -> anyhow::Result<Arc<dyn StorageBacke
       Arc::new(LocalFsBackend::new(
         local.root_path.clone(),
         local.follow_symlinks,
-        local.hide_dot_directories,
+        local.hide_dot_entries,
       ))
     }
   };

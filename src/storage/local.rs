@@ -115,16 +115,16 @@ impl ListingCache {
 pub struct LocalFsBackend {
   root: PathBuf,
   follow_symlinks: bool,
-  hide_dot_directories: bool,
+  hide_dot_entries: bool,
   cache: Arc<ListingCache>,
 }
 
 impl LocalFsBackend {
-  pub fn new(root: impl Into<PathBuf>, follow_symlinks: bool, hide_dot_directories: bool) -> Self {
+  pub fn new(root: impl Into<PathBuf>, follow_symlinks: bool, hide_dot_entries: bool) -> Self {
     Self {
       root: root.into(),
       follow_symlinks,
-      hide_dot_directories,
+      hide_dot_entries,
       cache: Arc::new(ListingCache::default()),
     }
   }
@@ -203,7 +203,7 @@ impl LocalFsBackend {
     let mut read = fs::read_dir(dir_path).await?;
     while let Some(entry) = read.next_entry().await? {
       let entry_path = entry.path();
-      if self.hide_dot_directories && entry_path.file_name().is_some_and(starts_with_dot) {
+      if self.hide_dot_entries && entry_path.file_name().is_some_and(starts_with_dot) {
         continue;
       }
       let (is_dir, is_symlink) = self.quick_is_dir(&entry, &entry_path).await?;
@@ -260,7 +260,7 @@ impl LocalFsBackend {
 
   fn resolve(&self, path: &str) -> Result<PathBuf, AppError> {
     let full = safe_join(&self.root, path)?;
-    if self.hide_dot_directories
+    if self.hide_dot_entries
       && Path::new(path.trim_start_matches('/'))
         .components()
         .any(|component| matches!(component, Component::Normal(name) if starts_with_dot(name)))

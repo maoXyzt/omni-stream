@@ -116,7 +116,7 @@ local = { root_path = "/var/lib/omni-stream", follow_symlinks = false }  # defau
 
 Local storage hides files and directories whose names start with `.` by default.
 The file API returns HTTP 404 for paths such as `.env` and `.git/config`. To
-show and access these entries, set `hide_dot_directories = false` under
+show and access these entries, set `hide_dot_entries = false` under
 `[storages.local]` or add it to the inline `local` table above.
 
 The rule checks names in the requested path. A symlink with a regular name

@@ -68,7 +68,7 @@ type = "local"       # required
 [storages.local]
 root_path = "/var/lib/omni-stream"  # required; absolute or ~-prefixed, no ".." traversal
 # follow_symlinks = true            # default; false → symlinks surfaced as entries, reads Forbidden
-# hide_dot_directories = true      # default; false → list and allow file API access to dot-prefixed files and directories
+# hide_dot_entries = true           # default; false → list and allow file API access to dot-prefixed files and directories
 
 # ---- Thumbnails (on-demand WebP cache; disabled by default) ---------------
 # When off, the grid falls back to /api/proxy originals and /api/thumb returns
