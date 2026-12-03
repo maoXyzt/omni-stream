@@ -438,7 +438,7 @@ mod tests {
     let mut ds = lance::Dataset::write(reader, dataset.to_str().unwrap(), None)
       .await
       .unwrap();
-    let storage = Arc::new(LocalFsBackend::new(dir.path(), false));
+    let storage = Arc::new(LocalFsBackend::new(dir.path(), false, true));
     let query = PageQuery {
       physical: false,
       schema_only: false,
@@ -534,7 +534,7 @@ mod tests {
     tokio::fs::symlink("../sibling", root.join("part"))
       .await
       .unwrap();
-    let backend = LocalFsBackend::new(dir.path(), true);
+    let backend = LocalFsBackend::new(dir.path(), true, true);
     assert!(matches!(
       backend
         .check_read_scope("preview.lance", "preview.lance/part")
@@ -542,7 +542,7 @@ mod tests {
       Err(AppError::Forbidden(_))
     ));
     for follow in [true, false] {
-      let backend = LocalFsBackend::new(dir.path(), follow);
+      let backend = LocalFsBackend::new(dir.path(), follow, true);
       assert!(matches!(
         backend
           .get_scoped_file("preview.lance", "preview.lance/part", Default::default())

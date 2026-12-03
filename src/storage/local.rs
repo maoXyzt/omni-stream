@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::io::SeekFrom;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -114,14 +115,16 @@ impl ListingCache {
 pub struct LocalFsBackend {
   root: PathBuf,
   follow_symlinks: bool,
+  hide_dot_directories: bool,
   cache: Arc<ListingCache>,
 }
 
 impl LocalFsBackend {
-  pub fn new(root: impl Into<PathBuf>, follow_symlinks: bool) -> Self {
+  pub fn new(root: impl Into<PathBuf>, follow_symlinks: bool, hide_dot_directories: bool) -> Self {
     Self {
       root: root.into(),
       follow_symlinks,
+      hide_dot_directories,
       cache: Arc::new(ListingCache::default()),
     }
   }
@@ -134,8 +137,8 @@ impl LocalFsBackend {
   ) -> Result<StorageResponse, AppError> {
     let storage = self.root.clone();
     let follow = self.follow_symlinks;
-    let scope_key = safe_join(Path::new(""), scope)?;
-    let member_key = safe_join(Path::new(""), path)?;
+    let scope_key = self.resolve_at(Path::new(""), scope)?;
+    let member_key = self.resolve_at(Path::new(""), path)?;
     let file = tokio::task::spawn_blocking(move || {
       use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
       use cap_std::{
@@ -189,6 +192,9 @@ impl LocalFsBackend {
     })?);
     let metadata = file.metadata().await?;
     if metadata.is_dir() {
+      if self.has_dot_leaf(path) {
+        return Err(AppError::NotFound(path.to_string()));
+      }
       return Err(AppError::Unsupported(format!(
         "path is a directory: {path}"
       )));
@@ -229,12 +235,53 @@ impl LocalFsBackend {
     })
   }
 
-  async fn leaf_metadata(&self, full: &Path) -> std::io::Result<std::fs::Metadata> {
-    if self.follow_symlinks {
+  async fn leaf_metadata(&self, full: &Path, key: &str) -> Result<std::fs::Metadata, AppError> {
+    let metadata = if self.follow_symlinks {
       fs::metadata(full).await
     } else {
       fs::symlink_metadata(full).await
     }
+    .map_err(|err| match err.kind() {
+      std::io::ErrorKind::NotFound => AppError::NotFound(key.to_string()),
+      _ => AppError::Io(err),
+    })?;
+    if metadata.is_dir() && self.has_dot_leaf(key) {
+      return Err(AppError::NotFound(key.to_string()));
+    }
+    Ok(metadata)
+  }
+
+  fn has_dot_leaf(&self, key: &str) -> bool {
+    self.hide_dot_directories
+      && Path::new(key.trim_start_matches('/'))
+        .file_name()
+        .is_some_and(starts_with_dot)
+  }
+
+  // Mutations inspect the leaf without following links. Only probe a
+  // dot-prefixed link's target to classify it as in the read paths.
+  async fn check_mutation_leaf(
+    &self,
+    full: &Path,
+    key: &str,
+    metadata: &std::fs::Metadata,
+  ) -> Result<(), AppError> {
+    if !self.has_dot_leaf(key) {
+      return Ok(());
+    }
+    let is_dir = if self.follow_symlinks && metadata.is_symlink() {
+      match fs::metadata(full).await {
+        Ok(target) => target.is_dir(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(AppError::Io(e)),
+      }
+    } else {
+      metadata.is_dir()
+    };
+    if is_dir {
+      return Err(AppError::NotFound(key.to_string()));
+    }
+    Ok(())
   }
 
   /// Cheap is_dir probe used during listing. Reads `d_type` from the
@@ -277,13 +324,7 @@ impl LocalFsBackend {
   /// need the same pre-flight check before they touch the cache or scan.
   async fn validate_dir(&self, prefix: &str) -> Result<PathBuf, AppError> {
     let dir_path = self.resolve(prefix)?;
-    let metadata = match self.leaf_metadata(&dir_path).await {
-      Ok(m) => m,
-      Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-        return Err(AppError::NotFound(prefix.to_string()));
-      }
-      Err(e) => return Err(AppError::Io(e)),
-    };
+    let metadata = self.leaf_metadata(&dir_path, prefix).await?;
     if !metadata.is_dir() {
       return Err(AppError::Unsupported(format!("not a directory: {prefix}")));
     }
@@ -306,6 +347,10 @@ impl LocalFsBackend {
     while let Some(entry) = read.next_entry().await? {
       let entry_path = entry.path();
       let (is_dir, is_symlink) = self.quick_is_dir(&entry, &entry_path).await?;
+      if self.hide_dot_directories && is_dir && entry_path.file_name().is_some_and(starts_with_dot)
+      {
+        continue;
+      }
       let key = self.relative_key(&entry_path, is_dir);
       keys.push((key, is_dir, is_symlink));
     }
@@ -358,7 +403,23 @@ impl LocalFsBackend {
   }
 
   fn resolve(&self, path: &str) -> Result<PathBuf, AppError> {
-    safe_join(&self.root, path)
+    self.resolve_at(&self.root, path)
+  }
+
+  fn resolve_at(&self, root: &Path, path: &str) -> Result<PathBuf, AppError> {
+    let full = safe_join(root, path)?;
+    if self.hide_dot_directories
+      && Path::new(path.trim_start_matches('/'))
+        .parent()
+        .is_some_and(|parent| {
+          parent
+            .components()
+            .any(|component| matches!(component, Component::Normal(name) if starts_with_dot(name)))
+        })
+    {
+      return Err(AppError::NotFound(path.to_string()));
+    }
+    Ok(full)
   }
 
   fn relative_key(&self, full: &Path, is_dir: bool) -> String {
@@ -373,6 +434,10 @@ impl LocalFsBackend {
       rel
     }
   }
+}
+
+fn starts_with_dot(name: &OsStr) -> bool {
+  name.as_encoded_bytes().starts_with(b".")
 }
 
 fn parse_range(header: &str, total_size: u64) -> Result<(u64, u64), AppError> {
@@ -466,8 +531,8 @@ impl StorageBackend for LocalFsBackend {
   #[cfg(feature = "lance")]
   async fn check_read_scope(&self, root: &str, member: &str) -> Result<(), AppError> {
     let storage_root = fs::canonicalize(&self.root).await?;
-    let dataset_key = safe_join(&storage_root, root)?;
-    let member_key = safe_join(&storage_root, member)?;
+    let dataset_key = self.resolve_at(&storage_root, root)?;
+    let member_key = self.resolve_at(&storage_root, member)?;
     let dataset = fs::canonicalize(&dataset_key).await?;
     let path = fs::canonicalize(&member_key).await?;
     if !dataset.starts_with(&storage_root)
@@ -577,13 +642,7 @@ impl StorageBackend for LocalFsBackend {
 
   async fn stat(&self, path: &str) -> Result<FileMeta, AppError> {
     let full = self.resolve(path)?;
-    let metadata = match self.leaf_metadata(&full).await {
-      Ok(m) => m,
-      Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-        return Err(AppError::NotFound(path.to_string()));
-      }
-      Err(e) => return Err(AppError::Io(e)),
-    };
+    let metadata = self.leaf_metadata(&full, path).await?;
 
     let is_dir = metadata.is_dir();
     let content_type = if is_dir {
@@ -618,6 +677,7 @@ impl StorageBackend for LocalFsBackend {
     // always refused, regardless of `follow_symlinks`.
     match fs::symlink_metadata(&full).await {
       Ok(m) => {
+        self.check_mutation_leaf(&full, path, &m).await?;
         if m.file_type().is_symlink() {
           return Err(AppError::Forbidden(format!(
             "refusing to write through a symlink: {path}"
@@ -685,6 +745,7 @@ impl StorageBackend for LocalFsBackend {
       }
       Err(e) => return Err(AppError::Io(e)),
     };
+    self.check_mutation_leaf(&full, path, &meta).await?;
     if meta.file_type().is_symlink() {
       return Err(AppError::Forbidden(format!(
         "refusing to delete a symlink: {path}"
@@ -711,6 +772,9 @@ impl StorageBackend for LocalFsBackend {
       }
       Err(e) => return Err(AppError::Io(e)),
     };
+    self
+      .check_mutation_leaf(&from_full, from, &from_meta)
+      .await?;
     if from_meta.file_type().is_symlink() {
       return Err(AppError::Forbidden(format!(
         "refusing to move a symlink: {from}"
@@ -724,6 +788,7 @@ impl StorageBackend for LocalFsBackend {
 
     match fs::symlink_metadata(&to_full).await {
       Ok(m) => {
+        self.check_mutation_leaf(&to_full, to, &m).await?;
         if m.file_type().is_symlink() {
           return Err(AppError::Forbidden(format!(
             "refusing to overwrite a symlink: {to}"
@@ -784,7 +849,7 @@ mod tests {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("part");
     fs::write(&path, b"abcdef").await.unwrap();
-    let storage = LocalFsBackend::new(dir.path(), true);
+    let storage = LocalFsBackend::new(dir.path(), true, true);
     let response = storage
       .get_file(
         "part",
@@ -810,11 +875,179 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn dot_directories_are_filtered_before_pagination() {
+    let dir = tempdir();
+    for i in 0..LIST_PAGE_SIZE - 1 {
+      std::fs::create_dir(dir.join(format!("visible-{i:04}"))).unwrap();
+    }
+    std::fs::create_dir_all(dir.join("visible-0000/.nested")).unwrap();
+    std::fs::create_dir(dir.join(".private")).unwrap();
+    seed_files(&dir, &[".env"]);
+
+    let hidden = LocalFsBackend::new(&dir, true, true);
+    let root = hidden.list_files("", None).await.unwrap();
+    assert_eq!(root.entries.len(), LIST_PAGE_SIZE);
+    assert_eq!(root.entries[0].key, ".env");
+    assert!(!root.entries[0].is_dir);
+    assert_eq!(root.total_pages, Some(1));
+    assert!(root.next_token.is_none());
+    let walked = hidden.list_files_walking("", None, 1).await.unwrap();
+    assert_eq!(walked.entries.len(), LIST_PAGE_SIZE);
+    assert_eq!(walked.total_pages, Some(1));
+    assert!(walked.walked_tokens.is_empty());
+    assert!(
+      hidden
+        .list_files("visible-0000/", None)
+        .await
+        .unwrap()
+        .entries
+        .is_empty()
+    );
+
+    let shown = LocalFsBackend::new(&dir, true, false);
+    let root = shown.list_files("", None).await.unwrap();
+    assert!(root.entries.iter().any(|entry| entry.key == ".private/"));
+    assert_eq!(root.total_pages, Some(2));
+    assert!(root.next_token.is_some());
+    fs::remove_dir_all(dir).await.unwrap();
+  }
+
+  #[tokio::test]
+  async fn dot_directory_paths_are_rejected_before_mutation() {
+    let dir = tempdir();
+    let root = dir.join(".storage");
+    fs::create_dir_all(root.join("visible/.private"))
+      .await
+      .unwrap();
+    let key = "visible/.private/document.txt";
+    seed_files(&root, &[key, ".env", "public.txt"]);
+
+    let hidden = LocalFsBackend::new(&root, true, true);
+    let opts = PutOptions {
+      overwrite: true,
+      ..PutOptions::default()
+    };
+    assert!(hidden.stat("").await.unwrap().is_dir);
+    assert!(hidden.get_file(".env", GetOptions::default()).await.is_ok());
+    assert!(matches!(
+      hidden
+        .get_file("visible/.private", GetOptions::default())
+        .await,
+      Err(AppError::NotFound(_))
+    ));
+    #[cfg(feature = "lance")]
+    assert!(matches!(
+      hidden
+        .get_scoped_file("visible", key, GetOptions::default())
+        .await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden.list_files("visible/.private/", None).await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden.stat("visible/.private").await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden
+        .get_file("/visible//.private/./document.txt", GetOptions::default())
+        .await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden
+        .put_file("visible/.new/document.txt", Bytes::new(), opts.clone())
+        .await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden
+        .put_file("visible/.private", Bytes::new(), opts.clone())
+        .await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden.delete_file(key).await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden.move_file(key, "public.txt", opts.clone()).await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden.move_file("public.txt", key, opts).await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(!fs::try_exists(root.join("visible/.new")).await.unwrap());
+    assert_eq!(fs::read(root.join("public.txt")).await.unwrap(), b"x");
+    assert_eq!(fs::read(root.join(key)).await.unwrap(), b"x");
+
+    let shown = LocalFsBackend::new(&root, true, false);
+    assert_eq!(
+      shown
+        .list_files("visible/.private/", None)
+        .await
+        .unwrap()
+        .entries
+        .len(),
+      1
+    );
+    assert!(shown.get_file(key, GetOptions::default()).await.is_ok());
+    fs::remove_dir_all(dir).await.unwrap();
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn dot_symlink_mutations_distinguish_missing_targets_from_io_errors() {
+    let dir = tempdir();
+    fs::symlink("absent", dir.join(".dangling")).await.unwrap();
+    fs::symlink(".loop", dir.join(".loop")).await.unwrap();
+    let backend = LocalFsBackend::new(&dir, true, true);
+    assert!(matches!(
+      backend.delete_file(".dangling").await,
+      Err(AppError::Forbidden(_))
+    ));
+    assert!(matches!(
+      backend.delete_file(".loop").await,
+      Err(AppError::Io(_))
+    ));
+    fs::remove_dir_all(dir).await.unwrap();
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn dot_directory_policy_checks_link_names() {
+    let dir = tempdir();
+    fs::create_dir(dir.join(".private")).await.unwrap();
+    seed_files(&dir, &[".private/document.txt"]);
+    fs::symlink(".private", dir.join("alias")).await.unwrap();
+    fs::symlink(".private", dir.join(".alias")).await.unwrap();
+
+    let backend = LocalFsBackend::new(&dir, true, true);
+    let root = backend.list_files("", None).await.unwrap();
+    assert_eq!(root.entries.len(), 1);
+    assert_eq!(root.entries[0].key, "alias/");
+    assert!(
+      backend
+        .get_file("alias/document.txt", GetOptions::default())
+        .await
+        .is_ok()
+    );
+    assert!(matches!(
+      backend.delete_file(".alias").await,
+      Err(AppError::NotFound(_))
+    ));
+    fs::remove_dir_all(dir).await.unwrap();
+  }
+
+  #[tokio::test]
   async fn list_files_returns_sorted_single_page() {
     let dir = tempdir();
     // Insertion order intentionally not sorted so we exercise ordering.
     seed_files(&dir, &["c.txt", "a.txt", "b.txt"]);
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     let res = backend.list_files("", None).await.unwrap();
     let keys: Vec<&str> = res.entries.iter().map(|e| e.key.as_str()).collect();
@@ -831,7 +1064,7 @@ mod tests {
     for i in 0..total {
       std::fs::write(dir.join(format!("f-{i:06}.bin")), b"x").unwrap();
     }
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     let first = backend.list_files("", None).await.unwrap();
     assert_eq!(first.total_pages, Some(2));
@@ -854,7 +1087,7 @@ mod tests {
     for i in 0..total {
       std::fs::write(dir.join(format!("f-{i:06}.bin")), b"x").unwrap();
     }
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     // Baseline: walk via list_files twice.
     let p1 = backend.list_files("", None).await.unwrap();
@@ -875,7 +1108,7 @@ mod tests {
   async fn list_files_walking_skip_zero_matches_list_files() {
     let dir = tempdir();
     seed_files(&dir, &["a.txt", "b.txt", "c.txt"]);
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     let one_shot = backend.list_files("", None).await.unwrap();
     let walked = backend.list_files_walking("", None, 0).await.unwrap();
@@ -897,7 +1130,7 @@ mod tests {
     for i in 0..total {
       std::fs::write(dir.join(format!("f-{i:06}.bin")), b"x").unwrap();
     }
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
     let p1_token = backend.list_files("", None).await.unwrap().next_token;
 
     let walked = backend.list_files_walking("", None, 5).await.unwrap();
@@ -913,7 +1146,7 @@ mod tests {
   #[tokio::test]
   async fn list_files_total_pages_zero_for_empty_dir() {
     let dir = tempdir();
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     let res = backend.list_files("", None).await.unwrap();
     assert!(res.entries.is_empty());
@@ -930,7 +1163,7 @@ mod tests {
     // results, which would pass even if both calls re-scanned independently.
     let dir = tempdir();
     seed_files(&dir, &["a.txt", "b.txt", "c.txt"]);
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     let first = backend.list_files("", None).await.unwrap();
     assert_eq!(first.entries.len(), 3);
@@ -955,7 +1188,7 @@ mod tests {
     for i in 0..total {
       std::fs::write(dir.join(format!("f-{i:06}.bin")), b"x").unwrap();
     }
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     let _warm = backend.list_files("", None).await.unwrap();
     // Drop a single file to invalidate the snapshot for the would-be live
@@ -977,7 +1210,7 @@ mod tests {
     std::fs::create_dir_all(dir.join("a")).unwrap();
     std::fs::create_dir_all(dir.join("b")).unwrap();
     std::fs::write(dir.join("a").join("x.txt"), b"x").unwrap();
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     // Warm cache for both prefixes.
     let a1 = backend.list_files("a/", None).await.unwrap();
@@ -996,7 +1229,7 @@ mod tests {
   async fn list_files_cursor_returns_only_keys_after_token() {
     let dir = tempdir();
     seed_files(&dir, &["a.txt", "b.txt", "c.txt", "d.txt"]);
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     let res = backend
       .list_files("", Some("b.txt".to_string()))
@@ -1017,7 +1250,7 @@ mod tests {
     for name in &names {
       std::fs::write(dir.join(name), b"x").unwrap();
     }
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     let mut seen: Vec<String> = Vec::with_capacity(total);
     let mut token: Option<String> = None;
@@ -1053,7 +1286,7 @@ mod tests {
     // 200 OK instead.
     let dir = tempdir();
     std::fs::write(dir.join("empty.txt"), b"").unwrap();
-    let backend = LocalFsBackend::new(&dir, false);
+    let backend = LocalFsBackend::new(&dir, false, true);
 
     let resp = backend
       .get_file(
@@ -1082,7 +1315,7 @@ mod tests {
   #[tokio::test]
   async fn put_creates_new_file_and_nested_dirs() {
     let dir = tempdir();
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
 
     let meta = backend
       .put_file(
@@ -1104,7 +1337,7 @@ mod tests {
   async fn put_without_overwrite_conflicts_on_existing() {
     let dir = tempdir();
     seed_files(&dir, &["a.txt"]);
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
 
     let err = backend
       .put_file("a.txt", Bytes::from_static(b"new"), PutOptions::default())
@@ -1119,7 +1352,7 @@ mod tests {
   async fn put_with_overwrite_replaces() {
     let dir = tempdir();
     seed_files(&dir, &["a.txt"]);
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
 
     backend
       .put_file(
@@ -1138,7 +1371,7 @@ mod tests {
   #[tokio::test]
   async fn put_rejects_parent_traversal() {
     let dir = tempdir();
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
     let err = backend
       .put_file(
         "../escape.txt",
@@ -1154,7 +1387,7 @@ mod tests {
   async fn put_invalidates_listing_cache() {
     let dir = tempdir();
     seed_files(&dir, &["a.txt"]);
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
 
     // Warm the cache.
     let first = backend.list_files("", None).await.unwrap();
@@ -1174,7 +1407,7 @@ mod tests {
   async fn delete_removes_file_and_404s_when_missing() {
     let dir = tempdir();
     seed_files(&dir, &["a.txt"]);
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
 
     backend.delete_file("a.txt").await.expect("delete");
     assert!(!dir.join("a.txt").exists());
@@ -1187,7 +1420,7 @@ mod tests {
   async fn delete_refuses_directory() {
     let dir = tempdir();
     std::fs::create_dir(dir.join("d")).unwrap();
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
     let err = backend.delete_file("d").await.expect_err("dir");
     assert!(matches!(err, AppError::Unsupported(_)));
   }
@@ -1196,7 +1429,7 @@ mod tests {
   async fn move_renames_file() {
     let dir = tempdir();
     seed_files(&dir, &["a.txt"]);
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
 
     let meta = backend
       .move_file("a.txt", "sub/b.txt", PutOptions::default())
@@ -1214,7 +1447,7 @@ mod tests {
     // self-move is guarded against in the backend to avoid data loss.
     let dir = tempdir();
     std::fs::write(dir.join("a.txt"), b"keep").unwrap();
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
 
     backend
       .move_file(
@@ -1234,7 +1467,7 @@ mod tests {
   async fn move_conflicts_on_existing_target() {
     let dir = tempdir();
     seed_files(&dir, &["a.txt", "b.txt"]);
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
 
     let err = backend
       .move_file("a.txt", "b.txt", PutOptions::default())
@@ -1252,7 +1485,7 @@ mod tests {
     let dir = tempdir();
     std::fs::write(dir.join("real.txt"), b"orig").unwrap();
     std::os::unix::fs::symlink(dir.join("real.txt"), dir.join("link.txt")).unwrap();
-    let backend = LocalFsBackend::new(&dir, true);
+    let backend = LocalFsBackend::new(&dir, true, true);
 
     let err = backend
       .put_file(

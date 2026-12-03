@@ -120,6 +120,14 @@ active = true
 local = { root_path = "/var/lib/omni-stream", follow_symlinks = false }  # 默认 true
 ```
 
+本地存储默认隐藏名称以 `.` 开头的目录。文件 API 访问这些目录及其中的内容时返回
+HTTP 404，直接访问 URL 也适用。以点号开头的文件仍可显示和访问。要显示和访问点号目录，
+在 `[storages.local]` 下设置 `hide_dot_directories = false`，或将其加到上方的
+内联 `local` 表中。
+
+这条规则检查请求路径中的名称。普通名称的符号链接仍可按照 `follow_symlinks` 的配置访问
+点号目录。DuckDB 查询和转换沿用现有访问规则。
+
 > 显式 `s3.region` 优先；未配置时，`aws_profile` 凭据会继承所选 profile 的 region。
 > profile 未提供 region 时默认 `us-east-1`，对 MinIO / LocalStack / AWS us-east-1 桶都
 > 够用，可以省略。**只在两种情况下需要显式配置**：(1) 目标 AWS 桶的区域与

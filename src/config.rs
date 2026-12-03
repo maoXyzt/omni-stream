@@ -301,9 +301,16 @@ pub struct LocalConfig {
   // traversal) and reading them returns Forbidden.
   #[serde(default = "default_follow_symlinks")]
   pub follow_symlinks: bool,
+  /// Hide dot-prefixed directories from listings and deny file API access.
+  #[serde(default = "default_hide_dot_directories")]
+  pub hide_dot_directories: bool,
 }
 
 fn default_follow_symlinks() -> bool {
+  true
+}
+
+fn default_hide_dot_directories() -> bool {
   true
 }
 
@@ -542,6 +549,7 @@ impl Config {
         local: Some(LocalConfig {
           root_path,
           follow_symlinks: default_follow_symlinks(),
+          hide_dot_directories: default_hide_dot_directories(),
         }),
       }],
       auth: AuthConfig::default(),
@@ -833,6 +841,19 @@ mod tests {
     assert!(!cfg.storages.is_empty());
     let active = cfg.active_storage().expect("active");
     assert_eq!(active.r#type, StorageType::S3);
+    let local = cfg
+      .storages
+      .iter()
+      .find_map(|storage| storage.local.as_ref())
+      .expect("example local storage");
+    assert!(local.hide_dot_directories);
+  }
+
+  #[test]
+  fn local_storage_can_show_dot_directories() {
+    let local: LocalConfig =
+      toml::from_str("root_path = '/tmp'\nhide_dot_directories = false").expect("parse local");
+    assert!(!local.hide_dot_directories);
   }
 
   #[test]
@@ -921,6 +942,7 @@ local = { root_path = "/tmp" }
     let local = storage.local.as_ref().expect("local settings");
     assert_eq!(local.root_path, root);
     assert!(local.follow_symlinks);
+    assert!(local.hide_dot_directories);
     assert!(Config::for_local_root(PathBuf::new(), None).is_err());
   }
 
