@@ -296,7 +296,9 @@ pub struct LocalConfig {
   // traversal) and reading them returns Forbidden.
   #[serde(default = "default_follow_symlinks")]
   pub follow_symlinks: bool,
-  /// Hide dot-prefixed files and directories from listings and deny file API access.
+  /// Hide dot-prefixed entries from listings and reject file API requests with
+  /// a dot-prefixed path component. With `follow_symlinks = true`, requesting
+  /// `notes.txt` can still read `.env` through a `notes.txt -> .env` symlink.
   #[serde(default = "default_hide_dot_entries")]
   pub hide_dot_entries: bool,
 }

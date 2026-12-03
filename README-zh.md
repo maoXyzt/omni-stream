@@ -123,9 +123,12 @@ local = { root_path = "/var/lib/omni-stream", follow_symlinks = false }  # 默�
 `.git/config` 等路径时会返回 HTTP 404。要显示和访问这些条目，
 在 `[storages.local]` 下设置 `hide_dot_entries = false`，或将其加到上方的
 内联 `local` 表中。
+升级时，请将 `hide_dot_directories` 改名为 `hide_dot_entries` 并保留原值。
+如果配置中只有旧键，服务会采用默认值 `true`。
 
-这条规则检查请求路径中的名称。普通名称的符号链接仍可按照 `follow_symlinks` 的配置访问
-点号目录。DuckDB 查询和转换沿用现有访问规则。
+这条规则检查请求路径中的名称。启用 `follow_symlinks = true` 时，如果存在符号链接
+`notes.txt -> .env`，请求 `notes.txt` 就能读取 `.env`。指向点号目录的链接同理。
+DuckDB 查询和转换沿用现有访问规则。
 
 > 显式 `s3.region` 优先；未配置时，`aws_profile` 凭据会继承所选 profile 的 region。
 > profile 未提供 region 时默认 `us-east-1`，对 MinIO / LocalStack / AWS us-east-1 桶都
