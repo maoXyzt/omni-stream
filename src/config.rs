@@ -301,16 +301,18 @@ pub struct LocalConfig {
   // traversal) and reading them returns Forbidden.
   #[serde(default = "default_follow_symlinks")]
   pub follow_symlinks: bool,
-  /// Hide dot-prefixed directories from listings and deny file API access.
-  #[serde(default = "default_hide_dot_directories")]
-  pub hide_dot_directories: bool,
+  /// Hide dot-prefixed entries from listings and reject file API requests with
+  /// a dot-prefixed path component. With `follow_symlinks = true`, requesting
+  /// `notes.txt` can still read `.env` through a `notes.txt -> .env` symlink.
+  #[serde(default = "default_hide_dot_entries")]
+  pub hide_dot_entries: bool,
 }
 
 fn default_follow_symlinks() -> bool {
   true
 }
 
-fn default_hide_dot_directories() -> bool {
+fn default_hide_dot_entries() -> bool {
   true
 }
 
@@ -549,7 +551,7 @@ impl Config {
         local: Some(LocalConfig {
           root_path,
           follow_symlinks: default_follow_symlinks(),
-          hide_dot_directories: default_hide_dot_directories(),
+          hide_dot_entries: default_hide_dot_entries(),
         }),
       }],
       auth: AuthConfig::default(),
@@ -846,14 +848,14 @@ mod tests {
       .iter()
       .find_map(|storage| storage.local.as_ref())
       .expect("example local storage");
-    assert!(local.hide_dot_directories);
+    assert!(local.hide_dot_entries);
   }
 
   #[test]
-  fn local_storage_can_show_dot_directories() {
+  fn local_storage_can_show_dot_entries() {
     let local: LocalConfig =
-      toml::from_str("root_path = '/tmp'\nhide_dot_directories = false").expect("parse local");
-    assert!(!local.hide_dot_directories);
+      toml::from_str("root_path = '/tmp'\nhide_dot_entries = false").expect("parse local");
+    assert!(!local.hide_dot_entries);
   }
 
   #[test]
@@ -942,7 +944,7 @@ local = { root_path = "/tmp" }
     let local = storage.local.as_ref().expect("local settings");
     assert_eq!(local.root_path, root);
     assert!(local.follow_symlinks);
-    assert!(local.hide_dot_directories);
+    assert!(local.hide_dot_entries);
     assert!(Config::for_local_root(PathBuf::new(), None).is_err());
   }
 

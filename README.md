@@ -115,14 +115,16 @@ active = true
 local = { root_path = "/var/lib/omni-stream", follow_symlinks = false }  # default true
 ```
 
-Local storage hides directories whose names start with `.` by default. The
-file API returns HTTP 404 for those directories and their contents, including
-through direct URLs. Dot-prefixed files remain visible and accessible. To
-show and access dot directories, set `hide_dot_directories = false` under
+Local storage hides files and directories whose names start with `.` by default.
+The file API returns HTTP 404 for paths such as `.env` and `.git/config`. To
+show and access these entries, set `hide_dot_entries = false` under
 `[storages.local]` or add it to the inline `local` table above.
+When upgrading, rename `hide_dot_directories` to `hide_dot_entries` and keep
+its value. A configuration with only the old key uses the default of `true`.
 
-The rule checks names in the requested path. A symlink with a regular name
-can still reach a dot directory according to `follow_symlinks`. DuckDB
+The rule checks names in the requested path. With `follow_symlinks = true`,
+a request for `notes.txt` can read `.env` through the symlink
+`notes.txt -> .env`. The same applies to links to dot directories. DuckDB
 queries and conversions retain access under their existing rules.
 
 > An explicit `s3.region` takes precedence; otherwise, `aws_profile` credentials
