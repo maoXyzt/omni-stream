@@ -296,7 +296,7 @@ pub struct LocalConfig {
   // traversal) and reading them returns Forbidden.
   #[serde(default = "default_follow_symlinks")]
   pub follow_symlinks: bool,
-  /// Hide dot-prefixed directories from listings and deny file API access.
+  /// Hide dot-prefixed files and directories from listings and deny file API access.
   #[serde(default = "default_hide_dot_directories")]
   pub hide_dot_directories: bool,
 }

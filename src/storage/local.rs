@@ -130,7 +130,7 @@ impl LocalFsBackend {
   }
 
   async fn leaf_metadata(&self, full: &Path, key: &str) -> Result<std::fs::Metadata, AppError> {
-    let metadata = if self.follow_symlinks {
+    if self.follow_symlinks {
       fs::metadata(full).await
     } else {
       fs::symlink_metadata(full).await
@@ -138,44 +138,7 @@ impl LocalFsBackend {
     .map_err(|err| match err.kind() {
       std::io::ErrorKind::NotFound => AppError::NotFound(key.to_string()),
       _ => AppError::Io(err),
-    })?;
-    if metadata.is_dir() && self.has_dot_leaf(key) {
-      return Err(AppError::NotFound(key.to_string()));
-    }
-    Ok(metadata)
-  }
-
-  fn has_dot_leaf(&self, key: &str) -> bool {
-    self.hide_dot_directories
-      && Path::new(key.trim_start_matches('/'))
-        .file_name()
-        .is_some_and(starts_with_dot)
-  }
-
-  // Mutations inspect the leaf without following links. Only probe a
-  // dot-prefixed link's target to classify it as in the read paths.
-  async fn check_mutation_leaf(
-    &self,
-    full: &Path,
-    key: &str,
-    metadata: &std::fs::Metadata,
-  ) -> Result<(), AppError> {
-    if !self.has_dot_leaf(key) {
-      return Ok(());
-    }
-    let is_dir = if self.follow_symlinks && metadata.is_symlink() {
-      match fs::metadata(full).await {
-        Ok(target) => target.is_dir(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-        Err(e) => return Err(AppError::Io(e)),
-      }
-    } else {
-      metadata.is_dir()
-    };
-    if is_dir {
-      return Err(AppError::NotFound(key.to_string()));
-    }
-    Ok(())
+    })
   }
 
   /// Cheap is_dir probe used during listing. Reads `d_type` from the
@@ -240,11 +203,10 @@ impl LocalFsBackend {
     let mut read = fs::read_dir(dir_path).await?;
     while let Some(entry) = read.next_entry().await? {
       let entry_path = entry.path();
-      let (is_dir, is_symlink) = self.quick_is_dir(&entry, &entry_path).await?;
-      if self.hide_dot_directories && is_dir && entry_path.file_name().is_some_and(starts_with_dot)
-      {
+      if self.hide_dot_directories && entry_path.file_name().is_some_and(starts_with_dot) {
         continue;
       }
+      let (is_dir, is_symlink) = self.quick_is_dir(&entry, &entry_path).await?;
       let key = self.relative_key(&entry_path, is_dir);
       keys.push((key, is_dir, is_symlink));
     }
@@ -300,12 +262,8 @@ impl LocalFsBackend {
     let full = safe_join(&self.root, path)?;
     if self.hide_dot_directories
       && Path::new(path.trim_start_matches('/'))
-        .parent()
-        .is_some_and(|parent| {
-          parent
-            .components()
-            .any(|component| matches!(component, Component::Normal(name) if starts_with_dot(name)))
-        })
+        .components()
+        .any(|component| matches!(component, Component::Normal(name) if starts_with_dot(name)))
     {
       return Err(AppError::NotFound(path.to_string()));
     }
@@ -589,7 +547,6 @@ impl StorageBackend for LocalFsBackend {
     // always refused, regardless of `follow_symlinks`.
     match fs::symlink_metadata(&full).await {
       Ok(m) => {
-        self.check_mutation_leaf(&full, path, &m).await?;
         if m.file_type().is_symlink() {
           return Err(AppError::Forbidden(format!(
             "refusing to write through a symlink: {path}"
@@ -657,7 +614,7 @@ impl StorageBackend for LocalFsBackend {
       }
       Err(e) => return Err(AppError::Io(e)),
     };
-    self.check_mutation_leaf(&full, path, &meta).await?;
+
     if meta.file_type().is_symlink() {
       return Err(AppError::Forbidden(format!(
         "refusing to delete a symlink: {path}"
@@ -684,9 +641,7 @@ impl StorageBackend for LocalFsBackend {
       }
       Err(e) => return Err(AppError::Io(e)),
     };
-    self
-      .check_mutation_leaf(&from_full, from, &from_meta)
-      .await?;
+
     if from_meta.file_type().is_symlink() {
       return Err(AppError::Forbidden(format!(
         "refusing to move a symlink: {from}"
@@ -700,7 +655,6 @@ impl StorageBackend for LocalFsBackend {
 
     match fs::symlink_metadata(&to_full).await {
       Ok(m) => {
-        self.check_mutation_leaf(&to_full, to, &m).await?;
         if m.file_type().is_symlink() {
           return Err(AppError::Forbidden(format!(
             "refusing to overwrite a symlink: {to}"
@@ -761,9 +715,9 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn dot_directories_are_filtered_before_pagination() {
+  async fn dot_entries_are_filtered_before_pagination() {
     let dir = tempdir();
-    for i in 0..LIST_PAGE_SIZE - 1 {
+    for i in 0..LIST_PAGE_SIZE {
       std::fs::create_dir(dir.join(format!("visible-{i:04}"))).unwrap();
     }
     std::fs::create_dir_all(dir.join("visible-0000/.nested")).unwrap();
@@ -773,8 +727,7 @@ mod tests {
     let hidden = LocalFsBackend::new(&dir, true, true);
     let root = hidden.list_files("", None).await.unwrap();
     assert_eq!(root.entries.len(), LIST_PAGE_SIZE);
-    assert_eq!(root.entries[0].key, ".env");
-    assert!(!root.entries[0].is_dir);
+    assert_eq!(root.entries[0].key, "visible-0000/");
     assert_eq!(root.total_pages, Some(1));
     assert!(root.next_token.is_none());
     let walked = hidden.list_files_walking("", None, 1).await.unwrap();
@@ -793,6 +746,7 @@ mod tests {
     let shown = LocalFsBackend::new(&dir, true, false);
     let root = shown.list_files("", None).await.unwrap();
     assert!(root.entries.iter().any(|entry| entry.key == ".private/"));
+    assert!(root.entries.iter().any(|entry| entry.key == ".env"));
     assert_eq!(root.total_pages, Some(2));
     assert!(root.next_token.is_some());
     fs::remove_dir_all(dir).await.unwrap();
@@ -814,7 +768,32 @@ mod tests {
       ..PutOptions::default()
     };
     assert!(hidden.stat("").await.unwrap().is_dir);
-    assert!(hidden.get_file(".env", GetOptions::default()).await.is_ok());
+    assert!(matches!(
+      hidden.get_file(".env", GetOptions::default()).await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden.stat(".env").await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden.delete_file(".env").await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden
+        .put_file("visible/.new", Bytes::new(), opts.clone())
+        .await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden.move_file("public.txt", ".env", opts.clone()).await,
+      Err(AppError::NotFound(_))
+    ));
+    assert!(matches!(
+      hidden.move_file(".env", "public.txt", opts.clone()).await,
+      Err(AppError::NotFound(_))
+    ));
     assert!(matches!(
       hidden.list_files("visible/.private/", None).await,
       Err(AppError::NotFound(_))
@@ -867,24 +846,25 @@ mod tests {
         .len(),
       1
     );
+    assert!(shown.get_file(".env", GetOptions::default()).await.is_ok());
     assert!(shown.get_file(key, GetOptions::default()).await.is_ok());
     fs::remove_dir_all(dir).await.unwrap();
   }
 
   #[cfg(unix)]
   #[tokio::test]
-  async fn dot_symlink_mutations_distinguish_missing_targets_from_io_errors() {
+  async fn dot_symlinks_are_hidden_before_resolving_targets() {
     let dir = tempdir();
     fs::symlink("absent", dir.join(".dangling")).await.unwrap();
     fs::symlink(".loop", dir.join(".loop")).await.unwrap();
     let backend = LocalFsBackend::new(&dir, true, true);
     assert!(matches!(
       backend.delete_file(".dangling").await,
-      Err(AppError::Forbidden(_))
+      Err(AppError::NotFound(_))
     ));
     assert!(matches!(
       backend.delete_file(".loop").await,
-      Err(AppError::Io(_))
+      Err(AppError::NotFound(_))
     ));
     fs::remove_dir_all(dir).await.unwrap();
   }

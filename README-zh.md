@@ -119,8 +119,8 @@ active = true
 local = { root_path = "/var/lib/omni-stream", follow_symlinks = false }  # 默认 true
 ```
 
-本地存储默认隐藏名称以 `.` 开头的目录。文件 API 访问这些目录及其中的内容时返回
-HTTP 404，直接访问 URL 也适用。以点号开头的文件仍可显示和访问。要显示和访问点号目录，
+本地存储默认隐藏名称以 `.` 开头的文件和目录。通过文件 API 访问 `.env` 或
+`.git/config` 等路径时会返回 HTTP 404。要显示和访问这些条目，
 在 `[storages.local]` 下设置 `hide_dot_directories = false`，或将其加到上方的
 内联 `local` 表中。
 
