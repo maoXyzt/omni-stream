@@ -10,7 +10,7 @@ OmniStream 在 0.8.0 之后陆续引入了对存储数据的**写入/转换**能
 
 | 条件 | 说明 |
 |------|------|
-| **DuckDB 编译特性** | 二进制必须以 `--features duckdb` 构建。PyPI wheel 已内置；`cargo install omni-stream` 默认**不**包含，需自行从源码构建。 |
+| **DuckDB 编译特性** | 通过 PyPI 安装 SQL 功能使用 `pip install 'omni-stream[duckdb]'`，同时需要 Lance 时使用 `pip install 'omni-stream[full]'`。从源码构建时启用 `--features duckdb`。 |
 | **`auth.enabled = true`** | API 必须开启 Bearer Token 鉴权。写入功能绝不在无鉴权的开放 API 上激活。 |
 | **`[sql] enabled = true`** | SQL/写入端点的独立开关，默认开（`true`）。可用它单独关闭，不影响鉴权设置。 |
 
@@ -129,7 +129,7 @@ local = { root_path = "/data", follow_symlinks = true }  # DuckDB 功能要求�
 
 ## 5. 从源码构建（含 DuckDB 特性）
 
-官方发布的二进制若不含 DuckDB，需自行构建：
+需要自行构建时，在 Cargo 命令中启用 `duckdb` 特性。
 
 ```bash
 # 仅后端（含 duckdb feature）

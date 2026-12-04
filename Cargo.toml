@@ -20,6 +20,8 @@ include = [
     "/Cargo.toml",
     "/Cargo.lock",
     "/pyproject.toml",
+    "/packaging/pypi/backend.py",
+    "/packaging/pypi/launcher.py",
     "/README.md",
     "/README-zh.md",
     "/LICENSE-MIT",
@@ -32,7 +34,7 @@ default = []
 lance = ["dep:lance", "dep:lance-io", "dep:lance-file", "dep:lance-encoding", "dep:object_store", "dep:arrow-array", "dep:chrono", "dep:arrow-json", "dep:arrow-schema", "dep:async-stream", "dep:url"]
 # Read-only SQL query endpoint backed by an embedded DuckDB engine.
 # Off by default so `cargo install omni-stream` / crates.io builds skip the
-# heavy bundled C++ build; CI enables it per-platform (PyPI wheels and
+# heavy bundled C++ build; CI enables it per-platform (DuckDB/Full PyPI wheels and
 # release binaries on supported targets ship with it).
 duckdb = ["dep:duckdb"]
 
