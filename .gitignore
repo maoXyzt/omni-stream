@@ -79,3 +79,5 @@ config.toml
 .claude/skills/generated
 .claude/skills/gitnexus
 CLAUDE.md
+
+__pycache__/

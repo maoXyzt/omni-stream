@@ -48,7 +48,7 @@ permissions:
 jobs:
   # `cargo release` pushes the version-bump commit to main and then pushes a
   # v* tag pointing at the same commit. Both pushes trigger this workflow on
-  # different refs, so without a gate the whole 4-platform matrix runs twice.
+  # different refs, so without a gate the release builds would run twice.
   # The tag run is the one that produces shippable artifacts; the main run is
   # pure waste. We detect the release commit by its message (set in
   # `[package.metadata.release].pre-release-commit-message`) and propagate the
@@ -80,7 +80,7 @@ jobs:
   # instead of ~20min of backend / publish work on a mistyped tag.
   verify-tag:
     name: Verify tag ↔ Cargo.toml version
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -96,47 +96,40 @@ jobs:
             exit 1
           fi
 
-  # Decides which targets the backend matrix builds.
-  #
-  # Full 3-platform fan-out only for events that ship artifacts or gate the
-  # next thing that will: push to main, v* tags, manual dispatch.
-  #
-  # PRs and plain dev pushes use the minimal linux-gnu-only matrix for fast
-  # feedback. Cross-platform validation (musl + macOS) runs on the post-merge
-  # main push, which is the last gate before a tag / release. A regression
-  # caught there is still caught before it ships, and the fix goes directly
-  # on main (or a follow-up tag) — the same path as today for any main-push
-  # failure.
   matrix-config:
-    name: Backend matrix config
-    needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
+    name: Select build targets
+    needs: [preflight, verify-tag]
+    if: >-
+      always() && !cancelled() && needs.preflight.result == 'success' &&
+      needs.preflight.outputs.skip != 'true' &&
+      (needs.verify-tag.result == 'success' || needs.verify-tag.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.set.outputs.matrix }}
+      backend: ${{ steps.set.outputs.backend }}
+      wheels: ${{ steps.set.outputs.wheels }}
     steps:
       - id: set
-        shell: bash
+        shell: python
         env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
+          RELEASE: ${{ needs.verify-tag.result == 'success' }}
         run: |
-          set -euo pipefail
-          full=false
-          case "$EVENT:$REF" in
-            push:refs/heads/main|push:refs/tags/v*|workflow_dispatch:*)
-              full=true ;;
-          esac
-          # `features` rides along into the backend + wheels jobs. The musl
-          # target builds WITHOUT the duckdb feature: libduckdb is a C++
-          # codebase that the musl-gcc cross setup can't compile, so musl
-          # artifacts simply ship without the SQL endpoint.
-          if $full; then
-            matrix='{"include":[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest","features":"duckdb,lance"},{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-latest","features":""},{"target":"aarch64-apple-darwin","runner":"macos-latest","features":"duckdb,lance"}]}'
-          else
-            matrix='{"include":[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest","features":"duckdb,lance"}]}'
-          fi
-          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+          import json, os
+          release = os.environ["RELEASE"] == "true"
+          platforms = [("x86_64-unknown-linux-gnu", "ubuntu-latest")]
+          if release:
+              platforms += [("x86_64-unknown-linux-musl", "ubuntu-latest"), ("aarch64-apple-darwin", "macos-latest")]
+          backend, wheels = [], []
+          for target, runner in platforms:
+              row = dict(target=target, runner=runner)
+              supported = not target.endswith("musl")
+              backend.append(dict(row, features="duckdb,lance" if supported else ""))
+              variants = {"base": ""}
+              if release and supported:
+                  variants.update(duckdb="duckdb", lance="lance", full="duckdb,lance")
+              wheels.extend(dict(row, variant=v, features=f) for v, f in variants.items())
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              for name, rows in [("backend", backend), ("wheels", wheels)]:
+                  print(f"{name}={json.dumps({'include': rows})}", file=output)
 
   frontend:
     name: Frontend
@@ -232,10 +225,11 @@ jobs:
   backend:
     name: ${{ matrix.target }}
     needs: [frontend, matrix-config]
+    if: ${{ !cancelled() && needs.frontend.result == 'success' && needs.matrix-config.result == 'success' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.matrix-config.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.matrix-config.outputs.backend) }}
     steps:
       - uses: actions/checkout@v5
 
@@ -274,7 +268,7 @@ jobs:
       # Skip the package + upload pair so PR runs don't spend CI on tarring
       # and don't churn the repo's artifact storage quota.
       - name: Package archive
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         id: pkg
         shell: bash
         run: |
@@ -291,7 +285,7 @@ jobs:
           echo "artifact=${name}" >>"$GITHUB_OUTPUT"
 
       - name: Upload binary
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.pkg.outputs.artifact }}
@@ -299,21 +293,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # PyPI wheels — fans out across the same matrix as `backend` so a wheel-build
-  # regression blocks the same gates (PR merge, tag → release). `bindings =
-  # "bin"` in pyproject.toml tells maturin to package the prebuilt Rust binary
-  # into a `py3-none-<platform>` wheel; pip / pipx then drops the binary on
-  # PATH on install. Same approach as ruff / uv / polars.
-  #
-  # The frontend dist is pulled from the upstream `frontend` job's artifact
-  # (rust-embed reads it at compile time).
+  # Each wheel row builds one Cargo feature combination for its platform.
   wheels:
-    name: wheel (${{ matrix.target }})
+    name: wheel (${{ matrix.target }}, ${{ matrix.variant }})
     needs: [frontend, matrix-config]
+    if: ${{ !cancelled() && needs.frontend.result == 'success' && needs.matrix-config.result == 'success' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.matrix-config.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.matrix-config.outputs.wheels) }}
     steps:
       - uses: actions/checkout@v5
 
@@ -338,7 +326,7 @@ jobs:
       # forced). 2_28 (AlmaLinux 8) uses the modern ABI; resulting wheels
       # need glibc ≥ 2.28 (RHEL 8+ / Ubuntu 18.10+ / Debian 10+).
       - name: Install protobuf compiler on macOS
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && contains(matrix.features, 'lance')
         run: brew install protobuf
 
       - name: Build wheel
@@ -351,18 +339,92 @@ jobs:
           rust-toolchain: '1.91'
           sccache: 'true'
 
-      # Skip upload on PR for the same reason `backend` skips its tarball
-      # upload: no downstream job consumes the wheels on PR (`publish-pypi`
-      # only fires on tag), and skipping saves artifact storage. Tag and main
-      # runs upload so `publish-pypi` can collect them.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Package installable distribution
+        run: |
+          python -m pip install 'wheel>=0.43,<0.46'
+          python packaging/pypi/backend.py ${{ matrix.variant }} target/wheels/*.whl dist
+      - name: Smoke test base wheel
+        if: matrix.variant == 'base' && !contains(matrix.target, 'musl')
+        run: |
+          python -m unittest discover -s packaging/pypi
+          python -m pip install --no-index dist/*.whl
+          omni-stream --version
+          python -c "import glob, os; assert os.stat(glob.glob('dist/*.whl')[0]).st_size < 80 * 1024**2"
       - name: Upload wheel
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: omni-stream-wheel-${{ matrix.target }}
-          path: target/wheels/*.whl
+          name: omni-stream-wheel-${{ matrix.target }}-${{ matrix.variant }}
+          path: dist/*.whl
           if-no-files-found: error
           retention-days: 14
+
+  verify-wheels:
+    name: Validate packaged CLI (${{ matrix.target }})
+    needs: wheels
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      matrix:
+        include:
+          - {target: x86_64-unknown-linux-gnu, runner: ubuntu-latest}
+          - {target: x86_64-unknown-linux-musl, runner: ubuntu-latest}
+          - {target: aarch64-apple-darwin, runner: macos-latest}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: omni-stream-wheel-${{ matrix.target }}-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install and run musl wheel
+        if: contains(matrix.target, 'musl')
+        run: |
+          docker run --rm -v "$PWD:/project:ro" -w /project python:3.11-alpine sh -ec '
+            pip install --no-index --find-links dist omni-stream
+            python packaging/pypi/smoke.py base'
+      - name: Verify installs, upgrades and feature selection
+        if: "!contains(matrix.target, 'musl')"
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          python -m venv "$RUNNER_TEMP/smoke"
+          source "$RUNNER_TEMP/smoke/bin/activate"
+          pip install pylance pipx
+          pip install "omni-stream<${VERSION#v}"
+          install_variant() { pip install --upgrade --no-index --find-links dist "$1"; }
+          install_variant omni-stream
+          python packaging/pypi/smoke.py base
+          install_variant 'omni-stream[duckdb]'
+          python packaging/pypi/smoke.py duckdb
+          pip uninstall -y omni-stream-duckdb
+          install_variant 'omni-stream[lance]'
+          python packaging/pypi/smoke.py lance
+          install_variant 'omni-stream[duckdb]'
+          if omni-stream --version > conflict.txt 2>&1; then exit 1; fi
+          grep -F 'omni-stream[full]' conflict.txt
+          install_variant 'omni-stream[full]'
+          python packaging/pypi/smoke.py full
+          pip uninstall -y omni-stream-full omni-stream-duckdb omni-stream-lance
+          python packaging/pypi/smoke.py base
+          PIPX_BIN_DIR="$RUNNER_TEMP/cli" pipx install --pip-args="--no-index --find-links=$PWD/dist" 'omni-stream[full]'
+          "$RUNNER_TEMP/cli/omni-stream" --version
+      - name: Report download sizes
+        shell: python
+        run: |
+          from pathlib import Path
+          import os
+          base, = Path("dist").glob("omni_stream-*.whl")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              for wheel in sorted(Path("dist").glob("*.whl")):
+                  total = wheel.stat().st_size + (base.stat().st_size if wheel != base else 0)
+                  print(f"- {wheel.name} · total download {total / 2**20:.2f} MiB", file=summary)
 
   # Generates release notes from conventional commits between the previous and
   # current tag using `cliff.toml`. Only runs on tag pushes; `--latest` scopes
@@ -371,7 +433,7 @@ jobs:
   # already provides its own framing).
   changelog:
     name: Generate Changelog
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     outputs:
       release_body: ${{ steps.git-cliff.outputs.content }}
@@ -389,15 +451,15 @@ jobs:
 
   release:
     name: Release
-    needs: [verify-tag, backend, lint, changelog]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify-tag, backend, lint, verify-wheels, changelog]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: omni-stream-*
+          pattern: omni-stream-v*
           path: artifacts
           merge-multiple: true
 
@@ -447,8 +509,8 @@ jobs:
 
   publish:
     name: cargo publish
-    needs: [verify-tag, frontend, backend, lint]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify-tag, frontend, backend, lint, verify-wheels]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -482,8 +544,8 @@ jobs:
   # the repo admin add required-reviewer rules before any upload runs.
   publish-pypi:
     name: PyPI publish
-    needs: [verify-tag, wheels, lint]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify-tag, verify-wheels, lint]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -499,7 +561,17 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Group distributions
+        run: |
+          mkdir extras base
+          mv dist/omni_stream-*.whl base/
+          mv dist/*.whl extras/
+      - name: Publish optional packages
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: extras
+          skip-existing: true
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: dist
+          packages-dir: base

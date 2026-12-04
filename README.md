@@ -33,6 +33,8 @@
 | Cargo | Build from source (Rust 1.91+) | `cargo install omni-stream` |
 | GitHub Releases | Manual binary download | [Latest releases](https://github.com/maoXyzt/omni-stream/releases/latest) |
 
+The base wheel includes LocalFS, S3, thumbnails and the web UI. Use `pip install 'omni-stream[duckdb]'` for SQL, `pip install 'omni-stream[lance]'` for Lance, or `pip install --upgrade 'omni-stream[full]'` for both. Optional wheels support Linux glibc x86_64 and macOS arm64. If both single-feature packages are installed, install `[full]` to run the CLI.
+
 For `uv`, see the [official documentation](https://docs.astral.sh/uv/).
 
 > For source builds, frontend/backend development, or release instructions, see
@@ -270,7 +272,7 @@ For every option see the `[transcoding]` section in `config.example.toml`.
 
 ### SQL queries and format conversion (optional — requires duckdb build)
 
-If the binary was built with `--features duckdb` (PyPI wheels include it; `cargo install` does not by default) and `auth.enabled = true`, the `[sql]` section lets you tune DuckDB behavior:
+If the binary was built with `--features duckdb` (the DuckDB and Full wheels include it; `cargo install` does not by default) and `auth.enabled = true`, the `[sql]` section lets you tune DuckDB behavior:
 
 ```toml
 [sql]

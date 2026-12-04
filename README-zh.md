@@ -42,6 +42,8 @@
 | Cargo | 从源码编译（需要 Rust 1.91+） | `cargo install omni-stream` |
 | GitHub Releases | 手动下载二进制 | [最新版本](https://github.com/maoXyzt/omni-stream/releases/latest) |
 
+基础 wheel 包含 LocalFS、S3、缩略图和 Web UI。SQL 使用 `pip install 'omni-stream[duckdb]'`，Lance 使用 `pip install 'omni-stream[lance]'`，同时启用两者使用 `pip install --upgrade 'omni-stream[full]'`。可选包支持 Linux glibc x86_64 和 macOS arm64。已安装两个单项包时，请安装 `[full]` 运行 CLI。
+
 如使用 `uv`，请参阅[官方文档](https://docs.astral.sh/uv/)。
 
 > 源码构建、前后端开发和发版说明见
@@ -263,7 +265,7 @@ seek cache；FFmpeg 退出时会删除它。
 
 ### SQL 查询与格式转换（可选，需 duckdb 构建）
 
-如果二进制以 `--features duckdb` 构建（PyPI wheel 已内置；`cargo install` 默认不含），
+如果二进制以 `--features duckdb` 构建（PyPI 的 DuckDB 和 Full wheel 已内置；`cargo install` 默认不含），
 并同时满足 `auth.enabled = true`，则可在 `[sql]` 段调整 DuckDB 行为：
 
 ```toml

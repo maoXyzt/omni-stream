@@ -18,7 +18,7 @@
 GitHub Actions ←────────────┘
   ├─ frontend       (pnpm build)
   ├─ backend (×3)   (linux-gnu / linux-musl / aarch64-darwin)
-  ├─ wheels (×3)    (同三平台，maturin 打 Python wheel)
+  ├─ wheels (×9)    (glibc 和 macOS 各四种，musl 仅基础版)
   ├─ release        (GitHub Release + tarball + sha256)
   ├─ publish        (cargo publish → crates.io)
   └─ publish-pypi   (OIDC → PyPI)
@@ -52,7 +52,7 @@ PyPI 走 **Trusted Publisher (OIDC)**，没有长期 token，靠 GitHub Actions 
 
 1. **创建 GitHub Environment**（在 repo 里）：**Settings → Environments → New environment**，名字填 `pypi`。这一步必须先做，因为 PyPI 注册时会要求填这个名字。可选：在 environment 里加 required reviewer 规则，给发版加一道人工确认门。
 2. **在 PyPI 注册 Trusted Publisher**：登录 <https://pypi.org/manage/account/publishing/>（如果包还没发布，去 "Add a new pending publisher"），填：
-   - PyPI Project Name: `omni-stream`
+   - PyPI Project Name: 分别为 `omni-stream`、`omni-stream-duckdb`、`omni-stream-lance`、`omni-stream-full` 注册
    - Owner: `maoXyzt`
    - Repository name: `omni-stream`
    - Workflow filename: `build.yml`
@@ -108,7 +108,7 @@ cargo release patch --execute
 ### 3.4 等 CI 跑完
 
 1. <https://github.com/maoXyzt/omni-stream/actions> 观察 `build` workflow
-2. 顺序：`frontend` → `backend (×3)` / `wheels (×3)` → `release` + `publish` + `publish-pypi` 并行
+2. 顺序：`frontend` → `backend (×3)` / `wheels (×9)` → `release` + `publish` + `publish-pypi` 并行
 3. 全绿后：
    - GitHub Releases 出现 `v<new-version>`，挂着 3 份压缩包 + `.sha256`
    - <https://crates.io/crates/omni-stream> 出现新版本
@@ -124,7 +124,7 @@ cargo release patch --execute
 | 本地误跑 `cargo publish` | `Cargo.toml` 的 `publish = false` 让 `cargo release` 跳过本地发布；只有 CI 用 `secrets.CARGO_REGISTRY_TOKEN` 推 |
 | 平台编译挂掉但已发包 | `publish` 依赖 `backend` 全绿；`publish-pypi` 依赖 `wheels` 全绿；任一平台失败则对应 publish job 不会触发 |
 | `frontend/dist/` 漏更新 | 每个 backend / wheels / publish job 都从 `frontend` job 上传的 artifact 拉 dist，工作流内自洽 |
-| PR 引入 metadata 回归 | PR 触发 `publish-dry-run` 跑 `cargo publish --dry-run`，同时 `wheels` 矩阵也在 PR 上完整跑（验证 maturin 配置） |
+| PR 引入 metadata 回归 | PR 触发 `publish-dry-run` 跑 `cargo publish --dry-run`，并试装 Linux glibc 基础 wheel。main 和手动运行也使用精简矩阵；只有版本校验通过的标签推送展开完整矩阵 |
 | PyPI 长期 token 泄漏 | PyPI 走 OIDC Trusted Publisher，没有长期 token；GitHub OIDC 每次发版临时签发 |
 
 ## 5. 故障排查
