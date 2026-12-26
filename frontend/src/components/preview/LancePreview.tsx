@@ -4,7 +4,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 
 import { apiClient, ApiError } from '@/api/client'
 import { getSidebarEntryRoute } from '@/lib/route-path'
-import { LanceRowTooLarge, readLancePage, type LanceCursor } from '@/lib/lance-page'
+import { lanceColumns, LanceRowTooLarge, readLancePage, type LanceCursor } from '@/lib/lance-page'
 import { encodeKey } from '@/lib/path'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,7 @@ export function LancePreview(props: PreviewerProps) {
 function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
   const physical = !fileKey.endsWith('/')
   const [searchParams] = useSearchParams()
+  const [selection, setSelection] = useState<Set<string>>()
   const directory = getSidebarEntryRoute(
     { storage: storage ?? '', key: fileKey, type: 'folder' },
     searchParams.get('view') ?? undefined,
@@ -69,6 +70,7 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
     </Alert>
   }
   const meta = query.data
+  const { available, selected, columns } = lanceColumns(meta.columns, selection)
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-auto p-2">
       <div className="flex flex-wrap items-center gap-3">
@@ -85,29 +87,48 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
       <Tabs defaultValue="schema" className="min-h-0">
         <TabsList>
           <TabsTrigger value="schema">Schema</TabsTrigger>
-          <TabsTrigger value="data">Data</TabsTrigger>
+          <TabsTrigger value="data" disabled={!selected.size}>Data</TabsTrigger>
         </TabsList>
         <TabsContent value="schema" className="overflow-auto">
-          <SchemaTable modeLabel="Nullable" columns={meta.columns.map(c => ({
-            ...c, repetition: c.nullable ? 'Yes' : 'No',
-          }))} />
+          <SchemaTable
+            modeLabel="Nullable"
+            selection={{ available, selected, onChange: setSelection }}
+            columns={meta.columns.map(c => ({
+              ...c, repetition: c.nullable ? 'Yes' : 'No',
+            }))}
+          />
         </TabsContent>
         <TabsContent value="data" className="min-h-0 overflow-auto">
-          <LanceDataPage key={meta.version} fileKey={fileKey} src={src} storage={storage} version={meta.version} totalRows={meta.total} />
+          <LanceDataPage
+            key={JSON.stringify([meta.version, columns])}
+            fileKey={fileKey}
+            src={src}
+            storage={storage}
+            version={meta.version}
+            totalRows={meta.total}
+            columns={columns}
+          />
         </TabsContent>
       </Tabs>
     </div>
   )
 }
 
-export function LanceDataPage({ storage, fileKey, src, version, totalRows }: PreviewerProps & { version?: number; totalRows: number }) {
+export function LanceDataPage({ storage, fileKey, src, version, totalRows, columns }: PreviewerProps & {
+  version?: number
+  totalRows: number
+  columns?: string[]
+}) {
   const [cursor, setCursor] = useState<LanceCursor>({ offset: 0, limit: 10, version })
   const physical = !fileKey.endsWith('/')
   const query = useQuery({
-    queryKey: ['lance', storage, fileKey, physical ? src : undefined, cursor],
+    queryKey: ['lance', storage, fileKey, physical ? src : undefined, columns, cursor],
     queryFn: ({ signal }) => readLancePage(cursor, async (offset, limit) => {
       const { data } = await apiClient.get<Page>(`/api/lance/${encodeKey(fileKey)}`, {
-        params: { storage, physical: physical || undefined, offset, limit, version: cursor.version },
+        params: {
+          storage, physical: physical || undefined, offset, limit,
+          version: cursor.version, columns: JSON.stringify(columns),
+        },
         signal,
       })
       return data
@@ -140,7 +161,10 @@ export function LanceDataPage({ storage, fileKey, src, version, totalRows }: Pre
   if (query.isError || !data) {
     return (
       <Alert variant="destructive">
-        <AlertDescription>{query.error?.message}</AlertDescription>
+        <AlertDescription>
+          {query.error?.message}
+          {failedRow !== undefined && ' Try selecting fewer columns in Schema.'}
+        </AlertDescription>
         <Button onClick={() => query.refetch()}>Retry</Button>
         {navigation}
       </Alert>

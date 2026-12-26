@@ -1,5 +1,19 @@
 import { ApiError } from '@/api/client'
 
+// Keep schema order. Omitting the parameter preserves the default projection.
+export function lanceColumns(
+  fields: { name: string; omitted?: boolean }[],
+  selection?: ReadonlySet<string>,
+) {
+  const available = fields.filter(field => !field.omitted).map(field => field.name)
+  const names = selection ? available.filter(name => selection.has(name)) : available
+  return {
+    available,
+    selected: new Set(names),
+    columns: names.length === available.length ? undefined : names,
+  }
+}
+
 export interface LanceCursor {
   offset: number
   limit: number

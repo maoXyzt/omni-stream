@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Table,
   TableBody,
@@ -25,15 +26,35 @@ export function Stat({
   )
 }
 
-export function SchemaTable({ columns, modeLabel = 'Repetition' }: {
+export function SchemaTable({ columns, modeLabel = 'Repetition', selection }: {
   columns: { name: string; type: string; repetition: string; omitted?: boolean }[]
   modeLabel?: string
+  selection?: {
+    available: string[]
+    selected: ReadonlySet<string>
+    onChange: (names: Set<string>) => void
+  }
 }) {
+  const headerChecked = !selection?.selected.size
+    ? false
+    : selection.selected.size === selection.available.length
+      ? true
+      : 'indeterminate'
   return (
     <div className="rounded-md border">
       <Table>
         <TableHeader className="bg-muted/70 [&_tr]:border-b">
           <TableRow>
+            {selection && (
+              <TableHead className="w-8">
+                <Checkbox
+                  aria-label="Select all previewable columns"
+                  disabled={!selection.available.length}
+                  checked={headerChecked}
+                  onCheckedChange={checked => selection.onChange(new Set(checked ? selection.available : []))}
+                />
+              </TableHead>
+            )}
             <TableHead className="w-48 text-foreground">Name</TableHead>
             <TableHead className="text-foreground">Type</TableHead>
             <TableHead className="w-28 text-foreground">{modeLabel}</TableHead>
@@ -42,6 +63,21 @@ export function SchemaTable({ columns, modeLabel = 'Repetition' }: {
         <TableBody>
           {columns.map((c) => (
             <TableRow key={c.name} className="odd:bg-muted/30">
+              {selection && (
+                <TableCell className="align-top">
+                  <Checkbox
+                    aria-label={`Preview ${c.name}`}
+                    checked={selection.selected.has(c.name)}
+                    disabled={c.omitted}
+                    onCheckedChange={checked => {
+                      const next = new Set(selection.selected)
+                      if (checked) next.add(c.name)
+                      else next.delete(c.name)
+                      selection.onChange(next)
+                    }}
+                  />
+                </TableCell>
+              )}
               <TableCell className="font-mono text-xs align-top text-sky-700 dark:text-sky-300">
                 {c.name}
               </TableCell>

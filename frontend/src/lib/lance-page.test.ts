@@ -1,6 +1,16 @@
 import { expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
-import { readLancePage } from './lance-page'
+import { lanceColumns, readLancePage } from './lance-page'
+
+it('selects only previewable columns in schema order and omits the default projection', () => {
+  const fields = [{ name: 'id' }, { name: 'blob', omitted: true }, { name: 'a,b' }, { name: 'width' }]
+  const all = lanceColumns(fields)
+  expect(all.available).toEqual(['id', 'a,b', 'width'])
+  expect(all.columns).toBeUndefined()
+  expect(lanceColumns(fields, all.selected).columns).toBeUndefined()
+  expect(lanceColumns(fields, new Set()).selected.size).toBe(0)
+  expect(lanceColumns(fields, new Set(['width', 'blob', 'id', 'removed'])).columns).toEqual(['id', 'width'])
+})
 
 const tooLarge = new ApiError(413, 'The preview exceeds the 4 MiB display limit.')
 

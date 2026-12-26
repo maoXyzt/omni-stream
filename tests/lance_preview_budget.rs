@@ -8,7 +8,12 @@ use serde_json::json;
 use std::{collections::HashMap, path::Path, process::Stdio, sync::Arc};
 use tokio::{io::AsyncWriteExt, process::Command};
 
-async fn preview(root: &Path, key: &str, physical: bool) -> std::process::Output {
+async fn preview(
+  root: &Path,
+  key: &str,
+  physical: bool,
+  columns: Option<&str>,
+) -> std::process::Output {
   let mut child = Command::new(env!("CARGO_BIN_EXE_omni-stream"))
     .arg("lance-preview-worker")
     .env("TOKIO_WORKER_THREADS", "2")
@@ -21,7 +26,7 @@ async fn preview(root: &Path, key: &str, physical: bool) -> std::process::Output
   let request = json!([
     {"name":"test","type":"local","local":{"root_path":root}},
     key,
-    {"physical":physical,"limit":1}
+    {"physical":physical,"limit":1,"columns":columns}
   ]);
   let mut input = child.stdin.take().unwrap();
   input
@@ -76,12 +81,21 @@ async fn compressed_rows_are_rejected_during_decode_in_both_readers() {
     );
     assert!(std::fs::metadata(root.path().join(&file)).unwrap().len() < 64 << 10);
     for (key, physical) in [(&key, false), (&file, true)] {
-      let output = preview(root.path(), key, physical).await;
+      let output = preview(root.path(), key, physical, None).await;
       if bytes > 48 {
         // The allocation guard exits before returning a decoded batch. The
         // later Arrow/JSON display checks would instead send a framed HTTP 413.
         assert_eq!(output.status.code(), Some(75));
         assert!(output.stdout.is_empty());
+        if columns == 2 {
+          // Selecting one field must avoid decoding the other one.
+          let selected = preview(root.path(), key, physical, Some(r#"["text1"]"#)).await;
+          assert!(selected.status.success());
+          assert_eq!(&selected.stdout[..2], &200_u16.to_be_bytes());
+          let page: serde_json::Value = serde_json::from_slice(&selected.stdout[2..]).unwrap();
+          assert_eq!(page["columns"].as_array().unwrap().len(), 1);
+          assert_eq!(page["rows"][0], json!({"text1": text}));
+        }
       } else {
         assert!(output.status.success());
         assert_eq!(&output.stdout[..2], &200_u16.to_be_bytes());
