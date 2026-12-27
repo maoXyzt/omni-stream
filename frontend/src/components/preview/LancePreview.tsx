@@ -23,8 +23,12 @@ interface Page {
   offset: number
   fragments?: number
   file_size?: number
-  columns: (DataTableColumn & { nullable: boolean })[]
+  columns: (DataTableColumn & { id: number; nullable: boolean })[]
   rows: Record<string, unknown>[]
+}
+
+function columnLabel({ name, id }: Page['columns'][number]) {
+  return name || `Unnamed column #${id}`
 }
 
 export function LancePreview(props: PreviewerProps) {
@@ -34,7 +38,7 @@ export function LancePreview(props: PreviewerProps) {
 function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
   const physical = !fileKey.endsWith('/')
   const [searchParams] = useSearchParams()
-  const [selection, setSelection] = useState<Set<string>>()
+  const [selection, setSelection] = useState<Set<number>>()
   const directory = getSidebarEntryRoute(
     { storage: storage ?? '', key: fileKey, type: 'folder' },
     searchParams.get('view') ?? undefined,
@@ -94,7 +98,7 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
             modeLabel="Nullable"
             selection={{ available, selected, onChange: setSelection }}
             columns={meta.columns.map(c => ({
-              ...c, repetition: c.nullable ? 'Yes' : 'No',
+              ...c, name: columnLabel(c), repetition: c.nullable ? 'Yes' : 'No',
             }))}
           />
         </TabsContent>
@@ -117,7 +121,7 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
 export function LanceDataPage({ storage, fileKey, src, version, totalRows, columns }: PreviewerProps & {
   version?: number
   totalRows: number
-  columns?: string[]
+  columns?: string
 }) {
   const [cursor, setCursor] = useState<LanceCursor>({ offset: 0, limit: 10, version })
   const physical = !fileKey.endsWith('/')
@@ -127,7 +131,7 @@ export function LanceDataPage({ storage, fileKey, src, version, totalRows, colum
       const { data } = await apiClient.get<Page>(`/api/lance/${encodeKey(fileKey)}`, {
         params: {
           storage, physical: physical || undefined, offset, limit,
-          version: cursor.version, columns: JSON.stringify(columns),
+          version: cursor.version, columns,
         },
         signal,
       })
@@ -176,7 +180,7 @@ export function LanceDataPage({ storage, fileKey, src, version, totalRows, colum
         {navigation}
       </div>
       <DataTable
-        columns={data.columns}
+        columns={data.columns.map(c => ({ ...c, label: columnLabel(c) }))}
         rows={data.rows}
         loading={false}
         pageIndex={pageIndex}

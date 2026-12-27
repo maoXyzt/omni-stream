@@ -78,6 +78,7 @@ struct DatasetPage {
 
 #[derive(Serialize)]
 struct Column {
+  id: i32,
   name: String,
   #[serde(rename = "type")]
   data_type: String,
@@ -91,7 +92,7 @@ pub struct PageQuery {
   physical: bool,
   schema_only: bool,
   storage: Option<String>,
-  // A JSON array keeps commas and other punctuation in field names unambiguous.
+  // Top-level Lance field IDs keep the query short even for long names.
   columns: Option<String>,
   offset: usize,
   limit: Option<usize>,
@@ -162,17 +163,17 @@ fn projected(ty: &DataType) -> bool {
 }
 
 fn preview_columns(schema: &Schema, query: &PageQuery) -> Result<(Vec<Column>, Schema), AppError> {
-  let names = query
+  let ids = query
     .columns
     .as_deref()
     .filter(|_| !query.schema_only)
-    .map(serde_json::from_str::<HashSet<String>>)
+    .map(serde_json::from_str::<HashSet<i32>>)
     .transpose()
-    .map_err(|_| AppError::Unsupported("columns must be a JSON array of field names".into()))?;
+    .map_err(|_| AppError::Unsupported("columns must be a JSON array of field IDs".into()))?;
   let mut columns = Vec::new();
   let mut projection = Schema::default();
   for field in &schema.fields {
-    if names.as_ref().is_some_and(|n| !n.contains(&field.name)) {
+    if ids.as_ref().is_some_and(|ids| !ids.contains(&field.id)) {
       continue;
     }
     let ty = field.data_type();
@@ -181,13 +182,14 @@ fn preview_columns(schema: &Schema, query: &PageQuery) -> Result<(Vec<Column>, S
       projection.fields.push(field.clone());
     }
     columns.push(Column {
+      id: field.id,
       name: field.name.clone(),
       data_type: ty.to_string(),
       omitted,
       nullable: field.nullable,
     });
   }
-  if names.is_some_and(|n| n.is_empty() || n.len() != projection.fields.len()) {
+  if ids.is_some_and(|ids| ids.is_empty() || ids.len() != projection.fields.len()) {
     return Err(AppError::Unsupported(
       "select one or more previewable columns".into(),
     ));
@@ -334,11 +336,15 @@ async fn page(
   let mut rows: Vec<Value> = if range.is_empty() || projection.fields.is_empty() {
     vec![json!({}); range.len()]
   } else {
-    // Lance treats backticks as path syntax. Use field IDs as temporary names
+    // Lance parses names as paths and rejects empty names. Use temporary names
     // only in this request's in-memory snapshot, then restore the Arrow names.
     let mut original_schema = None;
     if let Source::Dataset(ds) = &mut source
-      && ds.schema().fields.iter().any(|f| f.name.contains('`'))
+      && ds
+        .schema()
+        .fields
+        .iter()
+        .any(|f| f.name.is_empty() || f.name.contains('`'))
     {
       original_schema = Some(Arc::new(arrow_schema::Schema::from(&projection)));
       let fields = &mut Arc::make_mut(&mut ds.manifest).schema.fields;
@@ -467,15 +473,41 @@ mod tests {
     );
   }
 
+  #[test]
+  fn selects_top_level_ids_in_schema_order() {
+    use arrow_schema::Field;
+
+    // The list's child occupies ID 1, so the next top-level ID is 2.
+    let arrow = arrow_schema::Schema::new(vec![
+      Field::new_list("items", Field::new("item", DataType::Int64, true), true),
+      Field::new("x", DataType::Int64, true),
+      Field::new("y", DataType::Int64, true),
+    ]);
+    let schema = Schema::try_from(&arrow).unwrap();
+    let query = |ids: &str| PageQuery {
+      columns: Some(ids.into()),
+      ..Default::default()
+    };
+    let (columns, _) = preview_columns(&schema, &query("[3,2,3]")).unwrap();
+    assert_eq!(columns.iter().map(|c| c.id).collect::<Vec<_>>(), [2, 3]);
+    assert!(preview_columns(&schema, &query("[1]")).is_err());
+  }
+
   #[tokio::test]
   async fn column_names_are_literals_in_both_readers() {
+    for name in ["`price`", ""] {
+      check_column_names(name).await;
+    }
+  }
+
+  async fn check_column_names(name: &str) {
     use crate::storage::local::LocalFsBackend;
     use arrow_array::{Int64Array, RecordBatch, RecordBatchIterator};
 
     let root = tempfile::tempdir().unwrap();
     let batch = RecordBatch::try_from_iter([
       ("price", Arc::new(Int64Array::from(vec![11])) as _),
-      ("`price`", Arc::new(Int64Array::from(vec![22])) as _),
+      (name, Arc::new(Int64Array::from(vec![22])) as _),
     ])
     .unwrap();
     let schema = batch.schema();
@@ -487,16 +519,19 @@ mod tests {
     let file = format!("{key}/data/{}", ds.manifest().fragments[0].files[0].path);
     let storage = Arc::new(LocalFsBackend::new(root.path(), false, true));
     for (path, physical) in [(key, false), (file.as_str(), true)] {
-      for (name, value) in [("price", 11), ("`price`", 22)] {
-        let query = PageQuery {
-          physical,
-          columns: Some(json!([name]).to_string()),
-          ..Default::default()
-        };
-        let result = page(storage.clone(), path, query).await.unwrap();
+      let query = |columns| PageQuery {
+        physical,
+        columns,
+        ..Default::default()
+      };
+      let all = page(storage.clone(), path, query(None)).await.unwrap();
+      assert_eq!(all.rows, [json!({"price": 11, (name): 22})]);
+      for (field, value) in all.columns.iter().zip([11, 22]) {
+        let selected = query(Some(json!([field.id]).to_string()));
+        let result = page(storage.clone(), path, selected).await.unwrap();
         assert_eq!(result.columns.len(), 1);
-        assert_eq!(result.columns[0].name, name);
-        assert_eq!(result.rows, [json!({(name): value})]);
+        assert_eq!(result.columns[0].name, field.name);
+        assert_eq!(result.rows, [json!({(&field.name): value})]);
       }
     }
   }
@@ -555,7 +590,7 @@ mod tests {
       assert_eq!(metadata.file_size.is_some(), physical);
       assert_eq!(metadata.fragments, (!physical).then_some(1));
       assert!(metadata.columns[1].nullable);
-      for columns in ["[]", r#"["payload"]"#, r#"["id","missing"]"#, "bad"] {
+      for columns in ["[]", "[1]", "[0,99]", "[-1]", r#"["id"]"#, "bad"] {
         let result = page(
           storage.clone(),
           key,

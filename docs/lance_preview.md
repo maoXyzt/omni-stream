@@ -30,8 +30,8 @@ GET /api/lance/example.lance?storage=local&offset=0&limit=10
 GET /api/lance/example.lance/data/part.lance?storage=local&physical=true&offset=0&limit=10
 ```
 
-- `schema_only=true` 只返回摘要与字段定义，`rows` 为空。
-- `columns` 可传入经 URL 编码的 JSON 字符串数组，例如 `["id","caption"]`。列名按顶层字段的原名匹配，逗号、空格和反引号均作为名称的一部分。数据集和物理文件都按原字段顺序返回选中的列。省略参数时沿用默认预览，空数组、未知列或不可预览列返回 HTTP 400。`schema_only=true` 始终返回完整字段定义。
+- `schema_only=true` 只返回摘要与完整字段定义，`rows` 为空。每列的 `id` 是 Lance 顶层字段 ID，可能不连续。空列名在界面上用字段 ID 标识，响应保留原名。
+- `columns` 可传入经 URL 编码的字段 ID 数组，例如 `[0,3]`。请从对应快照或物理文件的摘要获取 ID。选列结果去重并按原字段顺序返回。省略参数时沿用默认预览，空数组、未知 ID 或不可预览列返回 HTTP 400。
 - `offset` 从 0 开始，`limit` 范围为 1–20。数据集响应包含 `version`，后续请求可传入该值以读取同一快照。物理文件响应包含 `file_format`，只接受无快照版本的请求。
 - 每次请求的存储读取预算为 32 MiB，展示预算为 4 MiB。超限返回 HTTP 413，由前端缩小页长重试。服务按行消费解码结果，累计 JSON 到达展示上限时停止读取后续行。
 - Data 请求在同一可执行文件的独立子进程中读取，最多 4 个请求并发。每个子进程在读取阶段同时存活的 Rust 堆分配上限为 4 MiB，包含 Arrow 解码缓冲区。下一次分配会超出预算时，子进程在分配前退出，服务返回 HTTP 413。读取同一压缩块也会占用预算，因此较短的行仍可能触发限制。JSON 展示缓冲区单独计量，进程基础开销和原生压缩库的内部工作内存另计。

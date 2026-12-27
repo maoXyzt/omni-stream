@@ -35,18 +35,32 @@ it('includes the physical file revision but keeps dataset queries tied to the sn
 
 it.each(['set.lance/', 'part.lance'])('opens %s on Schema without requesting rows', fileKey => {
   query.mockClear()
-  query.mockReturnValue({ data: { total: 20, columns: [{ name: 'id', type: 'Int64', nullable: false }] } })
+  const columns = [
+    { id: 0, name: 'id', type: 'Int64', nullable: false },
+    { id: 7, name: '', type: 'Int64', nullable: true },
+  ]
+  query.mockReturnValue({ data: { total: 20, columns } })
   const html = preview(fileKey, '/sample')
   expect(html).toContain('Int64')
   expect(html).toContain('aria-label="Preview id"')
+  expect(html).toContain('aria-label="Preview Unnamed column #7"')
   expect(html).toContain('aria-label="Select all previewable columns"')
   expect(query).toHaveBeenCalledTimes(1)
   expect(query.mock.lastCall?.[0].queryKey[0]).toBe('lance-schema')
 })
 
+it('labels an unnamed column without changing the row key', () => {
+  const columns = [{ id: 7, name: '', type: 'Int64', nullable: true }]
+  const data = { total: 1, offset: 0, columns, rows: [{ '': 12345 }] }
+  query.mockReturnValue({ data: { data, limit: 10 } })
+  const html = renderToStaticMarkup(<LanceDataPage fileKey="set.lance/" src="/set" totalRows={1} />)
+  expect(html).toContain('Sort by Unnamed column #7')
+  expect(html).toContain('12345')
+})
+
 it('keeps the selected columns in the query key and each smaller request', async () => {
   query.mockReturnValue({ isPending: true })
-  const columns = ['id', 'a,b']
+  const columns = '[0,7]'
   renderToStaticMarkup(
     <LanceDataPage fileKey="set.lance/" src="/set" totalRows={20} version={3} columns={columns} />,
   )
@@ -54,11 +68,12 @@ it('keeps the selected columns in the query key and each smaller request', async
   expect(queryKey).toContain(columns)
   const get = vi.spyOn(apiClient, 'get')
     .mockRejectedValueOnce(new ApiError(413, 'Too large'))
+    .mockRejectedValueOnce(new ApiError(413, 'Too large'))
     .mockResolvedValueOnce({ data: { rows: [] } })
   try {
     await queryFn({ signal: new AbortController().signal })
     expect(get.mock.calls.map(([, config]) => config?.params)).toEqual(
-      [10, 5].map(limit => expect.objectContaining({ columns: JSON.stringify(columns), offset: 0, limit, version: 3 })),
+      [10, 5, 1].map(limit => expect.objectContaining({ columns, offset: 0, limit, version: 3 })),
     )
   } finally {
     get.mockRestore()

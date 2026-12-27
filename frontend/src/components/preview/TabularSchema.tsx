@@ -27,12 +27,12 @@ export function Stat({
 }
 
 export function SchemaTable({ columns, modeLabel = 'Repetition', selection }: {
-  columns: { name: string; type: string; repetition: string; omitted?: boolean }[]
+  columns: { id?: number; name: string; type: string; repetition: string; omitted?: boolean }[]
   modeLabel?: string
   selection?: {
-    available: string[]
-    selected: ReadonlySet<string>
-    onChange: (names: Set<string>) => void
+    available: number[]
+    selected: ReadonlySet<number>
+    onChange: (ids: Set<number>) => void
   }
 }) {
   const headerChecked = !selection?.selected.size
@@ -61,41 +61,41 @@ export function SchemaTable({ columns, modeLabel = 'Repetition', selection }: {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {columns.map((c) => (
-            <TableRow key={c.name} className="odd:bg-muted/30">
-              {selection && (
+          {columns.map(({ id, name, type, repetition, omitted }) => (
+            <TableRow key={id ?? name} className="odd:bg-muted/30">
+              {selection && id !== undefined && (
                 <TableCell className="align-top">
                   <Checkbox
-                    aria-label={`Preview ${c.name}`}
-                    checked={selection.selected.has(c.name)}
-                    disabled={c.omitted}
+                    aria-label={`Preview ${name}`}
+                    checked={selection.selected.has(id)}
+                    disabled={omitted}
                     onCheckedChange={checked => {
                       const next = new Set(selection.selected)
-                      if (checked) next.add(c.name)
-                      else next.delete(c.name)
+                      if (checked) next.add(id)
+                      else next.delete(id)
                       selection.onChange(next)
                     }}
                   />
                 </TableCell>
               )}
               <TableCell className="font-mono text-xs align-top text-sky-700 dark:text-sky-300">
-                {c.name}
+                {name}
               </TableCell>
               {/* Nested signatures (LIST<STRUCT<...>>) can get long; allow
                   wrapping at type-list boundaries so the table stays usable. */}
               <TableCell className="font-mono text-xs whitespace-normal break-words align-top text-rose-700 dark:text-rose-300">
-                {c.type}
-                {c.omitted && <span className="ml-2 text-muted-foreground">(value omitted)</span>}
+                {type}
+                {omitted && <span className="ml-2 text-muted-foreground">(value omitted)</span>}
               </TableCell>
               <TableCell
                 className={cn(
                   'text-xs align-top',
-                  c.repetition === 'REQUIRED' && 'text-emerald-700 dark:text-emerald-300',
-                  c.repetition === 'OPTIONAL' && 'text-muted-foreground',
-                  c.repetition === 'REPEATED' && 'text-violet-700 dark:text-violet-300',
+                  repetition === 'REQUIRED' && 'text-emerald-700 dark:text-emerald-300',
+                  repetition === 'OPTIONAL' && 'text-muted-foreground',
+                  repetition === 'REPEATED' && 'text-violet-700 dark:text-violet-300',
                 )}
               >
-                {c.repetition}
+                {repetition}
               </TableCell>
             </TableRow>
           ))}

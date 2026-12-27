@@ -89,7 +89,7 @@ async fn compressed_rows_are_rejected_during_decode_in_both_readers() {
         assert!(output.stdout.is_empty());
         if columns == 2 {
           // Selecting one field must avoid decoding the other one.
-          let selected = preview(root.path(), key, physical, Some(r#"["text1"]"#)).await;
+          let selected = preview(root.path(), key, physical, Some("[1]")).await;
           assert!(selected.status.success());
           assert_eq!(&selected.stdout[..2], &200_u16.to_be_bytes());
           let page: serde_json::Value = serde_json::from_slice(&selected.stdout[2..]).unwrap();
