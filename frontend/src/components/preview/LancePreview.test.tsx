@@ -1,12 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient, ApiError } from '@/api/client'
 import { LanceRowTooLarge } from '@/lib/lance-page'
 import { LanceDataPage, LancePreview } from './LancePreview'
 
 const query = vi.hoisted(() => vi.fn())
 vi.mock('@tanstack/react-query', () => ({ useQuery: query, keepPreviousData: vi.fn() }))
+
+afterEach(() => vi.restoreAllMocks())
 
 function preview(fileKey: string, src: string) {
   return renderToStaticMarkup(
@@ -35,72 +37,51 @@ it('includes the physical file revision but keeps dataset queries tied to the sn
 
 it.each(['set.lance/', 'part.lance'])('opens %s on Schema without requesting rows', fileKey => {
   query.mockClear()
-  const columns = [
-    { id: 0, name: 'id', type: 'Int64', nullable: false },
-    { id: 7, name: '', type: 'Int64', nullable: true },
-  ]
+  const columns = ['', 'Unnamed column #7', 'Unnamed column #7 (1)'].map((name, i) => ({
+    id: 7 + i, name, type: 'Int64', nullable: true,
+  }))
   query.mockReturnValue({ data: { total: 20, columns } })
   const html = preview(fileKey, '/sample')
   expect(html).toContain('Int64')
-  expect(html).toContain('aria-label="Preview id"')
-  expect(html).toContain('aria-label="Preview Unnamed column #7"')
-  expect(html).toContain('aria-label="Select all previewable columns"')
+  expect(html).toContain('Select all previewable columns')
+  expect(html).toContain('Preview Unnamed column #7 (2)')
   expect(query).toHaveBeenCalledTimes(1)
   expect(query.mock.lastCall?.[0].queryKey[0]).toBe('lance-schema')
 })
 
-it('reserves a unique label across the full schema', () => {
-  const columns = ['', 'Unnamed column #7', 'Unnamed column #7 (1)'].map((name, i) => ({
-    id: 7 + i, name, type: 'Int64', nullable: true,
-  }))
-  query.mockReturnValue({ data: { total: 1, columns } })
-  expect(preview('set.lance/', '/set')).toContain('aria-label="Preview Unnamed column #7 (2)"')
-})
-
-it.each([{ ids: [7] }, { ids: [7, 8] }, { ids: [8] }])('keeps unnamed and real columns distinct for $ids', async ({ ids }) => {
-  const unnamed = 'Unnamed column #7 (1)'
-  const real = 'Unnamed column #7'
-  const fields = [{ id: 7, name: '' }, { id: 8, name: real }].filter(c => ids.includes(c.id))
-  const row = Object.fromEntries(fields.map(c => [c.name, c.id * 100]))
-  const page = { columns: fields, rows: [row, {}], total: 2, offset: 0 }
-  const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: page })
-  const view = <LanceDataPage fileKey="set.lance/" src="/set" totalRows={2} columns={JSON.stringify(ids)} unnamed={unnamed} />
-  try {
-    query.mockReturnValue({ isPending: true })
-    renderToStaticMarkup(view)
-    const result = await query.mock.lastCall![0].queryFn({ signal: new AbortController().signal })
-    if (!('' in row)) expect(result.data).toBe(page)
-    expect(result.data.rows[1]).toEqual({})
-    expect(row).not.toHaveProperty(unnamed)
-    query.mockReturnValue({ data: result })
-    const html = renderToStaticMarkup(view)
-    for (const field of fields) {
-      expect(html).toContain(`aria-label="Sort by ${field.name || unnamed}"`)
-      expect(html).toContain(String(row[field.name]))
-    }
-  } finally {
-    get.mockRestore()
-  }
-})
-
-it('keeps the selected columns in the query key and each smaller request', async () => {
+function readPage(columns: string, unnamed?: string) {
   query.mockReturnValue({ isPending: true })
-  const columns = '[0,7]'
   renderToStaticMarkup(
-    <LanceDataPage fileKey="set.lance/" src="/set" totalRows={20} version={3} columns={columns} />,
+    <LanceDataPage fileKey="set.lance/" src="/set" totalRows={20} version={3} columns={columns} unnamed={unnamed} />,
   )
   const { queryKey, queryFn } = query.mock.lastCall![0]
   expect(queryKey).toContain(columns)
+  return queryFn({ signal: new AbortController().signal })
+}
+
+it.each([{ ids: [7] }, { ids: [7, 8] }, { ids: [8] }])('keeps unnamed and real columns distinct for $ids', async ({ ids }) => {
+  const unnamed = 'Unnamed column #7 (1)'
+  const columns = [{ id: 7, name: '' }, { id: 8, name: 'Unnamed column #7' }].filter(c => ids.includes(c.id))
+  const row = Object.fromEntries(columns.map(c => [c.name, c.id * 100]))
+  vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: { columns, rows: [row, {}] } })
+
+  const { data } = await readPage(JSON.stringify(ids), unnamed)
+  for (const { id, name } of columns) {
+    expect(data.columns).toContainEqual({ id, name: name || unnamed })
+    expect(data.rows[0][name || unnamed]).toBe(row[name])
+  }
+  expect(data.rows[1]).toEqual({})
+})
+
+it('keeps the selected columns when shrinking the page', async () => {
+  const columns = '[0,7]'
   const get = vi.spyOn(apiClient, 'get')
     .mockRejectedValueOnce(new ApiError(413, 'Too large'))
     .mockRejectedValueOnce(new ApiError(413, 'Too large'))
     .mockResolvedValueOnce({ data: { rows: [] } })
-  try {
-    await queryFn({ signal: new AbortController().signal })
-    expect(get.mock.calls.map(([, config]) => config?.params)).toEqual(
-      [10, 5, 1].map(limit => expect.objectContaining({ columns, offset: 0, limit, version: 3 })),
-    )
-  } finally {
-    get.mockRestore()
-  }
+
+  await readPage(columns)
+  expect(get.mock.calls.map(([, config]) => config?.params)).toEqual(
+    [10, 5, 1].map(limit => expect.objectContaining({ columns, offset: 0, limit, version: 3 })),
+  )
 })

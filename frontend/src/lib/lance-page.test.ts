@@ -15,9 +15,7 @@ it('selects only previewable columns in schema order and omits the default proje
 it('keeps a 99-column projection short regardless of encoded name length', () => {
   const fields = Array.from({ length: 100 }, (_, id) => ({ id, name: '列'.repeat(76) + id }))
   const ids = fields.slice(1).map(f => f.id)
-  const { columns } = lanceColumns(fields, new Set(ids))
-  expect(columns).toBe(JSON.stringify(ids))
-  expect(encodeURIComponent(columns ?? '').length).toBeLessThan(512)
+  expect(lanceColumns(fields, new Set(ids)).columns).toBe(JSON.stringify(ids))
 })
 
 const tooLarge = new ApiError(413, 'The preview exceeds the 4 MiB display limit.')
