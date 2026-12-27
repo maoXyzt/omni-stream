@@ -27,8 +27,15 @@ interface Page {
   rows: Record<string, unknown>[]
 }
 
-function columnLabel({ name, id }: Page['columns'][number]) {
-  return name || `Unnamed column #${id}`
+// Use the full schema so selecting fewer columns never changes the label.
+function unnamedColumn(columns: Page['columns']) {
+  const field = columns.find(c => !c.name)
+  if (!field) return ''
+  const names = new Set(columns.map(c => c.name))
+  const base = `Unnamed column #${field.id}`
+  let name = base
+  for (let i = 1; names.has(name); i++) name = `${base} (${i})`
+  return name
 }
 
 export function LancePreview(props: PreviewerProps) {
@@ -74,6 +81,7 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
     </Alert>
   }
   const meta = query.data
+  const unnamed = unnamedColumn(meta.columns)
   const { available, selected, columns } = lanceColumns(meta.columns, selection)
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-auto p-2">
@@ -98,7 +106,7 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
             modeLabel="Nullable"
             selection={{ available, selected, onChange: setSelection }}
             columns={meta.columns.map(c => ({
-              ...c, name: columnLabel(c), repetition: c.nullable ? 'Yes' : 'No',
+              ...c, name: c.name || unnamed, repetition: c.nullable ? 'Yes' : 'No',
             }))}
           />
         </TabsContent>
@@ -111,6 +119,7 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
             version={meta.version}
             totalRows={meta.total}
             columns={columns}
+            unnamed={unnamed}
           />
         </TabsContent>
       </Tabs>
@@ -118,10 +127,11 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
   )
 }
 
-export function LanceDataPage({ storage, fileKey, src, version, totalRows, columns }: PreviewerProps & {
+export function LanceDataPage({ storage, fileKey, src, version, totalRows, columns, unnamed }: PreviewerProps & {
   version?: number
   totalRows: number
   columns?: string
+  unnamed?: string
 }) {
   const [cursor, setCursor] = useState<LanceCursor>({ offset: 0, limit: 10, version })
   const physical = !fileKey.endsWith('/')
@@ -135,7 +145,12 @@ export function LanceDataPage({ storage, fileKey, src, version, totalRows, colum
         },
         signal,
       })
-      return data
+      if (!unnamed || !data.columns.some(c => !c.name)) return data
+      return {
+        ...data,
+        columns: data.columns.map(c => c.name ? c : { ...c, name: unnamed }),
+        rows: data.rows.map(row => '' in row ? { ...row, [unnamed]: row[''] } : row),
+      }
     }),
     placeholderData: keepPreviousData,
     retry: false,
@@ -180,7 +195,7 @@ export function LanceDataPage({ storage, fileKey, src, version, totalRows, colum
         {navigation}
       </div>
       <DataTable
-        columns={data.columns.map(c => ({ ...c, label: columnLabel(c) }))}
+        columns={data.columns}
         rows={data.rows}
         loading={false}
         pageIndex={pageIndex}

@@ -32,7 +32,6 @@ import { cn } from '@/lib/utils'
 // ignored here.
 export interface DataTableColumn {
   name: string
-  label?: string
   type: string
   omitted?: boolean
 }
@@ -183,7 +182,6 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                 #
               </TableHead>
               {columns.map((c) => {
-                const label = c.label ?? c.name
                 const isSorted = sortState?.column === c.name
                 const dir = isSorted ? sortState!.dir : null
                 return (
@@ -208,14 +206,14 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                           )}
                           aria-label={
                             dir === 'asc'
-                              ? `Sorted ascending by ${label} — click to sort descending`
+                              ? `Sorted ascending by ${c.name} — click to sort descending`
                               : dir === 'desc'
-                                ? `Sorted descending by ${label} — click to clear`
-                                : `Sort by ${label}`
+                                ? `Sorted descending by ${c.name} — click to clear`
+                                : `Sort by ${c.name}`
                           }
                         >
                           <span className="flex items-center gap-1">
-                            <span>{label}</span>
+                            <span>{c.name}</span>
                             <span className="shrink-0 text-muted-foreground">
                               {dir === 'asc' ? (
                                 <ArrowDown className="size-3" />
@@ -242,7 +240,7 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                           ? `Sorted ascending (click for descending) · this page only`
                           : dir === 'desc'
                             ? `Sorted descending (click to clear) · this page only`
-                            : `Sort by ${label} · this page only`}
+                            : `Sort by ${c.name} · this page only`}
                       </TooltipContent>
                     </Tooltip>
                   </TableHead>
@@ -276,7 +274,7 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                       onExpand={() =>
                         setExpanded({
                           rowIndex: absoluteIndex,
-                          column: c.label ?? c.name,
+                          column: c.name,
                           // Dialog gets the pretty-printed JSON for composites
                           // so users see the full nested structure instead of
                           // the cell's collapsed `{n fields}` summary.
