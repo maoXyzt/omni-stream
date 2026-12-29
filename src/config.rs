@@ -856,14 +856,12 @@ mod tests {
     let cfg = parse(&raw);
     // port is commented out in the template → falls back to the code default
     assert_eq!(cfg.server.port, 28080);
-    assert!(!cfg.storages.is_empty());
+    assert_eq!(cfg.storages.len(), 1);
     let active = cfg.active_storage().expect("active");
-    assert_eq!(active.r#type, StorageType::S3);
-    let local = cfg
-      .storages
-      .iter()
-      .find_map(|storage| storage.local.as_ref())
-      .expect("example local storage");
+    assert_eq!(active.r#type, StorageType::Local);
+    assert!(!active.writeable);
+    let local = active.local.as_ref().expect("example local storage");
+    assert_eq!(local.root_path, Path::new("./data"));
     assert!(local.hide_dot_entries);
   }
 

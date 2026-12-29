@@ -455,7 +455,9 @@ fn print_serve_help() {
     cli_style::cyan("28080"),
   );
   println!();
-  println!("  Config files and OMNI_* environment variables are not loaded.");
+  println!(
+    "  Server, storage and auth settings use built-in defaults. OMNI_PLUGIN_DIR still applies."
+  );
   println!("  Compatible video transcoding is disabled; use a config file to opt in.");
 }
 
@@ -754,7 +756,7 @@ fn cmd_config_init() -> anyhow::Result<()> {
   println!(
     "{}",
     cli_style::dim(
-      "Edit the file before starting omni-stream — at minimum configure a [[storages]] entry."
+      "Create ./data in the directory where you start omni-stream, or set root_path to an existing directory."
     ),
   );
   Ok(())

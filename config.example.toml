@@ -1,6 +1,8 @@
 # OmniStream configuration template.
-# Place at $XDG_CONFIG_HOME/omni-stream/config.toml, or set
-# OMNI_CONFIG=/path/to/config.toml. Regenerate with `omni-stream config init`.
+# Quick start: create ./data in the directory where you start omni-stream,
+# or replace root_path below with an existing directory you want to share.
+# Run `omni-stream config list` to see which file will load.
+# Use OMNI_CONFIG=/absolute/path/to/config.toml to select this file explicitly.
 #
 # Convention:
 #   key = val               you must set this (deployment-specific, no default)
@@ -8,7 +10,8 @@
 #   # key = val  # optional no default; uncomment only if you need it
 #
 # Env overrides (prefix OMNI_, separator _):
-#   OMNI_SERVER_HOST, OMNI_SERVER_PORT, OMNI_SERVER_HOSTNAME, OMNI_AUTH_TOKEN,
+#   OMNI_SERVER_HOST, OMNI_SERVER_PORT, OMNI_SERVER_HOSTNAME,
+#   OMNI_AUTH_ENABLED, OMNI_AUTH_TOKEN, OMNI_AUTH_PUBLIC_READ,
 #   OMNI_TRANSCODING_ENABLED
 
 [server]
@@ -23,39 +26,16 @@
 # token = "replace-with-a-long-random-string"  # required when enabled = true (or OMNI_AUTH_TOKEN)
 #
 # Read/write granularity (only applies when enabled = true):
-#   public_read = true   # DEFAULT — browsing / preview / download stay open;
-#                        # only writes (SQL queries, JSONL->Parquet convert,
-#                        # file create / edit / delete / rename) require the token.
-#   public_read = false  # full lockdown — every request requires the token.
-#                        # NOTE: the /raw file mount relies on bearer-header
-#                        # auth; browsers can't inject bearer headers on
-#                        # navigation/fetch, so /raw is not practically usable
-#                        # in full-lockdown mode. Use public_read = true (the
-#                        # default) when you need /raw.
-# NOTE: enabling auth no longer locks down reads by default. For the old
-# "everything needs the token" behavior, set public_read = false.
+#   public_read = true   # default: browsing, downloads and enabled SQL queries
+#                        # are public. File changes and conversions need a token.
+#   public_read = false  # require a token for all API and /raw requests.
+# Browsers cannot attach a Bearer header to direct /raw navigation.
+# The app shell stays public in both modes.
 # public_read = true                            # default
 
 # ---- Storage backends -----------------------------------------------------
 # At least one [[storages]] entry is REQUIRED. active = true is served by
 # default; if none is active, the first entry wins.
-
-# S3-compatible (AWS S3 / MinIO / Ceph / AOSS / OSS / COS)
-[[storages]]
-name = "production-s3"  # required; shown in UI, used as ?storage=<name>
-type = "s3"             # required
-# writeable = false     # default; true → allow create/edit/delete/rename of
-#                       # files via the write API. Requires auth.enabled = true.
-
-[storages.s3]
-credentials = { type = "static", access_key = "minioadmin", secret_key = "minioadmin" }
-# To use a local AWS profile, replace credentials above with:
-# credentials = { type = "aws_profile", profile_name = "sh01b" }
-# Profiles are per storage and also apply to SQL; their region is inherited unless overridden below.
-# endpoint = "http://localhost:9000"   # optional; omit for real AWS, set for self-hosted gateways
-# bucket = "my-bucket"                 # optional; omit or "*" → multi-bucket (needs s3:ListAllMyBuckets)
-# region = "us-east-1"                 # overrides profile region; defaults to us-east-1 if no profile region
-# force_path_style = true              # default; set false for virtual-host gateways (some AOSS/OSS)
 
 # Local filesystem
 [[storages]]
@@ -66,10 +46,25 @@ type = "local"       # required
 #                    # via the write API. Requires auth.enabled = true.
 
 [storages.local]
-root_path = "/var/lib/omni-stream"  # required; absolute or ~-prefixed, no ".." traversal
+root_path = "./data"  # relative to the working directory, not this config file
 # follow_symlinks = true            # default; false → symlinks surfaced as entries, reads Forbidden
 # The file API always hides the reserved .omni-convert- prefix.
 # hide_dot_entries = true           # default; false → list and allow file API access to dot-prefixed files and directories
+
+# Optional S3 storage. Uncomment the block below and configure your bucket.
+# To use only S3, remove the entire local storage block above.
+# [[storages]]
+# name = "my-s3"
+# type = "s3"
+# [storages.s3]
+# bucket = "my-bucket"
+# region = "us-east-1"
+# credentials = { type = "aws_profile", profile_name = "default" }
+# For MinIO, specify an endpoint and replace the credentials line if needed.
+# endpoint = "http://127.0.0.1:9000"
+# credentials = { type = "static", access_key = "REPLACE_ME", secret_key = "REPLACE_ME" }
+# force_path_style = true  # set false for virtual-host gateways
+# Omit bucket or use "*" to list all buckets (requires s3:ListAllMyBuckets).
 
 # ---- Thumbnails (on-demand WebP cache; disabled by default) ---------------
 # When off, the grid falls back to /api/proxy originals and /api/thumb returns
