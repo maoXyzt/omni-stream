@@ -128,6 +128,51 @@ async fn end_to_end_local_convert() {
 }
 
 #[tokio::test]
+async fn conversion_publishes_to_the_exact_sql_storage_name() {
+  let dir = tempfile::tempdir().unwrap();
+  let root = dir.path();
+  // Keep the other root inside the SQL sandbox so a wrong choice could
+  // silently overwrite its file instead of being rejected by DuckDB.
+  let archive = root.join("archive");
+  tokio::fs::create_dir(&archive).await.unwrap();
+  let other = archive.join("events.parquet");
+  tokio::fs::write(&other, b"unrelated").await.unwrap();
+  tokio::fs::write(root.join("events.csv"), b"id,name\n1,Alice\n")
+    .await
+    .unwrap();
+
+  let mut cfg = local_config(&archive, true);
+  cfg.storages[0].name = "data".into();
+  let mut selected = local_config(root, true).storages.remove(0);
+  selected.name = "data ".into();
+  selected.active = false;
+  cfg.storages.push(selected);
+  let registry = omni_stream::storage::factory::create_registry(&cfg)
+    .await
+    .unwrap();
+  let app = AppState::new(
+    registry,
+    None,
+    None,
+    Arc::new("test".into()),
+    true,
+    true,
+    true,
+  );
+  let sql = Arc::new(SqlState::from_config(&cfg).with_worker(worker()));
+  let mut request = req("events.csv", true);
+  request.0.storage = Some("data ".into());
+  let (_, Json(job)) = convert_handler(State(app.clone()), Extension(sql.clone()), request)
+    .await
+    .unwrap();
+  let result = poll_until_done(app, sql, &job.job_id).await;
+  assert_eq!(result.state, "done", "{result:?}");
+  assert_eq!(result.rows_written, Some(1));
+  assert!(root.join("events.parquet").is_file());
+  assert_eq!(tokio::fs::read(other).await.unwrap(), b"unrelated");
+}
+
+#[tokio::test]
 async fn end_to_end_local_convert_tsv() {
   let dir = tempfile::tempdir().unwrap();
   let root = dir.path().to_owned();

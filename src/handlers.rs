@@ -86,6 +86,11 @@ impl AppState {
       .map(str::trim)
       .filter(|s| !s.is_empty())
       .unwrap_or_else(|| self.default_name.as_str());
+    self.entry_by_name(key)
+  }
+
+  /// Look up an already resolved storage name without trimming or defaulting it.
+  pub(crate) fn entry_by_name(&self, key: &str) -> Result<&NamedBackend, AppError> {
     if let Some(nb) = self.backends.get(key) {
       return Ok(nb);
     }

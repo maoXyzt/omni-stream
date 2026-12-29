@@ -96,9 +96,10 @@ pub async fn convert_handler(
 
   // Resolve the SqlTarget — reuses the same error-handling as query_handler
   // (unknown storage → 404, follow_symlinks=false → 400 Unsupported).
-  let target = sql_state.resolve(req.storage.as_deref())?;
-
-  let backend = state.resolve(req.storage.as_deref())?;
+  let (storage_name, target) = sql_state.resolve(req.storage.as_deref())?;
+  // The file API trims request selectors. SQL names are exact, so use the
+  // resolved key for both the conflict check and publication.
+  let backend = &state.entry_by_name(storage_name)?.backend;
   let (in_uri, out_uri) = build_uris(target, key, &output_key)?;
   // Local SQL can reach dot directories hidden by the file API.
   let exists = match target {
@@ -152,7 +153,7 @@ pub async fn convert_handler(
 
   // Determine target kind for logging inside the spawned task.
   let is_s3 = matches!(target, SqlTarget::S3(_));
-  let storage_name = req.storage.clone();
+  let storage_name = storage_name.to_owned();
 
   // Detach the conversion; the HTTP response returns immediately so the client
   // connection is not held open for the full (potentially multi-minute) run.
@@ -206,7 +207,7 @@ struct ConversionTask {
   session: session::Prepared,
   httpfs: Arc<crate::plugins::duckdb::HttpfsStatus>,
   job_id: String,
-  storage_name: Option<String>,
+  storage_name: String,
   copy_sql: String,
   stage: Option<Box<dyn crate::storage::StagedConversion>>,
   out_uri: String,
@@ -254,7 +255,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
       // SECURITY: log target kind and out_uri only — never log `setup` (which
       // contains CREATE SECRET … KEY_ID … SECRET …) or any credential field.
       tracing::info!(
-        storage = storage_name.as_deref().unwrap_or("<default>"),
+        storage = storage_name.as_str(),
         target = target_kind,
         out_uri = %out_uri,
         rows_written,
@@ -265,7 +266,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
     }
     Err(AppError::QueryTimeout(_)) => {
       tracing::warn!(
-        storage = storage_name.as_deref().unwrap_or("<default>"),
+        storage = storage_name.as_str(),
         out_uri = %out_uri,
         elapsed_ms = elapsed.as_millis() as u64,
         "convert timed out",
@@ -286,9 +287,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
       // Re-resolve the target kind for diag. This is a cheap HashMap lookup
       // inside sql_state and cannot fail because the job was only registered
       // after a successful resolve in convert_handler.
-      let target_for_diag = sql_state
-        .targets
-        .get(storage_name.as_deref().unwrap_or(&sql_state.default_name));
+      let target_for_diag = sql_state.targets.get(&storage_name);
       let diag = target_for_diag
         .and_then(|t| super::diag::diagnose(t, Some(&out_uri), &raw))
         .unwrap_or_else(|| {
@@ -313,7 +312,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
       // SECURITY: log target kind and out_uri only — never log `setup` or
       // any credential field.
       tracing::error!(
-        storage = storage_name.as_deref().unwrap_or("<default>"),
+        storage = storage_name.as_str(),
         target = target_kind,
         out_uri = %out_uri,
         summary = %diag.summary,
@@ -330,7 +329,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
     Err(e) => {
       let msg = e.to_string();
       tracing::error!(
-        storage = storage_name.as_deref().unwrap_or("<default>"),
+        storage = storage_name.as_str(),
         out_uri = %out_uri,
         error = %msg,
         "convert failed (unexpected error)",

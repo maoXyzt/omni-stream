@@ -108,10 +108,12 @@ impl SqlState {
     session::Prepared::new(slot, cfg, target, self.scratch_dir.clone()).await
   }
 
-  fn resolve(&self, name: Option<&str>) -> Result<&SqlTarget, AppError> {
+  /// Return the exact configured key alongside its target so storage operations
+  /// can reuse the SQL selection, including when the default was selected.
+  fn resolve(&self, name: Option<&str>) -> Result<(&str, &SqlTarget), AppError> {
     let name = name.unwrap_or(&self.default_name);
-    if let Some(t) = self.targets.get(name) {
-      return Ok(t);
+    if let Some((key, target)) = self.targets.get_key_value(name) {
+      return Ok((key, target));
     }
     if let Some(reason) = self.disabled.get(name) {
       return Err(AppError::Unsupported(format!(
@@ -156,7 +158,7 @@ pub async fn query_handler(
     ));
   }
 
-  let target = sql_state.resolve(req.storage.as_deref())?;
+  let (_, target) = sql_state.resolve(req.storage.as_deref())?;
   validate::validate_readonly(&req.sql)?;
   let session = sql_state.prepare(&sql_state.cfg, target).await?;
 
