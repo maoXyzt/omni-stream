@@ -49,6 +49,15 @@ it.each(['set.lance/', 'part.lance'])('opens %s on Schema without requesting row
   expect(query.mock.lastCall?.[0].queryKey[0]).toBe('lance-schema')
 })
 
+it.each(['set.lance/', 'part.lance'])('keeps Data accessible for %s with only omitted columns', fileKey => {
+  const columns = [{ id: 0, name: 'payload', type: 'Binary', nullable: true, omitted: true }]
+  query.mockReturnValue({ data: { total: 12, columns } })
+  const html = preview(fileKey, '/sample')
+  const dataTab = html.match(/<button[^>]*>Data<\/button>/)?.[0]
+  expect(dataTab).toBeDefined()
+  expect(dataTab).not.toContain(' disabled=')
+})
+
 function readPage(columns: string, unnamed?: string) {
   query.mockReturnValue({ isPending: true })
   renderToStaticMarkup(

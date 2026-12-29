@@ -546,6 +546,8 @@ mod tests {
         key,
         PageQuery {
           schema_only: true,
+          // An empty selection is invalid for data but must not filter the schema.
+          columns: Some("[]".into()),
           ..query(physical)
         },
       )
@@ -554,6 +556,7 @@ mod tests {
       assert!(metadata.rows.is_empty());
       assert_eq!(metadata.file_size.is_some(), physical);
       assert_eq!(metadata.fragments, (!physical).then_some(1));
+      assert_eq!(metadata.columns.len(), 2);
       assert!(metadata.columns[1].nullable);
       for columns in ["[]", "[1]", "[0,99]", "[-1]", r#"["id"]"#, "bad"] {
         let result = page(

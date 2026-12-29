@@ -125,7 +125,7 @@ cargo release patch --execute
 | 本地误跑 `cargo publish` | `Cargo.toml` 的 `publish = false` 让 `cargo release` 跳过本地发布；只有 CI 用 `secrets.CARGO_REGISTRY_TOKEN` 推 |
 | 平台编译挂掉但已发包 | `publish` 依赖 `backend` 全绿；`publish-pypi-plugins` 依赖 `verify-wheels` 全绿；任一平台失败则对应 publish job 不会触发 |
 | `frontend/dist/` 漏更新 | 每个 backend / wheels / publish job 都从 `frontend` job 上传的 artifact 拉 dist，工作流内自洽 |
-| PR 引入 metadata 回归 | PR 触发 `publish-dry-run` 跑 `cargo publish --dry-run`，同时 `wheels` 矩阵也在 PR 上完整跑（验证 maturin 配置） |
+| PR 引入 metadata 回归 | 涉及打包的 PR 执行 `cargo publish --dry-run` 并构建、验证 Linux GNU 主包和两个插件的 wheel。发版前可手动运行 `build` 验证三平台，不会发布。详见[构建矩阵](development_guide.md#ci-自动构建buildyml) |
 | PyPI 长期 token 泄漏 | PyPI 走 OIDC Trusted Publisher，没有长期 token；GitHub OIDC 每次发版临时签发 |
 
 ## 5. 故障排查
