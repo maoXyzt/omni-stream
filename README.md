@@ -39,6 +39,26 @@ For `uv`, see the [official documentation](https://docs.astral.sh/uv/).
 > [docs/development_guide.md](docs/development_guide.md) and
 > [docs/how_to_release.md](docs/how_to_release.md).
 
+### Optional plugins
+
+The base wheel contains the server. Add DuckDB for SQL and conversion, Lance for previews, or both with `full`. Plugin wheels support Linux x86_64 (glibc 2.28+) and macOS arm64. Release archives include available plugins beside the server.
+
+```bash
+uvx --from 'omni-stream[duckdb]' omni-stream
+uvx --from 'omni-stream[lance]' omni-stream
+pip install 'omni-stream[full]'
+omni-stream plugin list
+omni-stream plugin install duckdb
+omni-stream plugin update duckdb
+omni-stream plugin uninstall duckdb
+```
+
+Choose one installation method. Management commands use `uv` and affect only the user plugin directory. For pip installs use `pip uninstall omni-stream-plugin-duckdb` or `pip uninstall omni-stream-plugin-lance`. Restart after changes.
+
+At startup the server looks beside its executable first, then in the user plugin directory. Set `OMNI_PLUGIN_DIR` to an absolute path to search only that directory. Use trusted directories only. Workers run as the server user and receive storage credentials as needed. Each request starts a fresh worker. The server never installs plugins automatically.
+
+Omit `sql.enabled` and `lance.enabled` to use installed plugins. Set either to `false` to disable it or `true` to get a startup warning if missing. SQL also requires authentication.
+
 ## 2. Configuration
 
 If `$OMNI_CONFIG` is set, OmniStream uses that exact path without falling back,
@@ -268,13 +288,13 @@ enabling it.
 
 For every option see the `[transcoding]` section in `config.example.toml`.
 
-### SQL queries and format conversion (optional — requires duckdb build)
+### SQL queries and format conversion
 
-If the binary was built with `--features duckdb` (PyPI wheels include it; `cargo install` does not by default) and `auth.enabled = true`, the `[sql]` section lets you tune DuckDB behavior:
+With the DuckDB plugin installed and `auth.enabled = true`, tune DuckDB in `[sql]`.
 
 ```toml
 [sql]
-# enabled = true            # default; kill-switch independent of the build feature
+# enabled = true            # warn if the plugin is missing
 # memory_limit = "512MB"    # default; DuckDB memory limit per query connection
 # threads = 1               # default; DuckDB threads per query connection; higher improves throughput but raises peak memory
 # query_timeout_secs = 300    # default (5 min); interactive SELECT interrupted past this, returns 408
@@ -353,7 +373,7 @@ The bundled SPA uses these endpoints; they are also available to `curl` and othe
 - `GET /api/proxy/{*key}` — stream a file with transparent `Range` support
 - `GET /api/transcode/{*key}` — optional user-triggered H.264/AAC compatibility stream
 - `GET /api/thumb/{*key}` — on-demand WebP thumbnail
-- `POST /api/query` — DuckDB read-only SQL (requires the `duckdb` feature)
+- `POST /api/query` — DuckDB read-only SQL (requires the DuckDB plugin)
 - `POST /api/convert` — JSONL / NDJSON / TSV / CSV → Parquet conversion
 - `GET /raw/{storage}` / `GET /raw/{storage}/{*path}` — navigable file mount
 - Embedded SPA fallback — non-API paths fall back to `index.html`

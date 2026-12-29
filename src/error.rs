@@ -20,7 +20,6 @@ pub enum AppError {
   #[error("object read forbidden: {0}")]
   ObjectReadForbidden(String),
 
-  #[cfg(feature = "lance")]
   #[error("{0}")]
   LancePageTooLarge(&'static str),
 
@@ -70,31 +69,20 @@ pub enum AppError {
 
   /// DuckDB-side failure (parser / binder / runtime). The engine message is
   /// passed through verbatim so the SQL editor shows actionable diagnostics.
-  #[cfg(feature = "duckdb")]
   #[error("query error: {0}")]
   Query(String),
 
   /// SQL rejected by the read-only validator before reaching DuckDB.
-  #[cfg(feature = "duckdb")]
   #[error("query rejected: {0}")]
   QueryRejected(String),
 
-  #[cfg(feature = "duckdb")]
   #[error("query timed out after {0}s")]
   QueryTimeout(u64),
-
-  /// Internal sentinel: raw DuckDB error from a sandboxed blocking task,
-  /// before classification.  Never reaches the client directly — handlers
-  /// convert it into `ConvertFailed` or `QueryDiagnosed`.
-  #[cfg(feature = "duckdb")]
-  #[error("duckdb: {0}")]
-  DuckDbRaw(String),
 
   /// SQL query hit a recognisable infrastructure problem (S3 fallback,
   /// permission, extension load, …).  `message` is the verbatim DuckDB
   /// text (still useful for SQL errors); `hint` gives a troubleshooting
   /// pointer.  HTTP 400, same as `Query`.
-  #[cfg(feature = "duckdb")]
   #[error("{message}")]
   QueryDiagnosed { message: String, hint: String },
 }
@@ -104,7 +92,6 @@ impl AppError {
     match self {
       AppError::NotFound(_) => StatusCode::NOT_FOUND,
       AppError::Forbidden(_) | AppError::ObjectReadForbidden(_) => StatusCode::FORBIDDEN,
-      #[cfg(feature = "lance")]
       AppError::LancePageTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
       AppError::InvalidRange(_) => StatusCode::RANGE_NOT_SATISFIABLE,
       AppError::InvalidPath(_) | AppError::InvalidModel(_) | AppError::Unsupported(_) => {
@@ -120,13 +107,8 @@ impl AppError {
       AppError::ThumbnailCacheIo(_) => StatusCode::INTERNAL_SERVER_ERROR,
       AppError::Conflict(_) => StatusCode::CONFLICT,
       AppError::Busy(_) => StatusCode::TOO_MANY_REQUESTS,
-      #[cfg(feature = "duckdb")]
       AppError::Query(_) | AppError::QueryRejected(_) => StatusCode::BAD_REQUEST,
-      #[cfg(feature = "duckdb")]
       AppError::QueryTimeout(_) => StatusCode::REQUEST_TIMEOUT,
-      #[cfg(feature = "duckdb")]
-      AppError::DuckDbRaw(_) => StatusCode::INTERNAL_SERVER_ERROR,
-      #[cfg(feature = "duckdb")]
       AppError::QueryDiagnosed { .. } => StatusCode::BAD_REQUEST,
     }
   }
@@ -162,7 +144,6 @@ impl IntoResponse for AppError {
     // Structured variants: emit extra fields so the SPA can render a rich
     // error dialog.  All other errors keep the plain {error, message} shape
     // so existing consumers are unaffected.
-    #[cfg(feature = "duckdb")]
     if let AppError::QueryDiagnosed {
       ref message,
       ref hint,

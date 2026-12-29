@@ -21,7 +21,7 @@
 
 ## 接口与边界
 
-源码构建需安装 protobuf 编译器（`protoc`），构建前端后执行 `cargo build --release --features lance`。可通过 `GET /api/server` 的 `lance_enabled` 字段确认服务是否启用了预览。
+运行 `omni-stream plugin install lance` 并重启服务，或使用 `uvx --from 'omni-stream[lance]' omni-stream`。源码构建需安装 protobuf 编译器（`protoc`），构建前端后执行 `cargo build --release --features lance`。可通过 `GET /api/server` 的 `lance_enabled` 字段确认服务是否启用了预览。
 
 以下示例假设已配置名为 `local` 的存储，路径相对于该存储的根目录。
 

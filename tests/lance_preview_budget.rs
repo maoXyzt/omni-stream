@@ -14,8 +14,8 @@ async fn preview(
   physical: bool,
   columns: Option<&str>,
 ) -> std::process::Output {
-  let mut child = Command::new(env!("CARGO_BIN_EXE_omni-stream"))
-    .arg("lance-preview-worker")
+  let mut child = Command::new(env!("CARGO_BIN_EXE_omni-stream-plugin-lance"))
+    .arg("--stdio-v1")
     .env("TOKIO_WORKER_THREADS", "2")
     .env("LANCE_CPU_THREADS", "2")
     .stdin(Stdio::piped())
@@ -34,7 +34,13 @@ async fn preview(
     .await
     .unwrap();
   drop(input);
-  child.wait_with_output().await.unwrap()
+  let mut output = child.wait_with_output().await.unwrap();
+  output.stdout = output
+    .stdout
+    .strip_prefix(b"omni-stream lance v1\n")
+    .unwrap()
+    .to_vec();
+  output
 }
 
 #[tokio::test]

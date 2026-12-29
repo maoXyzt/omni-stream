@@ -153,6 +153,8 @@ impl ObjectStore for DatasetStore {
       stream::empty().boxed()
     } else {
       let length = range.end - range.start;
+      // try_update is unavailable on the project MSRV (1.91).
+      #[allow(deprecated)]
       self
         .remaining
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {

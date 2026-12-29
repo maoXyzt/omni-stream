@@ -2,7 +2,7 @@
 //! in-place via DuckDB.
 //!
 //! The endpoint is gated behind the same triple condition as `/api/query`
-//! (`duckdb` feature + `auth.enabled` + `[sql].enabled`). It reuses the same
+//! (DuckDB plugin + `auth.enabled` + `[sql].enabled`). It reuses the same
 //! sandboxed session setup so the DuckDB process is confined to the storage's
 //! root directory (local) or S3 bucket scope (S3) — exactly the same write
 //! permissions the SQL editor already grants.
@@ -22,7 +22,7 @@
 
 use std::io;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -64,6 +64,7 @@ pub struct ConvertAccepted {
 
 // --- POST /api/convert -------------------------------------------------------
 
+#[tracing::instrument(skip_all)]
 pub async fn convert_handler(
   State(state): State<AppState>,
   Extension(sql_state): Extension<Arc<SqlState>>,
@@ -88,7 +89,9 @@ pub async fn convert_handler(
   }
 
   // Replace the extension with .parquet.
-  let dot = key.rfind('.').expect("suffix check guarantees a dot");
+  let dot = key
+    .rfind('.')
+    .ok_or_else(|| AppError::InvalidPath("missing extension".into()))?;
   let output_key = format!("{}.parquet", &key[..dot]);
 
   // Resolve the SqlTarget — reuses the same error-handling as query_handler
@@ -127,6 +130,7 @@ pub async fn convert_handler(
     );
   }
   convert_cfg.threads = convert_cfg.convert_threads.max(1);
+  let slot = sql_state.reserve()?;
   let setup = session::setup_statements(&convert_cfg, target, &sql_state.scratch_dir).await?;
   // TSV/CSV: read_csv_auto auto-detects comma vs tab (and other delimiters).
   // JSONL/NDJSON: read_json_auto handles newline-delimited JSON.
@@ -146,17 +150,14 @@ pub async fn convert_handler(
 
   // Detach the conversion; the HTTP response returns immediately so the client
   // connection is not held open for the full (potentially multi-minute) run.
-  //
-  // Safety: `sql_state` is Arc-cloned into the task. The task never reads
-  // `target` (a borrow from `sql_state`'s HashMap) — it re-resolves it via
-  // `sql_state.resolve(storage_name)` inside the blocking closure so there
-  // are no lifetime issues crossing the spawn boundary.
   let sql_state_task = Arc::clone(&sql_state);
   let job_id_task = job_id.clone();
   tokio::spawn(async move {
     run_conversion_task(
       sql_state_task,
       ConversionTask {
+        slot,
+        httpfs: state.httpfs_ready,
         job_id: job_id_task,
         storage_name,
         setup,
@@ -174,6 +175,7 @@ pub async fn convert_handler(
 
 // --- GET /api/convert/{job_id} -----------------------------------------------
 
+#[tracing::instrument(skip_all)]
 pub async fn convert_status_handler(
   State(state): State<AppState>,
   Extension(sql_state): Extension<Arc<SqlState>>,
@@ -195,6 +197,8 @@ pub async fn convert_status_handler(
 
 /// Parameters forwarded into the detached background conversion task.
 struct ConversionTask {
+  slot: crate::plugins::Slot,
+  httpfs: Arc<crate::plugins::duckdb::HttpfsStatus>,
   job_id: String,
   storage_name: Option<String>,
   setup: String,
@@ -204,13 +208,11 @@ struct ConversionTask {
   is_s3: bool,
 }
 
-/// The body of the detached background task.  Mirrors the spawn_blocking +
-/// watchdog pattern from the old synchronous `convert_handler`, with two
-/// changes: timeout comes from `convert_timeout_secs` (not `query_timeout_secs`)
-/// and the result is written to the job registry instead of returned as an HTTP
-/// response.
+/// The worker timeout covers setup and COPY. Record the result for polling.
 async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
   let ConversionTask {
+    slot,
+    httpfs,
     job_id,
     storage_name,
     setup,
@@ -222,61 +224,23 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
   let timeout_secs = sql_state.cfg.convert_timeout_secs;
   let start = Instant::now();
 
-  // Mirrors the spawn_blocking + watchdog pattern in query_handler.
-  let (tx, rx) = tokio::sync::oneshot::channel();
-  let join = tokio::task::spawn_blocking(move || {
-    let conn = match duckdb::Connection::open_in_memory() {
-      Ok(c) => c,
-      Err(e) => return (Err(AppError::Backend(format!("open duckdb: {e}"))), None),
-    };
-    let _ = tx.send(conn.interrupt_handle());
-    if let Err(e) = conn.execute_batch(&setup) {
-      // SECURITY: setup SQL contains `CREATE SECRET … KEY_ID … SECRET …`.
-      // DuckDB may echo offending SQL fragments in error messages, so the raw
-      // error is deliberately dropped here — never propagate it to logs or the
-      // client.  A generic message is sufficient for operators to investigate.
-      drop(e);
-      return (
-        Err(AppError::Backend("sql session setup failed".into())),
-        Some(conn),
-      );
-    }
-    match conn.execute(&copy_sql, []) {
-      Ok(n) => (Ok(n as u64), Some(conn)),
-      Err(e) => (Err(AppError::DuckDbRaw(format!("{e}"))), Some(conn)),
-    }
-  });
-  let watchdog = tokio::spawn(async move {
-    if let Ok(handle) = rx.await {
-      tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
-      handle.interrupt();
-    }
-  });
-  let joined = join.await;
-  watchdog.abort();
-  let _ = watchdog.await;
-
+  use crate::plugins::duckdb::{Operation, Reply, Request};
+  let result = slot
+    .execute_duckdb(
+      &httpfs,
+      Request {
+        setup,
+        operation: Operation::Convert { copy_sql },
+      },
+      timeout_secs,
+      is_s3,
+    )
+    .await;
   let elapsed = start.elapsed();
-  let (result, conn) = match joined {
-    Ok(pair) => pair,
-    Err(e) => {
-      let msg = format!("convert task panicked: {e}");
-      tracing::error!(job_id = %job_id, "{msg}");
-      sql_state.jobs.fail(
-        &job_id,
-        "Conversion task panicked.".into(),
-        msg.clone(),
-        msg,
-      );
-      return;
-    }
-  };
-  drop(conn);
-
   let target_kind = if is_s3 { "s3" } else { "local" };
 
   match result {
-    Ok(rows_written) => {
+    Ok(Reply::Converted(rows_written)) => {
       // SECURITY: log target kind and out_uri only — never log `setup` (which
       // contains CREATE SECRET … KEY_ID … SECRET …) or any credential field.
       tracing::info!(
@@ -289,7 +253,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
       );
       sql_state.jobs.complete(&job_id, output_key, rows_written);
     }
-    Err(AppError::DuckDbRaw(_)) if elapsed >= Duration::from_secs(timeout_secs) => {
+    Err(AppError::QueryTimeout(_)) => {
       tracing::warn!(
         storage = storage_name.as_deref().unwrap_or("<default>"),
         out_uri = %out_uri,
@@ -308,7 +272,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
         msg,
       );
     }
-    Err(AppError::DuckDbRaw(raw)) => {
+    Ok(Reply::Failed(raw)) => {
       // Re-resolve the target kind for diag. This is a cheap HashMap lookup
       // inside sql_state and cannot fail because the job was only registered
       // after a successful resolve in convert_handler.
@@ -343,11 +307,16 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
         target = target_kind,
         out_uri = %out_uri,
         summary = %diag.summary,
-        duckdb_error = %raw,
         "convert failed",
       );
       sql_state.jobs.fail(&job_id, diag.summary, diag.hint, raw);
     }
+    Ok(_) => sql_state.jobs.fail(
+      &job_id,
+      "Invalid plugin response".into(),
+      String::new(),
+      String::new(),
+    ),
     Err(e) => {
       let msg = e.to_string();
       tracing::error!(
@@ -469,6 +438,7 @@ mod tests {
       thumbnails: Default::default(),
       transcoding: Default::default(),
       sql: SqlConfig::default(),
+      lance: Default::default(),
     }
   }
 
@@ -673,107 +643,5 @@ mod tests {
     )
     .await;
     assert!(matches!(res, Err(AppError::NotFound(_))), "{res:?}");
-  }
-
-  /// Helper: poll `convert_status_handler` until the job reaches a terminal
-  /// state, then return the response. Bounded by a 15s timeout so a regression
-  /// that leaves a job stuck in `"running"` doesn't hang CI indefinitely.
-  async fn poll_until_done(
-    app: AppState,
-    sql_st: Arc<SqlState>,
-    job_id: &str,
-  ) -> crate::sql::jobs::JobStatusResponse {
-    tokio::time::timeout(Duration::from_secs(15), async {
-      loop {
-        let res = convert_status_handler(
-          State(app.clone()),
-          Extension(Arc::clone(&sql_st)),
-          Path(job_id.to_string()),
-        )
-        .await
-        .expect("status handler should not error while job exists");
-        if res.0.state != "running" {
-          return res.0;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-      }
-    })
-    .await
-    .expect("convert job did not reach a terminal state within 15s")
-  }
-
-  #[tokio::test]
-  async fn end_to_end_local_convert() {
-    let root = tmp_root();
-    let jsonl_path = root.join("test_e2e.jsonl");
-    let parquet_path = root.join("test_e2e.parquet");
-    // Write a small JSONL file.
-    std::fs::write(
-      &jsonl_path,
-      b"{\"id\":1,\"name\":\"alice\"}\n{\"id\":2,\"name\":\"bob\"}\n",
-    )
-    .unwrap();
-    // Remove any leftover parquet from previous run.
-    let _ = std::fs::remove_file(&parquet_path);
-
-    let sql_st = sql_state_local(&root, true);
-    let cfg = local_config(&root, true);
-    let reg = crate::storage::factory::create_registry(&cfg)
-      .await
-      .unwrap();
-    let state = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
-
-    // POST → 202 + job_id
-    let (status, Json(accepted)) = convert_handler(
-      State(state.clone()),
-      Extension(Arc::clone(&sql_st)),
-      req("test_e2e.jsonl", false),
-    )
-    .await
-    .expect("convert should accept");
-    assert_eq!(status, StatusCode::ACCEPTED);
-
-    // Poll until terminal state.
-    let result = poll_until_done(state, sql_st, &accepted.job_id).await;
-    assert_eq!(result.state, "done", "job failed: {result:?}");
-    assert_eq!(result.rows_written, Some(2));
-    assert_eq!(result.output_key.as_deref(), Some("test_e2e.parquet"));
-    assert!(
-      parquet_path.exists(),
-      "parquet file should have been written"
-    );
-  }
-
-  #[tokio::test]
-  async fn end_to_end_local_convert_tsv() {
-    let root = tmp_root();
-    let tsv_path = root.join("test_e2e.tsv");
-    let parquet_path = root.join("test_e2e.parquet");
-    std::fs::write(&tsv_path, b"id\tname\n1\talice\n2\tbob\n").unwrap();
-    let _ = std::fs::remove_file(&parquet_path);
-
-    let cfg = local_config(&root, true);
-    let reg = crate::storage::factory::create_registry(&cfg)
-      .await
-      .unwrap();
-    let state = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
-    let sql_st = sql_state_local(&root, true);
-
-    let (status, Json(accepted)) = convert_handler(
-      State(state.clone()),
-      Extension(Arc::clone(&sql_st)),
-      req("test_e2e.tsv", false),
-    )
-    .await
-    .expect("TSV convert should accept");
-    assert_eq!(status, StatusCode::ACCEPTED);
-
-    let result = poll_until_done(state, sql_st, &accepted.job_id).await;
-    assert_eq!(result.state, "done", "job failed: {result:?}");
-    assert_eq!(result.rows_written, Some(2));
-    assert!(
-      parquet_path.exists(),
-      "parquet file should have been written"
-    );
   }
 }

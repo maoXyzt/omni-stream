@@ -73,6 +73,8 @@ pub struct Config {
   pub transcoding: TranscodeConfig,
   #[serde(default)]
   pub sql: SqlConfig,
+  #[serde(default)]
+  pub lance: LanceConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -105,16 +107,14 @@ fn default_port() -> u16 {
   28080
 }
 
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(serde::Serialize, Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum StorageType {
   S3,
   Local,
 }
 
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Debug, Clone, Deserialize)]
+#[derive(serde::Serialize, Debug, Clone, Deserialize)]
 pub struct StorageConfig {
   pub name: String,
   pub r#type: StorageType,
@@ -134,8 +134,7 @@ pub struct StorageConfig {
 }
 
 /// Explicit credential sources are scoped to a single storage.
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Clone, Deserialize)]
+#[derive(serde::Serialize, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum S3Credentials {
   AwsProfile {
@@ -166,8 +165,7 @@ impl fmt::Debug for S3Credentials {
   }
 }
 
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Clone, Deserialize)]
+#[derive(serde::Serialize, Clone, Deserialize)]
 pub struct S3Config {
   #[serde(default)]
   pub endpoint: Option<String>,
@@ -291,8 +289,7 @@ fn mask_secret(s: Option<&str>) -> &'static str {
   }
 }
 
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Debug, Clone, Deserialize)]
+#[derive(serde::Serialize, Debug, Clone, Deserialize)]
 pub struct LocalConfig {
   #[serde(deserialize_with = "deser_path_expand_tilde")]
   pub root_path: PathBuf,
@@ -416,18 +413,21 @@ impl Default for TranscodeConfig {
   }
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LanceConfig {
+  /// Omitted uses an installed plugin without requiring it.
+  pub enabled: Option<bool>,
+}
+
 /// Settings for the DuckDB-backed `/api/query` endpoint. Only effective when
-/// the binary is built with `--features duckdb` AND `auth.enabled = true` —
+/// the DuckDB plugin is installed AND `auth.enabled = true` —
 /// the endpoint executes arbitrary (read-mostly) SQL, so it never runs on an
-/// open API. Parsed unconditionally (no cfg gate) so the same config file
-/// loads under both feature variants.
+/// open API.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct SqlConfig {
-  /// Kill-switch independent of the compile-time feature. Default true:
-  /// shipping a duckdb-enabled binary means you want the endpoint;
-  /// `auth.enabled` is the real gate.
-  pub enabled: bool,
+  /// None uses the installed plugin. Explicit true warns if it is missing.
+  pub enabled: Option<bool>,
   /// DuckDB `memory_limit`, passed verbatim (e.g. "512MB", "2GB").
   pub memory_limit: String,
   /// DuckDB `threads` per query connection.
@@ -461,7 +461,7 @@ pub struct SqlConfig {
 impl Default for SqlConfig {
   fn default() -> Self {
     Self {
-      enabled: true,
+      enabled: None,
       memory_limit: "512MB".to_string(),
       threads: 1,
       query_timeout_secs: 300,
@@ -558,6 +558,7 @@ impl Config {
       thumbnails: ThumbConfig::default(),
       transcoding: TranscodeConfig::default(),
       sql: SqlConfig::default(),
+      lance: Default::default(),
     };
     cfg
       .validate()
@@ -1003,7 +1004,7 @@ active = true
 local = { root_path = "/tmp" }
 "#;
     let cfg = parse(raw);
-    assert!(cfg.sql.enabled);
+    assert_eq!(cfg.sql.enabled, None);
     assert_eq!(cfg.sql.memory_limit, "512MB");
     assert_eq!(cfg.sql.threads, 1);
     assert_eq!(cfg.sql.query_timeout_secs, 300);
@@ -1104,7 +1105,7 @@ active = true
 local = { root_path = "/tmp" }
 "#;
     let cfg = parse(raw);
-    assert!(!cfg.sql.enabled);
+    assert_eq!(cfg.sql.enabled, Some(false));
     assert_eq!(cfg.sql.max_rows, 500);
     assert_eq!(cfg.sql.memory_limit, "512MB");
   }

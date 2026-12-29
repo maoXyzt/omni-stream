@@ -114,6 +114,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.set.outputs.matrix }}
+      wheels: ${{ steps.wheel-matrix.outputs.wheels }}
     steps:
       - id: set
         shell: bash
@@ -137,6 +138,19 @@ jobs:
             matrix='{"include":[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest","features":"duckdb,lance"}]}'
           fi
           echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+      - id: wheel-matrix
+        shell: python
+        env:
+          TARGETS: ${{ steps.set.outputs.matrix }}
+        run: |
+          import json, os
+          rows = []
+          for target in json.loads(os.environ["TARGETS"])["include"]:
+              for kind in ["core", *filter(None, target["features"].split(","))]:
+                  rows.append({**target, "kind": kind, "features": "" if kind == "core" else kind})
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("wheels=" + json.dumps({"include": rows}), file=out)
+
 
   frontend:
     name: Frontend
@@ -267,7 +281,7 @@ jobs:
         env:
           CC_x86_64_unknown_linux_musl: musl-gcc
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
-        run: cargo build --release --locked --target ${{ matrix.target }} --bin omni-stream ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
+        run: cargo build --release --locked --target ${{ matrix.target }} --bins ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
 
       # PR runs only build linux-gnu (see matrix-config). No downstream job
       # consumes the tarball on PRs — `release` only fires on tag pushes.
@@ -283,9 +297,14 @@ jobs:
           version="${GITHUB_REF_NAME//\//-}"
           name="omni-stream-${version}-${target}"
           mkdir -p dist
-          bin="target/${target}/release/omni-stream"
-          strip "$bin" || true
-          tar -C "$(dirname "$bin")" -czf "dist/${name}.tar.gz" "$(basename "$bin")"
+          files=(omni-stream)
+          for feature in duckdb lance; do
+            if [[ ",${{ matrix.features }}," == *",$feature,"* ]]; then
+              files+=("omni-stream-plugin-$feature")
+            fi
+          done
+          for file in "${files[@]}"; do strip "target/$target/release/$file" || true; done
+          tar -C "target/$target/release" -czf "dist/${name}.tar.gz" "${files[@]}"
           archive="${name}.tar.gz"
           (cd dist && shasum -a 256 "${archive}" >"${archive}.sha256")
           echo "artifact=${name}" >>"$GITHUB_OUTPUT"
@@ -299,21 +318,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # PyPI wheels — fans out across the same matrix as `backend` so a wheel-build
-  # regression blocks the same gates (PR merge, tag → release). `bindings =
-  # "bin"` in pyproject.toml tells maturin to package the prebuilt Rust binary
-  # into a `py3-none-<platform>` wheel; pip / pipx then drops the binary on
-  # PATH on install. Same approach as ruff / uv / polars.
-  #
-  # The frontend dist is pulled from the upstream `frontend` job's artifact
-  # (rust-embed reads it at compile time).
   wheels:
-    name: wheel (${{ matrix.target }})
+    name: wheel (${{ matrix.target }}, ${{ matrix.kind }})
     needs: [frontend, matrix-config]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.matrix-config.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.matrix-config.outputs.wheels) }}
     steps:
       - uses: actions/checkout@v5
 
@@ -323,22 +334,12 @@ jobs:
           name: frontend-dist
           path: frontend/dist
 
-      # Build the wheel. The action's manylinux container ships a Rust
-      # toolchain, so we pin to MSRV for parity with the `backend` job.
-      # For musl we force musllinux_1_2.
-      # `matrix.features` carries the duckdb feature on supported platforms
-      # (see matrix-config). It cannot live in pyproject's [tool.maturin]
-      # features because that would force it onto every platform, including
-      # musl where libduckdb doesn't cross-compile.
-      #
-      # linux-gnu pins manylinux_2_28 instead of `auto` (= manylinux2014 /
-      # CentOS 7): that container compiles with the legacy C++ ABI, which
-      # DuckDB hard-rejects (its extension repo ships no legacy-ABI builds,
-      # so httpfs INSTALL would break at runtime even if compilation were
-      # forced). 2_28 (AlmaLinux 8) uses the modern ABI; resulting wheels
-      # need glibc ≥ 2.28 (RHEL 8+ / Ubuntu 18.10+ / Debian 10+).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python packaging/pypi/prepare.py ${{ matrix.kind }}
       - name: Install protobuf compiler on macOS
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.kind == 'lance'
         run: brew install protobuf
 
       - name: Build wheel
@@ -351,18 +352,34 @@ jobs:
           rust-toolchain: '1.91'
           sccache: 'true'
 
-      # Skip upload on PR for the same reason `backend` skips its tarball
-      # upload: no downstream job consumes the wheels on PR (`publish-pypi`
-      # only fires on tag), and skipping saves artifact storage. Tag and main
-      # runs upload so `publish-pypi` can collect them.
       - name: Upload wheel
-        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: omni-stream-wheel-${{ matrix.target }}
+          name: omni-stream-wheel-${{ matrix.target }}-${{ matrix.kind }}
           path: target/wheels/*.whl
           if-no-files-found: error
           retention-days: 14
+
+  verify-wheels:
+    needs: [wheels, matrix-config]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix: ${{ fromJSON(needs.matrix-config.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: omni-stream-wheel-${{ matrix.target }}-*
+          path: wheels
+          merge-multiple: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - if: matrix.features != ''
+        run: python packaging/pypi/smoke.py wheels
+      - if: matrix.features == ''
+        run: docker run --rm -v "$PWD:/work:ro" -w /work python:3.11-alpine python packaging/pypi/smoke.py wheels --core-only
+
 
   # Generates release notes from conventional commits between the previous and
   # current tag using `cliff.toml`. Only runs on tag pushes; `--latest` scopes
@@ -389,7 +406,7 @@ jobs:
 
   release:
     name: Release
-    needs: [verify-tag, backend, lint, changelog]
+    needs: [verify-tag, backend, lint, changelog, verify-wheels]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -397,7 +414,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: omni-stream-*
+          pattern: omni-stream-v*
           path: artifacts
           merge-multiple: true
 
@@ -482,7 +499,7 @@ jobs:
   # the repo admin add required-reviewer rules before any upload runs.
   publish-pypi:
     name: PyPI publish
-    needs: [verify-tag, wheels, lint]
+    needs: [verify-tag, verify-wheels, lint]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:

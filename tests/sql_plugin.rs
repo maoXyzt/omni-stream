@@ -1,0 +1,211 @@
+#![cfg(feature = "duckdb")]
+
+use axum::{
+  Extension, Json,
+  extract::{Path, State},
+  http::StatusCode,
+};
+use omni_stream::{
+  config::{LocalConfig, SqlConfig, StorageConfig, StorageType},
+  handlers::AppState,
+  plugins::{Kind, Worker},
+  sql::{
+    QueryRequest, SqlState,
+    convert::{ConvertRequest, convert_handler, convert_status_handler},
+    query_handler,
+  },
+};
+use std::{sync::Arc, time::Duration};
+
+fn worker() -> Worker {
+  Worker::new(
+    Kind::DuckDb,
+    env!("CARGO_BIN_EXE_omni-stream-plugin-duckdb").into(),
+  )
+}
+fn local_config(root: &std::path::Path, follow_symlinks: bool) -> omni_stream::config::Config {
+  omni_stream::config::Config {
+    server: Default::default(),
+    storages: vec![StorageConfig {
+      name: "t".into(),
+      r#type: StorageType::Local,
+      active: true,
+      writeable: false,
+      s3: None,
+      local: Some(LocalConfig {
+        root_path: root.to_path_buf(),
+        follow_symlinks,
+        hide_dot_entries: true,
+      }),
+    }],
+    auth: Default::default(),
+    thumbnails: Default::default(),
+    transcoding: Default::default(),
+    sql: SqlConfig::default(),
+    lance: Default::default(),
+  }
+}
+
+fn sql_state_local(root: &std::path::Path, follow_symlinks: bool) -> Arc<SqlState> {
+  Arc::new(SqlState::from_config(&local_config(root, follow_symlinks)).with_worker(worker()))
+}
+
+fn req(key: &str, overwrite: bool) -> Json<ConvertRequest> {
+  Json(ConvertRequest {
+    key: key.into(),
+    storage: None,
+    overwrite,
+  })
+}
+/// Helper: poll `convert_status_handler` until the job reaches a terminal
+/// state, then return the response. Bounded by a 15s timeout so a regression
+/// that leaves a job stuck in `"running"` doesn't hang CI indefinitely.
+async fn poll_until_done(
+  app: AppState,
+  sql_st: Arc<SqlState>,
+  job_id: &str,
+) -> omni_stream::sql::jobs::JobStatusResponse {
+  tokio::time::timeout(Duration::from_secs(15), async {
+    loop {
+      let res = convert_status_handler(
+        State(app.clone()),
+        Extension(Arc::clone(&sql_st)),
+        Path(job_id.to_string()),
+      )
+      .await
+      .expect("status handler should not error while job exists");
+      if res.0.state != "running" {
+        return res.0;
+      }
+      tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+  })
+  .await
+  .expect("convert job did not reach a terminal state within 15s")
+}
+
+#[tokio::test]
+async fn end_to_end_local_convert() {
+  let dir = tempfile::tempdir().unwrap();
+  let root = dir.path().to_owned();
+  let jsonl_path = root.join("test_e2e.jsonl");
+  let parquet_path = root.join("test_e2e.parquet");
+  // Write a small JSONL file.
+  std::fs::write(
+    &jsonl_path,
+    b"{\"id\":1,\"name\":\"alice\"}\n{\"id\":2,\"name\":\"bob\"}\n",
+  )
+  .unwrap();
+  // Remove any leftover parquet from previous run.
+  let _ = std::fs::remove_file(&parquet_path);
+
+  let sql_st = sql_state_local(&root, true);
+  let cfg = local_config(&root, true);
+  let reg = omni_stream::storage::factory::create_registry(&cfg)
+    .await
+    .unwrap();
+  let state = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
+
+  // POST → 202 + job_id
+  let (status, Json(accepted)) = convert_handler(
+    State(state.clone()),
+    Extension(Arc::clone(&sql_st)),
+    req("test_e2e.jsonl", false),
+  )
+  .await
+  .expect("convert should accept");
+  assert_eq!(status, StatusCode::ACCEPTED);
+
+  // Poll until terminal state.
+  let result = poll_until_done(state, sql_st, &accepted.job_id).await;
+  assert_eq!(result.state, "done", "job failed: {result:?}");
+  assert_eq!(result.rows_written, Some(2));
+  assert_eq!(result.output_key.as_deref(), Some("test_e2e.parquet"));
+  assert!(
+    parquet_path.exists(),
+    "parquet file should have been written"
+  );
+}
+
+#[tokio::test]
+async fn end_to_end_local_convert_tsv() {
+  let dir = tempfile::tempdir().unwrap();
+  let root = dir.path().to_owned();
+  let tsv_path = root.join("test_e2e.tsv");
+  let parquet_path = root.join("test_e2e.parquet");
+  std::fs::write(&tsv_path, b"id\tname\n1\talice\n2\tbob\n").unwrap();
+  let _ = std::fs::remove_file(&parquet_path);
+
+  let cfg = local_config(&root, true);
+  let reg = omni_stream::storage::factory::create_registry(&cfg)
+    .await
+    .unwrap();
+  let state = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
+  let sql_st = sql_state_local(&root, true);
+
+  let (status, Json(accepted)) = convert_handler(
+    State(state.clone()),
+    Extension(Arc::clone(&sql_st)),
+    req("test_e2e.tsv", false),
+  )
+  .await
+  .expect("TSV convert should accept");
+  assert_eq!(status, StatusCode::ACCEPTED);
+
+  let result = poll_until_done(state, sql_st, &accepted.job_id).await;
+  assert_eq!(result.state, "done", "job failed: {result:?}");
+  assert_eq!(result.rows_written, Some(2));
+  assert!(
+    parquet_path.exists(),
+    "parquet file should have been written"
+  );
+}
+#[tokio::test]
+async fn executes_select_end_to_end() {
+  let dir = tempfile::tempdir().unwrap();
+  let cfg = local_config(dir.path(), true);
+  let reg = omni_stream::storage::factory::create_registry(&cfg)
+    .await
+    .unwrap();
+  let app = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
+  let res = query_handler(
+    State(app),
+    Extension(sql_state_local(dir.path(), true)),
+    Json(QueryRequest {
+      sql: "SELECT 1 AS a, 'x' AS b".into(),
+      storage: None,
+    }),
+  )
+  .await
+  .expect("query should succeed");
+  let body = res.0;
+  assert_eq!(body.row_count, 1);
+  assert_eq!(body.columns.len(), 2);
+  assert_eq!(body.columns[0].name, "a");
+  assert!(!body.truncated);
+  assert_eq!(body.rows[0][0], serde_json::json!(1));
+  assert_eq!(body.rows[0][1], serde_json::json!("x"));
+}
+
+#[tokio::test]
+async fn select_query_runs_without_auth_token() {
+  // Read-only queries require only read permission (the route middleware
+  // handles that); no bearer token is needed for SELECT.
+  let dir = tempfile::tempdir().unwrap();
+  let cfg = local_config(dir.path(), true);
+  let reg = omni_stream::storage::factory::create_registry(&cfg)
+    .await
+    .unwrap();
+  let app = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
+  let res = query_handler(
+    State(app),
+    Extension(sql_state_local(dir.path(), true)),
+    Json(QueryRequest {
+      sql: "SELECT 1 AS a".into(),
+      storage: None,
+    }),
+  )
+  .await
+  .expect("read-only query should succeed");
+  assert_eq!(res.0.row_count, 1);
+}

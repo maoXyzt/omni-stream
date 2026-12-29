@@ -34,6 +34,10 @@ pub fn run_query(conn: &Connection, sql: &str, max_rows: usize) -> Result<QueryO
   let ncols = columns.len();
 
   let mut out: Vec<Vec<Json>> = Vec::new();
+  // Bound the working set even when millions of tiny cells fit on the wire.
+  let mut remaining = omni_stream::plugins::duckdb::RESULT_LIMIT;
+  let mut cells = 1_000_000usize;
+  let too_large = || AppError::Unsupported("SQL result too large".into());
   let mut truncated = false;
   while let Some(row) = rows.next().map_err(|e| AppError::Query(e.to_string()))? {
     if out.len() >= max_rows {
@@ -41,10 +45,20 @@ pub fn run_query(conn: &Connection, sql: &str, max_rows: usize) -> Result<QueryO
       truncated = true;
       break;
     }
+    cells = cells.checked_sub(ncols).ok_or_else(too_large)?;
     let mut record = Vec::with_capacity(ncols);
     for i in 0..ncols {
       let vref = row.get_ref(i).map_err(|e| AppError::Query(e.to_string()))?;
-      record.push(value_to_json(vref));
+      if matches!(&vref, ValueRef::Text(text) if text.len() > remaining) {
+        return Err(too_large());
+      }
+      let value = value_to_json(vref);
+      let size = match &value {
+        Json::String(s) => s.len() + 2,
+        _ => 1,
+      };
+      remaining = remaining.checked_sub(size + 1).ok_or_else(too_large)?;
+      record.push(value);
     }
     out.push(record);
   }

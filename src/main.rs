@@ -1,17 +1,5 @@
-mod auth;
 mod cli_style;
-mod config;
-mod error;
-mod handlers;
-#[cfg(feature = "lance")]
-mod lance_preview;
-mod safetensors;
-#[cfg(feature = "duckdb")]
-mod sql;
-mod storage;
-mod thumbs;
-mod transcode;
-
+use omni_stream::{auth, config, handlers, plugins, sql, storage, thumbs, transcode};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -50,13 +38,6 @@ const MAX_PUT_BYTES: usize = 16 * 1024 * 1024;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-  #[cfg(feature = "lance")]
-  if std::env::args_os()
-    .nth(1)
-    .is_some_and(|arg| arg == "lance-preview-worker")
-  {
-    return lance_preview::run_worker().await;
-  }
   init_tracing();
 
   // CLI subcommands short-circuit the server. Dispatch happens BEFORE
@@ -70,6 +51,7 @@ async fn main() -> anyhow::Result<()> {
   let mut argv = std::env::args().skip(1);
   let cfg = match argv.next() {
     Some(sub) => match sub.as_str() {
+      "plugin" => return plugins::command(argv.collect()).await,
       "config" => return run_config_admin(argv.collect::<Vec<_>>()),
       "cache" => {
         let cfg = Config::load().context("load configuration")?;
@@ -125,9 +107,6 @@ async fn main() -> anyhow::Result<()> {
   // write group enforces it whenever the gate is on.
   let auth_token = AuthLayer::token_from_config(&cfg.auth).context("init auth gate")?;
   let read_auth = AuthLayer::read(&cfg.auth, auth_token.clone());
-  // `write_auth` is bound at each write-router site below (the file write
-  // group, and the duckdb-gated convert group) rather than here, so it isn't
-  // left dangling in builds that compile only one of them.
   if !cfg.auth.enabled {
     tracing::info!("auth gate disabled (open API)");
   } else if cfg.auth.public_read {
@@ -135,37 +114,10 @@ async fn main() -> anyhow::Result<()> {
   } else {
     tracing::info!("auth gate enabled: every request requires a Bearer token");
   }
-  // The SQL endpoint executes user-supplied SQL, so it never runs on an open
-  // API: compile-time feature AND auth AND the [sql] kill-switch must all be
-  // on. With the gate on it lives in the write group, so it always requires
-  // the token regardless of `public_read`. The flag also reaches the SPA via
-  // /api/server to gate the editor UI.
-  let sql_enabled = cfg!(feature = "duckdb") && cfg.auth.enabled && cfg.sql.enabled;
-  #[cfg(feature = "duckdb")]
-  if sql_enabled {
-    tracing::info!(
-      timeout_secs = cfg.sql.query_timeout_secs,
-      max_rows = cfg.sql.max_rows,
-      "SQL query endpoint enabled (POST /api/query)",
-    );
-  } else {
-    tracing::warn!("SQL query endpoint disabled: requires auth.enabled = true and [sql] enabled");
-  }
-  #[cfg(not(feature = "duckdb"))]
-  if cfg.sql.enabled {
-    if cfg.auth.enabled {
-      tracing::warn!(
-        "SQL query endpoint disabled: binary was built without the `duckdb` feature; \
-         rebuild with `--features duckdb` to enable it",
-      );
-    } else {
-      tracing::warn!(
-        "SQL query endpoint disabled: binary was built without the `duckdb` feature and \
-         auth.enabled is false; rebuild with `--features duckdb` and set \
-         `auth.enabled = true` to enable it",
-      );
-    }
-  }
+  let plugins = plugins::Plugins::discover().await?.enabled(&cfg);
+  let sql_enabled = plugins.duckdb.is_some();
+  let lance_enabled = plugins.lance.is_some();
+  tracing::info!(sql_enabled, lance_enabled, "on-demand plugin capabilities");
   let state = AppState::new(
     registry,
     thumb,
@@ -174,7 +126,8 @@ async fn main() -> anyhow::Result<()> {
     cfg.auth.enabled,
     cfg.auth.public_read,
     sql_enabled,
-  );
+  )
+  .with_lance(plugins.lance);
 
   // Bounded per-route timeout for the catalog endpoints. Catalogs touch
   // every entry under a prefix (especially `list` walking many pages), and
@@ -224,30 +177,30 @@ async fn main() -> anyhow::Result<()> {
     .route("/raw/{storage}/", get(raw_root_handler))
     .route("/raw/{storage}/{*path}", get(raw_handler));
 
-  #[cfg(feature = "lance")]
-  let app = app.route(
-    "/api/lance/{*key}",
-    get(lance_preview::handler).layer(catalog_timeout),
-  );
-
-  // `/api/query` is a read-only surface: SELECT / DESCRIBE / EXPLAIN / etc.
-  // COPY and all mutating statements are rejected at the validation layer.
-  // Joins the read group BEFORE the read_auth route_layer below (routes added
-  // after a route_layer aren't covered by it).
-  #[cfg(feature = "duckdb")]
-  let app = app.route(
-    "/api/query",
-    axum::routing::post(sql::query_handler).layer(TimeoutLayer::with_status_code(
-      StatusCode::REQUEST_TIMEOUT,
-      Duration::from_secs(cfg.sql.query_timeout_secs + 5),
-    )),
-  );
+  // Register only available capabilities, before applying the read gate.
+  let app = if lance_enabled {
+    app.route(
+      "/api/lance/{*key}",
+      get(plugins::lance::handler).layer(catalog_timeout),
+    )
+  } else {
+    app
+  };
+  let app = if sql_enabled {
+    app.route(
+      "/api/query",
+      axum::routing::post(sql::query_handler).layer(TimeoutLayer::with_status_code(
+        StatusCode::REQUEST_TIMEOUT,
+        Duration::from_secs(cfg.sql.query_timeout_secs.saturating_add(5)),
+      )),
+    )
+  } else {
+    app
+  };
 
   let app = app.route_layer(middleware::from_fn_with_state(read_auth, auth_middleware));
 
-  // File write group — create / edit / delete / rename. Independent of the
-  // `duckdb` feature (unlike `/api/convert` below), so it lives in its own
-  // router. `write_auth` requires the token whenever the gate is on; the
+  // File writes use their own router. The token is required when auth is on. The
   // per-storage `writeable` flag is enforced inside the handlers via
   // `resolve_writeable`. The body cap bounds how much a single PUT can buffer.
   let app = {
@@ -271,9 +224,8 @@ async fn main() -> anyhow::Result<()> {
   // NOTE: `/api/convert` (POST) has NO TimeoutLayer — the HTTP handler returns
   // immediately (202 Accepted) after spawning a background task, so there is
   // nothing to time out at the HTTP layer. The background task enforces
-  // `convert_timeout_secs` internally via the watchdog pattern.
-  #[cfg(feature = "duckdb")]
-  let app = {
+  // `convert_timeout_secs` by terminating the worker.
+  let app = if let Some(worker) = plugins.duckdb {
     let write_auth = AuthLayer::write(&cfg.auth, auth_token.clone());
     let write_router = Router::new()
       .route(
@@ -285,24 +237,16 @@ async fn main() -> anyhow::Result<()> {
         axum::routing::get(sql::convert::convert_status_handler),
       )
       .route_layer(middleware::from_fn_with_state(write_auth, auth_middleware));
-    app.merge(write_router)
+    let sql_state = sql::SqlState::from_config(&cfg).with_worker(worker);
+    if let Err(e) = tokio::fs::create_dir_all(&sql_state.scratch_dir).await {
+      tracing::warn!(path = %sql_state.scratch_dir.display(), error = %e, "could not create DuckDB scratch directory");
+    }
+    app
+      .merge(write_router)
+      .layer(axum::Extension(Arc::new(sql_state)))
+  } else {
+    app
   };
-
-  // The DuckDB `SqlState` extension must reach both `/api/query` (read group)
-  // and `/api/convert` (write group), so apply it once to the merged router;
-  // non-SQL handlers ignore it.
-  #[cfg(feature = "duckdb")]
-  let sql_state = sql::SqlState::from_config(&cfg);
-  #[cfg(feature = "duckdb")]
-  if let Err(e) = tokio::fs::create_dir_all(&sql_state.scratch_dir).await {
-    tracing::warn!(
-      path = %sql_state.scratch_dir.display(),
-      error = %e,
-      "could not create DuckDB scratch directory; large queries may fail to spill to disk",
-    );
-  }
-  #[cfg(feature = "duckdb")]
-  let app = app.layer(axum::Extension(std::sync::Arc::new(sql_state)));
 
   let app = app
     .fallback(static_handler)
@@ -387,6 +331,7 @@ fn spawn_thumb_sweep(state: Arc<ThumbState>) {
 
 fn print_top_help() {
   println!("{}", cli_style::bold("Usage:"));
+  println!("  omni-stream plugin <list|install|update|uninstall> [duckdb|lance]");
   println!(
     "  {}                 Start the HTTP server",
     cli_style::cyan("omni-stream"),

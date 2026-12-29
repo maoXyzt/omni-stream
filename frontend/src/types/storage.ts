@@ -107,9 +107,9 @@ export interface ServerInfo {
   /// prompts for a token lazily (on a write 401) or up front. Always true when
   /// auth_enabled is false.
   public_read: boolean
-  /// Whether POST /api/query is live (server built with the duckdb feature,
-  /// [sql] enabled, auth on). Gates the SQL editor entry points.
+  /// Installed and enabled Lance preview plugin.
   lance_enabled?: boolean
+  /// DuckDB plugin enabled and authentication configured.
   sql_enabled: boolean
   /// Whether user-triggered FFmpeg compatibility playback is available.
   transcode_enabled: boolean
@@ -117,10 +117,7 @@ export interface ServerInfo {
   /// affordance (edit / new file / delete / rename) when false. Writes still
   /// require the bearer token at request time regardless of this flag.
   write_enabled: boolean
-  /// Whether the DuckDB httpfs extension is available — prerequisite for SQL
-  /// queries against S3 storages. null when sql_enabled is false (non-duckdb
-  /// build or SQL gate off); true/false is the result of a real-time probe.
-  /// SPA shows a warning when false and the active storage is S3.
+  /// Last S3 SQL extension status. Unknown until a worker tries to load httpfs.
   httpfs_ready: boolean | null
 }
 

@@ -107,19 +107,20 @@ root_path = "/var/lib/omni-stream"  # required; absolute or ~-prefixed, no ".." 
 # max_height = 1080                # default; preserves aspect ratio
 # max_video_bitrate_kbps = 4000    # default; H.264 target/max bitrate
 
-# ---- SQL query endpoint (DuckDB; needs a `--features duckdb` build) --------
-# POST /api/query runs read-only SQL (SELECT / DESCRIBE / EXPLAIN / etc.)
-# against the selected storage via an embedded DuckDB. COPY and all mutating
-# statements are rejected. The endpoint only activates
-# when the binary was built with the `duckdb` cargo feature AND auth.enabled =
-# true above — it never runs on an open API. PyPI wheels ship with the
-# feature; `cargo install omni-stream` does not.
-#
+# ---- Optional plugins ---------------------------------------------------
+# Omit enabled to use installed plugins. Explicit true warns if missing.
+# Install via `omni-stream plugin install lance` or replace lance with duckdb.
+# Restart after changes. Set enabled = false to disable an installed plugin.
+[lance]
+# enabled = true
+
+# POST /api/query requires the DuckDB plugin and auth.enabled = true.
+# Only read-only SQL is accepted. Conversion always requires a token.
 # Local storages with follow_symlinks = false refuse SQL entirely: DuckDB's
 # directory sandbox follows symlinks, so it cannot honour that setting.
 
 [sql]
-# enabled = true            # default; kill-switch independent of the build feature
+# enabled = true
 # memory_limit = "512MB"    # default; DuckDB memory_limit per query connection
 # threads = 1               # default; DuckDB threads per query connection; higher improves throughput but raises peak memory
 # query_timeout_secs = 300    # default (5 min); interactive SELECT is interrupted past this, HTTP 408

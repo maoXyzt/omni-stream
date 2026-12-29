@@ -1,24 +1,18 @@
-//! Optional DuckDB-backed `/api/query` endpoint (cargo feature `duckdb`).
-//!
-//! Pipeline per request: validate the SQL is read-mostly (`validate`), build
-//! a fresh in-memory connection sandboxed to the selected storage
-//! (`session`), execute with a row cap and wall-clock interrupt (`exec`).
-//! A fresh connection per request keeps secrets and sandbox settings from
-//! leaking across storages; setup cost is milliseconds once the httpfs
-//! extension is cached on disk.
-
+//! SQL API and sandbox policy. Only the worker links and executes DuckDB.
+use crate::plugins::{
+  Slot, Worker,
+  duckdb::{Operation, Reply, Request},
+};
 pub mod convert;
 pub mod diag;
-pub mod exec;
 pub mod jobs;
-pub mod probe;
 pub mod session;
 pub mod validate;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use axum::extract::State;
 use axum::{Extension, Json};
@@ -37,6 +31,7 @@ pub enum SqlTarget {
 }
 
 pub struct SqlState {
+  worker: Option<Worker>,
   pub cfg: crate::config::SqlConfig,
   /// Host-local directory DuckDB may use for spill-to-disk. Created at
   /// server startup (best-effort). Passed to every connection's session
@@ -89,6 +84,7 @@ impl SqlState {
       .map(|s| s.name.clone())
       .unwrap_or_default();
     Self {
+      worker: None,
       scratch_dir: session::resolve_scratch_dir(cfg.sql.temp_directory.as_deref()),
       cfg: cfg.sql.clone(),
       jobs: jobs::JobRegistry::new(),
@@ -96,6 +92,19 @@ impl SqlState {
       disabled,
       default_name,
     }
+  }
+
+  pub fn with_worker(mut self, worker: Worker) -> Self {
+    self.worker = Some(worker);
+    self
+  }
+
+  fn reserve(&self) -> Result<Slot, AppError> {
+    self
+      .worker
+      .as_ref()
+      .ok_or_else(|| AppError::Unsupported("DuckDB plugin disabled".into()))?
+      .reserve()
   }
 
   fn resolve(&self, name: Option<&str>) -> Result<&SqlTarget, AppError> {
@@ -119,7 +128,7 @@ pub struct QueryRequest {
   pub storage: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ColumnInfo {
   pub name: String,
   pub r#type: String,
@@ -134,13 +143,12 @@ pub struct QueryResponse {
   pub elapsed_ms: u64,
 }
 
+#[tracing::instrument(skip_all)]
 pub async fn query_handler(
   State(state): State<AppState>,
   Extension(sql_state): Extension<Arc<SqlState>>,
   Json(req): Json<QueryRequest>,
 ) -> Result<Json<QueryResponse>, AppError> {
-  // Runtime gate on top of the compile-time feature: the endpoint only
-  // serves when auth is enabled (and [sql].enabled isn't switched off).
   if !state.sql_enabled() {
     return Err(AppError::Forbidden(
       "SQL endpoint disabled: requires auth.enabled = true (and [sql] enabled)".into(),
@@ -149,61 +157,30 @@ pub async fn query_handler(
 
   let target = sql_state.resolve(req.storage.as_deref())?;
   validate::validate_readonly(&req.sql)?;
+  let slot = sql_state.reserve()?;
   let setup = session::setup_statements(&sql_state.cfg, target, &sql_state.scratch_dir).await?;
 
   let timeout_secs = sql_state.cfg.query_timeout_secs;
   let max_rows = sql_state.cfg.max_rows as usize;
-  let user_sql = req.sql.clone();
   let start = Instant::now();
-
-  // The blocking task sends its interrupt handle back as soon as the
-  // connection exists; the watchdog fires it when the wall clock expires,
-  // which makes the running query fail fast with an interrupt error.
-  //
-  // Lifetime discipline: the connection is returned alongside the result —
-  // on every path that handed out an interrupt handle — so it outlives the
-  // watchdog. duckdb-rs's InterruptHandle nulls itself when the connection
-  // closes, but disconnect and that clear() aren't atomic; a watchdog that
-  // has already woken could race the drop and interrupt a freed connection.
-  // Holding conn here and awaiting the aborted watchdog closes that window.
-  let (tx, rx) = tokio::sync::oneshot::channel();
-  let join = tokio::task::spawn_blocking(move || {
-    let conn = match duckdb::Connection::open_in_memory() {
-      Ok(c) => c,
-      Err(e) => return (Err(AppError::Backend(format!("open duckdb: {e}"))), None),
-    };
-    let _ = tx.send(conn.interrupt_handle());
-    if let Err(e) = conn.execute_batch(&setup) {
-      return (
-        Err(AppError::Backend(format!("sql session setup: {e}"))),
-        Some(conn),
-      );
-    }
-    (exec::run_query(&conn, &user_sql, max_rows), Some(conn))
-  });
-  let watchdog = tokio::spawn(async move {
-    if let Ok(handle) = rx.await {
-      tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
-      handle.interrupt();
-    }
-  });
-  let joined = join.await;
-  watchdog.abort();
-  // abort() doesn't wait for a task already past its last await point;
-  // join it so a mid-interrupt watchdog finishes before conn drops.
-  let _ = watchdog.await;
-  let (result, conn) = joined.map_err(|e| AppError::Backend(format!("query task failed: {e}")))?;
-  drop(conn);
-
+  let result = slot
+    .execute_duckdb(
+      &state.httpfs_ready,
+      Request {
+        setup,
+        operation: Operation::Query {
+          sql: req.sql,
+          max_rows,
+        },
+      },
+      timeout_secs,
+      matches!(target, SqlTarget::S3(_)),
+    )
+    .await?;
   let elapsed = start.elapsed();
   let (columns, rows, truncated) = match result {
-    Ok(ok) => ok,
-    // An interrupted query surfaces as a generic engine error; when the wall
-    // clock says we fired the interrupt, report it as a timeout instead.
-    Err(AppError::Query(_)) if elapsed >= Duration::from_secs(timeout_secs) => {
-      return Err(AppError::QueryTimeout(timeout_secs));
-    }
-    Err(AppError::Query(raw)) => {
+    Reply::Rows(rows) => rows,
+    Reply::Failed(raw) => {
       // Try to classify the error as a recognisable infrastructure problem
       // (S3 fallback, permission, extension load, …).  For pure SQL syntax /
       // binder errors `diagnose` returns None and we surface the verbatim
@@ -214,17 +191,7 @@ pub async fn query_handler(
         } else {
           "local"
         };
-        // Truncate SQL in the log to avoid dumping large user queries.
-        let sql_preview: String = req.sql.chars().take(200).collect();
-        // SECURITY: log target kind and sql preview only — never log `setup`
-        // (contains CREATE SECRET … KEY_ID … SECRET …) or any credential.
-        tracing::warn!(
-          storage = req.storage.as_deref().unwrap_or("<default>"),
-          target = target_kind,
-          sql = %sql_preview,
-          duckdb_error = %raw,
-          "query failed (infrastructure error)",
-        );
+        tracing::warn!(target = target_kind, "query failed (infrastructure error)");
         return Err(AppError::QueryDiagnosed {
           message: raw,
           hint: diag.hint,
@@ -233,7 +200,7 @@ pub async fn query_handler(
       // Not an infrastructure error — return verbatim for the SQL editor.
       return Err(AppError::Query(raw));
     }
-    Err(e) => return Err(e),
+    _ => return Err(AppError::Backend("unexpected query response".into())),
   };
 
   Ok(Json(QueryResponse {
@@ -292,6 +259,7 @@ mod tests {
       thumbnails: Default::default(),
       transcoding: Default::default(),
       sql: SqlConfig::default(),
+      lance: Default::default(),
     };
     Arc::new(SqlState::from_config(&cfg))
   }
@@ -372,37 +340,5 @@ mod tests {
       }
       other => panic!("expected Unsupported, got {other:?}"),
     }
-  }
-
-  #[tokio::test]
-  async fn executes_select_end_to_end() {
-    let res = query_handler(
-      State(app_state(true)),
-      Extension(sql_state(&tmp_root(), true)),
-      req("SELECT 1 AS a, 'x' AS b"),
-    )
-    .await
-    .expect("query should succeed");
-    let body = res.0;
-    assert_eq!(body.row_count, 1);
-    assert_eq!(body.columns.len(), 2);
-    assert_eq!(body.columns[0].name, "a");
-    assert!(!body.truncated);
-    assert_eq!(body.rows[0][0], serde_json::json!(1));
-    assert_eq!(body.rows[0][1], serde_json::json!("x"));
-  }
-
-  #[tokio::test]
-  async fn select_query_runs_without_auth_token() {
-    // Read-only queries require only read permission (the route middleware
-    // handles that); no bearer token is needed for SELECT.
-    let res = query_handler(
-      State(app_state(true)),
-      Extension(sql_state(&tmp_root(), true)),
-      req("SELECT 1 AS a"),
-    )
-    .await
-    .expect("read-only query should succeed");
-    assert_eq!(res.0.row_count, 1);
   }
 }

@@ -48,6 +48,26 @@
 > [docs/development_guide.md](docs/development_guide.md) 与
 > [docs/how_to_release.md](docs/how_to_release.md)。
 
+### 可选插件
+
+基础 wheel 只包含服务端。SQL 查询与格式转换需要 DuckDB，数据集预览需要 Lance，`full` 同时安装两者。插件 wheel 支持 Linux x86_64（glibc 2.28+）和 macOS arm64。GitHub Release 压缩包将可用插件和主程序放在同一目录。
+
+```bash
+uvx --from 'omni-stream[duckdb]' omni-stream
+uvx --from 'omni-stream[lance]' omni-stream
+pip install 'omni-stream[full]'
+omni-stream plugin list
+omni-stream plugin install duckdb
+omni-stream plugin update duckdb
+omni-stream plugin uninstall duckdb
+```
+
+选择一种安装方式即可。插件管理命令依赖 `uv`，仅管理用户插件目录。通过 pip 安装的插件请用 `pip uninstall omni-stream-plugin-duckdb` 或 `pip uninstall omni-stream-plugin-lance` 卸载。变更后重启服务。
+
+服务启动时优先查找主程序同目录，再查找用户插件目录。设置绝对路径 `OMNI_PLUGIN_DIR` 后只查找该目录。请只使用可信目录，插件以服务用户身份运行，并按需接收存储凭据。每次请求启动独立进程，服务不会自动安装插件。
+
+省略 `sql.enabled` 和 `lance.enabled` 时使用已安装插件。设为 `false` 可禁用，设为 `true` 时插件缺失会在启动时发出警告。SQL 还需开启鉴权。
+
 ## 2. 配置
 
 如果设置了 `$OMNI_CONFIG`，OmniStream 会固定使用该路径，即使文件不存在也不会
@@ -261,14 +281,13 @@ seek cache；FFmpeg 退出时会删除它。
 
 全部选项见 `config.example.toml` 的 `[transcoding]` 段。
 
-### SQL 查询与格式转换（可选，需 duckdb 构建）
+### SQL 查询与格式转换
 
-如果二进制以 `--features duckdb` 构建（PyPI wheel 已内置；`cargo install` 默认不含），
-并同时满足 `auth.enabled = true`，则可在 `[sql]` 段调整 DuckDB 行为：
+安装 DuckDB 插件并设置 `auth.enabled = true` 后，可在 `[sql]` 段调整 DuckDB 行为。
 
 ```toml
 [sql]
-# enabled = true            # 默认；kill-switch 独立于构建 feature
+# enabled = true            # 插件缺失时警告
 # memory_limit = "512MB"    # 默认；每个查询连接的 DuckDB 内存上限
 # threads = 1               # 默认；每个查询连接的 DuckDB 线程数；调大可提升吞吐但增加峰值内存
 # query_timeout_secs = 300    # 默认（5 分钟）；交互式 SELECT 超时返回 408
@@ -343,7 +362,7 @@ SIGTERM 触发优雅关停（`axum::serve` + `with_graceful_shutdown`）。
 - `GET /api/proxy/{*key}` —— 支持 `Range` 的文件流式读取
 - `GET /api/transcode/{*key}` —— 可选的用户主动触发 H.264/AAC 兼容流
 - `GET /api/thumb/{*key}` —— 按需生成 WebP 缩略图
-- `POST /api/query` —— DuckDB 只读 SQL（需要 `duckdb` feature）
+- `POST /api/query` —— DuckDB 只读 SQL（需要 DuckDB 插件）
 - `POST /api/convert` —— JSONL / NDJSON / TSV / CSV → Parquet 转换
 - `GET /raw/{storage}` / `GET /raw/{storage}/{*path}` —— 可导航文件挂载
 - 嵌入式 SPA fallback —— 非 API 路径回落到 `index.html`

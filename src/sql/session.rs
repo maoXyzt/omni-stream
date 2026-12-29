@@ -11,6 +11,8 @@ use crate::config::{S3Config, S3Credentials, SqlConfig};
 use crate::error::AppError;
 use crate::sql::SqlTarget;
 
+pub const HTTPFS_SETUP: &str = "INSTALL httpfs;\nLOAD httpfs;\n";
+
 /// Resolve the DuckDB scratch/spill directory from the optional config value.
 /// Falls back to `<system temp>/omni-stream-sql` when not configured.
 pub fn resolve_scratch_dir(configured: Option<&str>) -> std::path::PathBuf {
@@ -56,7 +58,7 @@ pub async fn setup_statements(
       // httpfs is not statically bundled by duckdb-rs; INSTALL fetches it
       // from the official extension repo on first use (network required
       // once), then it's cached under ~/.duckdb and INSTALL is a no-op.
-      out.push_str("INSTALL httpfs;\nLOAD httpfs;\n");
+      out.push_str(HTTPFS_SETUP);
       if s3.static_credentials() == (None, None) {
         // No static credentials → defer to the AWS credential chain (IAM
         // role / env / profile). The credential_chain provider lives in the

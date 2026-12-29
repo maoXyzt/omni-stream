@@ -10,11 +10,11 @@ OmniStream 在 0.8.0 之后陆续引入了对存储数据的**写入/转换**能
 
 | 条件 | 说明 |
 |------|------|
-| **DuckDB 编译特性** | 二进制必须以 `--features duckdb` 构建。PyPI wheel 已内置；`cargo install omni-stream` 默认**不**包含，需自行从源码构建。 |
+| **DuckDB 插件** | 执行 `omni-stream plugin install duckdb` 后重启，或用 `uvx --from 'omni-stream[duckdb]' omni-stream`。 |
 | **`auth.enabled = true`** | API 必须开启 Bearer Token 鉴权。写入功能绝不在无鉴权的开放 API 上激活。 |
-| **`[sql] enabled = true`** | SQL/写入端点的独立开关，默认开（`true`）。可用它单独关闭，不影响鉴权设置。 |
+| **`[sql] enabled = true`** | 省略时自动使用已安装插件。显式开启但缺少插件时，启动日志会提示安装方法。 |
 
-只要三项同时成立，前端就会自动显示写入相关的 UI 控件；否则控件不可见，API 也会拒绝调用（403）。
+只要三项同时成立，前端就会自动显示写入相关的 UI 控件；否则控件不可见，对应 API 不注册。
 
 **关于鉴权粒度**：开启 `auth.enabled = true` 后，**默认行为是读写分离**（`public_read = true`）——浏览/预览保持开放，**`/api/convert` 写操作始终需要 token**。`/api/query` SQL 查询同属读组（`public_read = true` 时默认无需 token），但端点本身需要 `auth.enabled = true` 才激活。如果工具栏的 **Auth Token** 按钮变为可用（有鉴权但尚未输入 token），可点击提前输入 token，便于后续写操作。
 
@@ -129,15 +129,15 @@ local = { root_path = "/data", follow_symlinks = true }  # DuckDB 功能要求�
 
 ## 5. 从源码构建（含 DuckDB 特性）
 
-官方发布的二进制若不含 DuckDB，需自行构建：
+如需自行构建服务和 DuckDB 插件，执行以下命令。
 
 ```bash
 # 仅后端（含 duckdb feature）
-cargo build --release --features duckdb --bin omni-stream
+cargo build --release --features duckdb --bins
 
 # 含前端静态资源的完整产物（先构建前端，再构建后端）
 cd frontend && pnpm build && cd ..
-cargo build --release --features duckdb --bin omni-stream
+cargo build --release --features duckdb --bins
 ```
 
 构建时 DuckDB 会以源码方式编译（首次较慢，约数分钟），后续增量构建无额外开销。
