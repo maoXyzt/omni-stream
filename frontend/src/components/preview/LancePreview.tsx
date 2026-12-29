@@ -99,7 +99,7 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
       <Tabs defaultValue="schema" className="min-h-0">
         <TabsList>
           <TabsTrigger value="schema">Schema</TabsTrigger>
-          <TabsTrigger value="data" disabled={!selected.size}>Data</TabsTrigger>
+          <TabsTrigger value="data" disabled={available.length > 0 && selected.size === 0}>Data</TabsTrigger>
         </TabsList>
         <TabsContent value="schema" className="overflow-auto">
           <SchemaTable

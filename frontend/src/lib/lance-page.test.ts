@@ -12,6 +12,12 @@ it('selects only previewable columns in schema order and omits the default proje
   expect(lanceColumns(fields, new Set([9, 1, 0, 15])).columns).toBe('[0,9]')
 })
 
+it('uses the default projection for an omitted-only schema, even with an empty selection', () => {
+  const fields = [{ id: 0, omitted: true }]
+  expect(lanceColumns(fields).columns).toBeUndefined()
+  expect(lanceColumns(fields, new Set()).columns).toBeUndefined()
+})
+
 it('keeps a 99-column projection short regardless of encoded name length', () => {
   const fields = Array.from({ length: 100 }, (_, id) => ({ id, name: '列'.repeat(76) + id }))
   const ids = fields.slice(1).map(f => f.id)
