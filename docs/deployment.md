@@ -27,12 +27,12 @@ enabled = true
 public_read = false
 ```
 
-2. 用密码管理器生成并保存随机令牌，或运行 `openssl rand -hex 32` 后保存输出。以下 Bash 示例在终端隐藏输入，并只将令牌传给本次启动的进程。将配置文件放在共享目录之外。
+2. 在同一终端运行 `omni-stream config list`，确认标有 `[active]` 的文件就是刚编辑的文件。若路径不符，先按[配置指南](configuration.md)设置 `OMNI_CONFIG`。用密码管理器生成并保存随机令牌，或运行 `openssl rand -hex 32` 后保存输出。以下 Bash 示例在终端隐藏输入，并只将令牌传给本次启动的进程。将配置文件放在共享目录之外。
 
 ```bash
 read -r -s -p 'OmniStream token: ' token
 echo
-OMNI_CONFIG="$PWD/config.toml" OMNI_AUTH_TOKEN="$token" omni-stream
+OMNI_AUTH_TOKEN="$token" omni-stream
 unset token
 ```
 

@@ -9,22 +9,28 @@
 ```bash
 mkdir -p data
 omni-stream config init
+```
+
+按提示选择保存位置。若选择了自定义路径，请先把下面的示例路径替换为刚创建的文件的绝对路径，在当前终端中执行。使用默认位置可跳过这一步。
+
+```bash
+export OMNI_CONFIG="/absolute/path/to/config.toml"
+```
+
+在同一终端确认当前使用的配置文件：
+
+```bash
 omni-stream config list
 ```
 
-按提示选择保存位置。打开 `config list` 标出的文件，确认 `root_path` 指向想浏览的目录。模板的 `./data` 相对于**启动进程时的工作目录**。长期运行请改为已存在的绝对路径。模板中 S3 示例默认注释。
+打开标有 `[active]` 的文件，确认 `root_path` 指向想浏览的目录。模板的 `./data` 相对于**启动进程时的工作目录**。长期运行请改为已存在的绝对路径。模板中 S3 示例默认注释。
 
 ```bash
 omni-stream config check
 omni-stream
 ```
 
-打开 [本机页面](http://127.0.0.1:28080/)，应能看到 `local-data`。若使用自定义路径，在下面两条命令中换成同一文件。
-
-```bash
-omni-stream config check ./config.toml
-OMNI_CONFIG="$PWD/config.toml" omni-stream
-```
+打开 [本机页面](http://127.0.0.1:28080/)，应能看到 `local-data`。使用自定义路径时，在新终端中需要重新设置 `OMNI_CONFIG`。
 
 `config check` 只检查文件本身，不合并环境变量或测试远端连接。若令牌只在环境变量里提供，单独校验启用了鉴权的文件会提示缺少令牌。
 

@@ -12,7 +12,9 @@ curl 'http://127.0.0.1:28080/api/proxy/hello.txt'
 
 ## 目录和预览
 
-从 `/api/list` 的 `entries` 读取文件列表。进入子目录时传 `prefix`，例如 `/api/list?prefix=images/`。翻页时把上次返回的 `next_token` 原样作为 `page_token` 的值传回，并进行 URL 编码。同一存储和前缀下才可复用游标。可选的 `skip_pages` 必须是非负整数，不用时省略。
+从 `/api/list` 的 `entries` 读取文件列表。进入子目录时传 `prefix`，例如 `/api/list?prefix=images/`。翻页时把上次返回的 `next_token` 原样作为 `page_token` 的值传回，并进行 URL 编码。同一存储和前缀下才可复用游标。
+
+可选的 `skip_pages` 必须是非负整数，不用时省略。每次请求最多跳过 100 页，超过 100 的值按 100 处理。要继续向后翻页，请将返回的 `next_token` 作为下一次请求的 `page_token`。
 
 - `GET /api/server` / `GET /api/storages` —— 服务器信息与存储列表
 - `GET /api/list` —— 浏览目录
