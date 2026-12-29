@@ -418,6 +418,17 @@ impl LocalFsBackend {
           break;
         }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+        // A no-follow operation needs the link itself, even if its target
+        // loops. Still validate the parent and any resolvable staging alias.
+        Err(_)
+          if !self.follow_symlinks
+            && ancestor == full
+            && fs::symlink_metadata(ancestor)
+              .await
+              .is_ok_and(|m| m.is_symlink()) =>
+        {
+          continue;
+        }
         Err(err) => return Err(err.into()),
       }
     }
@@ -1271,6 +1282,44 @@ mod tests {
       Err(AppError::NotFound(_))
     ));
     fs::remove_dir_all(dir).await.unwrap();
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn no_follow_stats_leaf_links_and_refuses_mutation_even_for_loops() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = LocalFsBackend::new(dir.path(), false, false);
+    seed_files(dir.path(), &["target"]);
+    for (name, target) in [("loop", "loop"), ("link", "target")] {
+      let path = dir.path().join(name);
+      fs::symlink(target, &path).await.unwrap();
+      let link = fs::symlink_metadata(&path).await.unwrap();
+      assert_eq!(backend.stat(name).await.unwrap().size, link.len());
+      assert!(matches!(
+        backend
+          .put_file(name, Bytes::new(), PutOptions::default())
+          .await,
+        Err(AppError::Forbidden(_))
+      ));
+      assert!(matches!(
+        backend.delete_file(name).await,
+        Err(AppError::Forbidden(_))
+      ));
+      assert_eq!(fs::read_link(&path).await.unwrap(), Path::new(target));
+    }
+    let stage = backend
+      .stage_conversion("data.parquet", false)
+      .await
+      .unwrap();
+    fs::write(stage.path(), b"partial").await.unwrap();
+    fs::symlink(stage.path(), dir.path().join("alias"))
+      .await
+      .unwrap();
+    assert!(matches!(
+      backend.stat("alias").await,
+      Err(AppError::NotFound(_))
+    ));
+    stage.finish(false).await.unwrap();
   }
 
   #[cfg(unix)]
