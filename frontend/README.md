@@ -3,7 +3,7 @@
 OmniStream 的 SPA：浏览存储后端（本地 FS / S3）目录、按需缩略图、就地预览。
 React 19 + TypeScript + Vite，构建产物嵌入 Rust 二进制随后端一起发布。
 
-> 工程规范（必须遵守）见 `AGENTS.md`：技术栈选型、Loading 状态约定、组件位置、
+> 工程规范见 [前端约定](AGENTS.md)：技术栈选型、Loading 状态约定、组件位置、
 > 包管理器等。README 只讲「怎么动手开发」与「东西放在哪」。
 
 ---
@@ -123,10 +123,7 @@ URL 是单一事实源：当前页 (`?page=`)、分屏选中的文件、过滤�
 * QueryKey 形如 `['list', storage, prefix, pageToken]`——把所有影响请求的
   入参都包进 key，否则切换 storage / prefix 时会拿到脏缓存。
 * `useStorages()` `staleTime: Infinity`，可以在任何组件里随取随用，零成本。
-* 列表类查询带 `placeholderData: keepPreviousData`，翻页 / 过滤切换时旧数据
-  保留可见，避免骨架闪烁。
-* Loading 三态：`isPending → error → empty → data` 顺序短路返回，互斥。
-  细则见 `AGENTS.md` §7。
+* 列表翻页时能否保留旧数据，以及加载、错误和空状态的展示，见[前端约定](AGENTS.md)。
 
 ---
 

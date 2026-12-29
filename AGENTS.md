@@ -1,51 +1,21 @@
-# AGENTS.md
+# OmniStream
 
-本文件旨在为辅助开发工具（Coding Agents）提供项目上下文、开发范式与核心原则。
+单二进制存储流式代理，内嵌静态 SPA。优先保证高并发下的内存可控性。
 
-**原则**: 在处理任务时，请确保代码符合高并发、低内存占用的原则，始终优先考虑 trait 的可扩展性。
+## 后端约束
 
-## 1. 项目概况
+- HTTP 层通过 `dyn StorageBackend` 访问存储。变更[存储契约](docs/storage_trait_design.md)时检查所有后端和测试替身。
+- 文件代理与下载必须异步流式传输并保留 Range 语义。预览、解码需要缓冲时，读取过程中就要限制字节数。
+- 不阻塞 Tokio 工作线程。同步文件操作或计算密集型任务可用 `spawn_blocking` 隔离。
+- 校验外部路径，防止路径遍历。保留数据集读取范围检查、请求鉴权和各存储的写权限检查。
+- 存储和 HTTP 层通过 `AppError` 传播请求错误，流内保留 I/O 错误。生产代码禁用 `unwrap()` 和 `expect()`。
+- API 请求使用 `tracing::instrument`，避免记录令牌和凭据。
+- 保持[配置文件查找和字段覆盖语义](docs/configuration_module_design.md)。新增或修改配置项时同步更新配置示例和相关文档。
 
-**OmniStream** 是一个高性能、单二进制文件的统一存储流式代理服务。
+## 验证与维护
 
-* **架构模式**: Trait-based 插件化后端 (S3/LocalFS) + Axum 异步 Web 服务。
-* **核心准则**: 极简部署、高性能流式 IO、XDG 配置规范、零内存溢出风险。
-
-## 2. 核心架构约束 (MUST FOLLOW)
-
-* **存储解耦**: 严禁在 `handlers.rs` 中直接调用具体后端的实现。必须通过 `dyn StorageBackend` 进行调用。
-* **流式传输**: 任何文件读取逻辑（特别是 `get_file`）必须使用异步流 (Async Stream)，严禁将文件数据 `collect()` 到 `Vec<u8>` 中。
-* **错误映射**: 所有 `std::io::Error` 或 `aws_sdk_s3::Error` 必须统一转换为 `crate::error::AppError`，并实现 `IntoResponse`。
-* **配置规范**: 配置读取逻辑优先级为：`CLI Args` > `Env Vars` > `$XDG_CONFIG_HOME/omni-stream/config.toml`。
-
-## 3. 编码约定
-
-* **异步生态**: 必须使用 `tokio` 运行时。所有 IO 操作均需在 `.await` 后执行，防止阻塞 Reactor。
-* **安全性**: 外部输入（如 `path` 参数）必须经过安全清理，防止“路径遍历” (Path Traversal) 攻击。
-* **日志**: 使用 `tracing`。在处理 API 请求时，必须使用 `instrument` 宏追踪请求生命周期。
-* **Clippy 校验**: 修改 Rust 代码后，必须通过 `cargo clippy` 校验（建议：`cargo clippy --all-targets -- -D warnings`）。
-* **提交前格式化**: 若 `git commit` 包含 Rust 代码变更，必须先执行 `cargo fmt` 进行格式化。
-
-## 4. 任务处理规范
-
-当你收到新的开发指令时，请遵循以下流程：
-
-1. **分析**: 判断该需求是否影响 `StorageBackend` trait 定义。若有影响，优先修改 trait 及所有后端实现。
-2. **实现**: 按照模块结构（`src/storage`, `src/handlers`, `src/config`）增量提交代码。
-3. **验证**: 检查代码是否包含 `unwrap()` 或 `expect()`。**严禁在生产代码中使用这些函数，必须使用 `?` 配合 `AppError`。
-4. **测试**: 若是新增功能，请务必提供对应的测试模块（Unit Test）。
-
-## 5. 项目模块映射
-
-| 路径 | 职责 |
-| :--- | :--- |
-| `src/storage/` | 存储后端抽象逻辑，任何新增存储后端均需在此实现 Trait |
-| `src/handlers.rs` | HTTP 接口层，不包含存储具体实现 |
-| `src/error.rs` | 统一的错误处理中心 |
-| `src/config.rs` | 配置解析，适配 XDG 规范 |
-
-## 6. 文档维护
-
-* **多语言版本同步**: 仓库内部分文档可能存在中英双语版本（命名约定：英文版加 `-en` 后缀，如 `README.md` ↔ `README-en.md`）。修改任意一份时必须在同一次提交里同步更新另一份，确保章节结构、示例命令、技术术语完全一致——不要让两份内容长期漂移。若确实只能临时改一份，请在另一份顶部加一行 stale 提示并在 commit message 中说明原因。
-* **新增文档默认中文**: 仓库主语言是中文，新增文档默认只写中文版即可；只有当某份文档明确需要面向英文受众时（如顶层 README）才补 `-en` 版本，并立即归入上述同步规则。
-* **GitNexus 生成块不自动提交**：禁止自动提交 `AGENTS.md` 中由 GitNexus 生成的内容（特征为被 `<!-- gitnexus:start -->` 和 `<!-- gitnexus:end -->` 包裹）；如果仅有 GitNexus 生成的内容有改动，不提交。
+- 新功能补充单元测试，修复缺陷补充回归测试。构建与测试命令见[开发指南](docs/development_guide.md)。
+- 修改 Rust 后运行 `cargo clippy`，建议使用 `cargo clippy --all-targets -- -D warnings`。提交 Rust 变更前运行 `cargo fmt`。
+- 修改前端时遵循[前端约定](frontend/AGENTS.md)。
+- 新文档默认用中文。已有双语文档（如 `README.md` 和 `README-zh.md`）须在同一提交中同步章节、命令与术语。
+- 不自动提交 AGENTS.md 中的 GitNexus 生成块。
