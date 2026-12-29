@@ -138,7 +138,14 @@ pub async fn convert_handler(
   } else {
     "read_csv_auto"
   };
-  let copy_sql = build_copy_sql(read_fn, &in_uri, &out_uri);
+  let stage = match target {
+    SqlTarget::Local { .. } => Some(backend.stage_conversion(&output_key, req.overwrite).await?),
+    SqlTarget::S3(_) => None,
+  };
+  let copy_sql = match &stage {
+    Some(stage) => build_copy_sql(read_fn, &in_uri, &stage.path().to_string_lossy()),
+    None => build_copy_sql(read_fn, &in_uri, &out_uri),
+  };
 
   // All synchronous validation passed — register the job and detach.
   let job_id = sql_state.jobs.register();
@@ -160,6 +167,7 @@ pub async fn convert_handler(
         job_id: job_id_task,
         storage_name,
         copy_sql,
+        stage,
         out_uri,
         output_key,
         is_s3,
@@ -200,6 +208,7 @@ struct ConversionTask {
   job_id: String,
   storage_name: Option<String>,
   copy_sql: String,
+  stage: Option<Box<dyn crate::storage::StagedConversion>>,
   out_uri: String,
   output_key: String,
   is_s3: bool,
@@ -213,6 +222,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
     job_id,
     storage_name,
     copy_sql,
+    stage,
     out_uri,
     output_key,
     is_s3,
@@ -221,7 +231,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
   let start = Instant::now();
 
   use crate::plugins::duckdb::{Operation, Reply};
-  let result = session
+  let mut result = session
     .execute(
       &httpfs,
       Operation::Convert { copy_sql },
@@ -229,6 +239,13 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
       is_s3,
     )
     .await;
+  if let Some(stage) = stage
+    && let Err(error) = stage
+      .finish(matches!(result, Ok(Reply::Converted(_))))
+      .await
+  {
+    result = Err(error);
+  }
   let elapsed = start.elapsed();
   let target_kind = if is_s3 { "s3" } else { "local" };
 

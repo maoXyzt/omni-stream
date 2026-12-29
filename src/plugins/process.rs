@@ -6,7 +6,7 @@ use std::{
   path::{Path, PathBuf},
   process::Stdio,
   sync::Arc,
-  time::Duration,
+  time::{Duration, Instant},
 };
 use tokio::{
   io::{AsyncReadExt, AsyncWriteExt},
@@ -110,15 +110,7 @@ impl Slot {
   ) -> Result<bytes::Bytes, AppError> {
     let input = encode(request, REQUEST_LIMIT)
       .map_err(|_| AppError::Unsupported("cannot encode plugin request within 4 MiB".into()))?;
-    tokio::time::timeout(timeout, self.exchange(input, limit))
-      .await
-      .map_err(|_| match self.worker.kind {
-        Kind::DuckDb => AppError::QueryTimeout(timeout.as_secs()),
-        Kind::Lance => AppError::Backend("Lance preview timed out".into()),
-      })?
-  }
-
-  async fn exchange(&self, input: Vec<u8>, limit: usize) -> Result<bytes::Bytes, AppError> {
+    let start = Instant::now();
     let worker = &self.worker;
     let name = worker.kind.package();
     let mut child = Command::new(&worker.path)
@@ -129,10 +121,60 @@ impl Slot {
       .env_remove("OMNI_AUTH_TOKEN")
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
+      // Worker diagnostics may contain SQL, credentials or storage configuration.
       .stderr(Stdio::null())
       .kill_on_drop(true)
       .spawn()
-      .map_err(|e| AppError::StorageInvalid(format!("cannot start {name}: {e}")))?;
+      .map_err(|e| {
+        tracing::warn!(
+          plugin = name,
+          stage = "spawn",
+          elapsed_ms = start.elapsed().as_millis() as u64,
+          kind = ?e.kind(),
+          "plugin startup failed",
+        );
+        AppError::StorageInvalid(format!("cannot start {name}: {e}"))
+      })?;
+    let mut stage = "handshake";
+    let exchange = self.exchange(&mut child, input, limit, &mut stage);
+    let outcome = tokio::time::timeout(timeout, exchange).await;
+    let timed_out = outcome.is_err();
+    let result = outcome.unwrap_or_else(|_| {
+      Err(match worker.kind {
+        Kind::DuckDb => AppError::QueryTimeout(timeout.as_secs()),
+        Kind::Lance => AppError::Backend("Lance preview timed out".into()),
+      })
+    });
+    if result.is_err() {
+      // Reap before returning so the caller can safely remove staged files.
+      let status = match child.try_wait() {
+        Ok(Some(status)) => Some(status),
+        _ => {
+          let _ = child.start_kill();
+          child.wait().await.ok()
+        }
+      };
+      tracing::warn!(
+        plugin = name,
+        stage,
+        timed_out,
+        elapsed_ms = start.elapsed().as_millis() as u64,
+        ?status,
+        "plugin request failed"
+      );
+    }
+    result
+  }
+
+  async fn exchange(
+    &self,
+    child: &mut tokio::process::Child,
+    input: Vec<u8>,
+    limit: usize,
+    stage: &mut &'static str,
+  ) -> Result<bytes::Bytes, AppError> {
+    let worker = &self.worker;
+    let name = worker.kind.package();
     let invalid = || {
       AppError::Backend(format!(
         "invalid {name} response; check plugin compatibility"
@@ -152,9 +194,11 @@ impl Slot {
         "incompatible {name}; reinstall it and restart"
       )));
     }
+    *stage = "request";
     stdin.write_all(&input).await?;
     drop(stdin);
     drop(input);
+    *stage = "response";
     let mut output = Vec::new();
     stdout
       .take(limit as u64 + 1)
@@ -163,6 +207,7 @@ impl Slot {
     if output.len() > limit {
       return Err(invalid());
     }
+    *stage = "exit";
     let status = child.wait().await?;
     if worker.kind == Kind::Lance && status.code() == Some(75) {
       return Err(AppError::LancePageTooLarge(
@@ -224,7 +269,7 @@ mod tests {
     let result = worker
       .reserve()
       .unwrap()
-      .run_bounded(&"secret", 16, Duration::from_secs(2))
+      .run_bounded(&"secret", 16, Duration::from_secs(10))
       .await;
     assert!(matches!(result, Err(AppError::StorageInvalid(_))));
   }
@@ -238,7 +283,7 @@ mod tests {
       let result = worker
         .reserve()
         .unwrap()
-        .run_bounded(&(), 4, Duration::from_secs(2))
+        .run_bounded(&(), 4, Duration::from_secs(10))
         .await;
       assert!(matches!(result, Err(AppError::Backend(_))));
     }

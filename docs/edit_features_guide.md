@@ -1,12 +1,12 @@
 # OmniStream 编辑功能指南
 
-OmniStream 在 0.8.0 之后陆续引入了对存储数据的**写入/转换**能力。这些功能均需满足一套统一的前置条件才会激活，本文介绍具体的开启方式和使用方法。
+本文介绍如何启用 DuckDB 插件进行格式转换和 SQL 查询。普通文件编辑需单独配置存储的 `writeable = true` 并开启鉴权，无需 DuckDB。
 
 ---
 
 ## 1. 前置条件：三重门
 
-所有写入功能共享同一个激活条件——三项缺一不可：
+格式转换和 SQL 查询需要同时满足以下条件。
 
 | 条件 | 说明 |
 |------|------|
@@ -14,7 +14,7 @@ OmniStream 在 0.8.0 之后陆续引入了对存储数据的**写入/转换**能
 | **`auth.enabled = true`** | API 必须开启 Bearer Token 鉴权。写入功能绝不在无鉴权的开放 API 上激活。 |
 | **`[sql] enabled = true`** | 省略时自动使用已安装插件。显式开启但缺少插件时，启动日志会提示安装方法。 |
 
-只要三项同时成立，前端就会自动显示写入相关的 UI 控件；否则控件不可见，对应 API 不注册。
+只要三项同时成立，前端就会显示格式转换和 SQL 查询入口；否则控件不可见，对应 API 不注册。
 
 **查询结果与临时文件**　每个 DuckDB 任务使用独立的临时子目录，由服务端在任务结束或取消后清理。查询结果最多 16 MiB 或一百万个单元格。列表、结构体等嵌套值显示为 `<nested value omitted>`，需要查看内容时可在 SQL 中选择具体字段或用 `CAST(column_name AS VARCHAR)` 转成文本。
 
@@ -28,20 +28,16 @@ enabled = true
 token = "your-long-random-token"   # 也可用环境变量 OMNI_AUTH_TOKEN
 
 [sql]
-# enabled = true   # 默认已开启，无需显式声明
+# enabled = true   # 省略时自动使用已安装的 DuckDB 插件
 ```
 
-启动时的日志会确认激活状态：
+重启后查看启动日志中的 `on-demand plugin capabilities`。例如，仅启用 DuckDB 时会看到以下信息。
 
-```
-INFO omni_stream: SQL query endpoint enabled (POST /api/query) timeout_secs=300 max_rows=10000
+```text
+INFO omni_stream: on-demand plugin capabilities sql_enabled=true lance_enabled=false
 ```
 
-若三项未全部满足，则打印：
-
-```
-WARN omni_stream: SQL query endpoint disabled: requires auth.enabled = true and [sql] enabled
-```
+也可以查看 `GET /api/server` 返回的 `sql_enabled`。若为 `false`，请检查 DuckDB 插件是否已安装、鉴权是否已开启，以及是否设置了 `[sql] enabled = false`。显式设置 `enabled = true` 时，缺少插件或未开启鉴权会触发启动警告。
 
 ---
 
@@ -49,7 +45,7 @@ WARN omni_stream: SQL query endpoint disabled: requires auth.enabled = true and 
 
 ### 2.1 JSONL / NDJSON / TSV / CSV → Parquet 一键转换
 
-在文件预览页浏览 `.jsonl`、`.ndjson`、`.tsv` 或 `.csv` 文件时，工具栏会出现对应的转换按钮。点击后，服务端通过内嵌的 DuckDB 将该文件就地转换为 Parquet，写入**同一目录、同一文件名（后缀改为 `.parquet`）**。
+在文件预览页浏览 `.jsonl`、`.ndjson`、`.tsv` 或 `.csv` 文件时，工具栏会出现对应的转换按钮。点击后，服务端通过DuckDB 插件 将该文件就地转换为 Parquet，写入**同一目录、同一文件名（后缀改为 `.parquet`）**。
 
 **支持的格式：**
 
@@ -78,6 +74,8 @@ data/users.csv             →  data/users.parquet
    - 若存储只读或 S3 凭据无写权限，弹出可读的错误提示（如 "The storage may be read-only or your credentials lack write access"）。
 
 **支持的存储类型：** 本地文件系统（Local）和 S3 兼容存储（含 MinIO / Ceph 等）均支持。
+
+本地转换会先写入目标目录下的独立临时目录，成功后再发布文件。插件超时或崩溃时，服务端会清理临时目录并保留原文件。默认禁止覆盖时，文件系统需要支持硬链接。
 
 **异步任务模型：** 点击转换按钮后，`POST /api/convert` 立即返回 `202 Accepted`（含 `job_id`），服务端在后台独立运行转换；前端弹出进度弹窗，每 1.5 秒轮询 `GET /api/convert/{job_id}` 获取状态（`running` / `done` / `failed`）。转换完成后弹窗消失，文件列表自动刷新；失败则弹出可读错误提示（summary、hint、DuckDB 原始错误）。
 

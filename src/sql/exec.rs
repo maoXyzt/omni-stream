@@ -49,10 +49,7 @@ pub fn run_query(conn: &Connection, sql: &str, max_rows: usize) -> Result<QueryO
     let mut record = Vec::with_capacity(ncols);
     for i in 0..ncols {
       let vref = row.get_ref(i).map_err(|e| AppError::Query(e.to_string()))?;
-      if vref.as_str().is_ok_and(|text| text.len() > remaining) {
-        return Err(too_large());
-      }
-      let value = value_to_json(vref);
+      let value = value_to_json(vref, remaining)?;
       let size = match &value {
         Json::String(s) => s.len() + 2,
         _ => 1,
@@ -68,8 +65,16 @@ pub fn run_query(conn: &Connection, sql: &str, max_rows: usize) -> Result<QueryO
 /// Lossy-but-stable mapping into JSON. Numbers stay numbers where JSON can
 /// hold them exactly; everything temporal / high-precision degrades to a
 /// human-readable string rather than failing the whole response.
-fn value_to_json(v: ValueRef<'_>) -> Json {
-  match v {
+fn value_to_json(v: ValueRef<'_>, remaining: usize) -> Result<Json, AppError> {
+  let bounded_text = |bytes: &[u8]| {
+    if bytes.len().saturating_add(3) > remaining {
+      return Err(AppError::Unsupported("SQL result too large".into()));
+    }
+    let text = std::str::from_utf8(bytes)
+      .map_err(|_| AppError::Query("invalid UTF-8 in SQL result".into()))?;
+    Ok(Json::String(text.to_owned()))
+  };
+  Ok(match v {
     ValueRef::Null => Json::Null,
     ValueRef::Boolean(b) => b.into(),
     ValueRef::TinyInt(i) => i.into(),
@@ -85,7 +90,7 @@ fn value_to_json(v: ValueRef<'_>) -> Json {
     ValueRef::Float(f) => float_to_json(f64::from(f)),
     ValueRef::Double(f) => float_to_json(f),
     ValueRef::Decimal(d) => json!(d.to_string()),
-    ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
+    ValueRef::Text(t) => return bounded_text(t),
     ValueRef::Blob(b) => json!(format!("<blob {} bytes>", b.len())),
     ValueRef::Date32(days) => json!(format_date(days)),
     ValueRef::Time64(unit, v) => json!(format_time(unit.to_micros(v))),
@@ -104,7 +109,7 @@ fn value_to_json(v: ValueRef<'_>) -> Json {
       days,
       nanos,
     } => json!(format!("{months} months {days} days {nanos} ns")),
-    ValueRef::Enum(..) => json!(v.as_str().unwrap_or("<invalid enum>")),
+    ValueRef::Enum(..) => return bounded_text(v.as_str().unwrap_or("<invalid enum>").as_bytes()),
     // Converting nested Arrow values to owned values can exhaust memory
     // before JSON limits run. Users can project fields or cast to VARCHAR.
     ValueRef::List(..)
@@ -112,7 +117,7 @@ fn value_to_json(v: ValueRef<'_>) -> Json {
     | ValueRef::Map(..)
     | ValueRef::Array(..)
     | ValueRef::Union(..) => json!("<nested value omitted>"),
-  }
+  })
 }
 
 /// serde_json rejects non-finite floats; surface them as strings.
@@ -164,6 +169,26 @@ fn _assert_time_unit_exhaustive(u: TimeUnit) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn checks_raw_text_before_decoding_and_keeps_blobs_bounded() {
+    assert!(matches!(
+      value_to_json(ValueRef::Text(&[0xff; 128]), 32),
+      Err(AppError::Unsupported(_))
+    ));
+    assert!(matches!(
+      value_to_json(ValueRef::Text(&[0xff]), 32),
+      Err(AppError::Query(_))
+    ));
+    assert_eq!(
+      value_to_json(ValueRef::Text("中".as_bytes()), 6).unwrap(),
+      json!("中")
+    );
+    assert_eq!(
+      value_to_json(ValueRef::Blob(&[0xff; 128]), 32).unwrap(),
+      json!("<blob 128 bytes>")
+    );
+  }
 
   fn conn() -> Connection {
     Connection::open_in_memory().expect("open in-memory duckdb")

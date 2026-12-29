@@ -209,3 +209,92 @@ async fn select_query_runs_without_auth_token() {
   .expect("read-only query should succeed");
   assert_eq!(res.0.row_count, 1);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn failed_workers_leave_no_partial_output_and_allow_retry() {
+  use std::os::unix::fs::PermissionsExt;
+  let logs = tempfile::NamedTempFile::new().unwrap();
+  let subscriber = tracing_subscriber::fmt()
+    .without_time()
+    .with_ansi(false)
+    .with_writer(logs.reopen().unwrap())
+    .finish();
+  let _guard = tracing::subscriber::set_default(subscriber);
+  for (command, overwrite) in [("exec sleep 30", false), ("exit 1", true)] {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let output = root.join("data.parquet");
+    std::fs::write(root.join("data.csv"), "id,name\n1,alice\n").unwrap();
+    if overwrite {
+      std::fs::write(&output, b"original").unwrap();
+    }
+    let script = root.join("worker");
+    std::fs::write(
+      &script,
+      format!(
+        r#"#!/bin/sh
+set -e
+echo 'omni-stream duckdb v1'
+IFS= read -r request || :
+echo private-stderr >&2
+echo "$request" >&2
+cd "${{0%/*}}"
+for d in .omni-convert-*; do
+  echo partial > "$d/output.parquet"
+done
+: > started
+{command}
+"#
+      ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut cfg = local_config(root, true);
+    cfg.sql.convert_timeout_secs = 5;
+    let reg = omni_stream::storage::factory::create_registry(&cfg)
+      .await
+      .unwrap();
+    let state = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
+    let sql = Arc::new(SqlState::from_config(&cfg).with_worker(Worker::new(Kind::DuckDb, script)));
+    let (_, Json(job)) = convert_handler(
+      State(state.clone()),
+      Extension(sql.clone()),
+      req("data.csv", overwrite),
+    )
+    .await
+    .unwrap();
+    let failed = poll_until_done(state.clone(), sql, &job.job_id).await;
+    assert_eq!(failed.state, "failed");
+    assert!(root.join("started").exists(), "{failed:?}");
+    assert!(!std::fs::read_dir(root).unwrap().any(|entry| {
+      entry
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .starts_with(".omni-convert-")
+    }));
+    if overwrite {
+      assert_eq!(std::fs::read(output).unwrap(), b"original");
+    } else {
+      assert!(failed.summary.unwrap().contains("timed out"));
+      assert!(!output.exists());
+      let sql = sql_state_local(root, true);
+      let (_, Json(job)) = convert_handler(
+        State(state.clone()),
+        Extension(sql.clone()),
+        req("data.csv", false),
+      )
+      .await
+      .unwrap();
+      assert_eq!(poll_until_done(state, sql, &job.job_id).await.state, "done");
+      assert!(output.exists());
+    }
+  }
+  let log = std::fs::read_to_string(logs.path()).unwrap();
+  assert!(
+    log.contains("duckdb") && log.contains("stage=") && log.contains("status="),
+    "{log}"
+  );
+  assert!(!log.contains("private-stderr") && !log.contains("read_csv_auto"));
+}

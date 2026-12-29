@@ -12,7 +12,8 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio_util::io::ReaderStream;
 
 use super::{
-  FileEntry, FileMeta, GetOptions, ListResult, PutOptions, StorageBackend, StorageResponse,
+  FileEntry, FileMeta, GetOptions, ListResult, PutOptions, StagedConversion, StorageBackend,
+  StorageResponse,
 };
 use crate::error::AppError;
 
@@ -481,8 +482,113 @@ fn temp_name() -> String {
   format!(".omni-tmp-{}-{}", std::process::id(), nanos)
 }
 
+struct LocalConversion {
+  dir: tempfile::TempDir,
+  path: PathBuf,
+  destination: PathBuf,
+  overwrite: bool,
+  cache: Arc<ListingCache>,
+  prefix: String,
+}
+
+fn check_destination(path: &Path) -> Result<(), AppError> {
+  match std::fs::symlink_metadata(path) {
+    Ok(meta) if meta.is_file() => Ok(()),
+    Ok(_) => Err(AppError::InvalidPath(
+      "conversion output must be a regular file".into(),
+    )),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.into()),
+  }
+}
+
+#[async_trait]
+impl StagedConversion for LocalConversion {
+  fn path(&self) -> &Path {
+    &self.path
+  }
+
+  async fn finish(self: Box<Self>, publish: bool) -> Result<(), AppError> {
+    tokio::task::spawn_blocking(move || {
+      let result = if publish { self.publish() } else { Ok(()) };
+      if let Err(e) = self.dir.close() {
+        tracing::warn!(kind = ?e.kind(), "failed to clean conversion staging directory");
+      }
+      self.cache.invalidate(&self.prefix);
+      result
+    })
+    .await
+    .map_err(|_| AppError::Backend("conversion cleanup task failed".into()))?
+  }
+}
+
+impl LocalConversion {
+  fn publish(&self) -> Result<(), AppError> {
+    if !std::fs::symlink_metadata(&self.path)?.is_file() {
+      return Err(AppError::InvalidPath("invalid staged output".into()));
+    }
+    if self.overwrite {
+      check_destination(&self.destination)?;
+      std::fs::rename(&self.path, &self.destination)?;
+    } else {
+      // A competing job may have published since the HTTP conflict check.
+      std::fs::hard_link(&self.path, &self.destination).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+          AppError::Conflict("conversion output already exists".into())
+        } else {
+          e.into()
+        }
+      })?;
+    }
+    Ok(())
+  }
+}
+
 #[async_trait]
 impl StorageBackend for LocalFsBackend {
+  async fn stage_conversion(
+    &self,
+    key: &str,
+    overwrite: bool,
+  ) -> Result<Box<dyn StagedConversion>, AppError> {
+    // SQL has its own visibility policy, including hidden directories.
+    let root = self.root.clone();
+    let destination = safe_join(&root, key)?;
+    let cache = self.cache.clone();
+    let prefix = parent_prefix(key);
+    let stage = tokio::task::spawn_blocking(move || -> Result<_, AppError> {
+      let parent = destination
+        .parent()
+        .ok_or_else(|| AppError::InvalidPath("missing output directory".into()))?
+        .canonicalize()?;
+      if !parent.starts_with(root.canonicalize()?) {
+        return Err(AppError::InvalidPath(
+          "output directory outside storage".into(),
+        ));
+      }
+      let destination = parent.join(
+        destination
+          .file_name()
+          .ok_or_else(|| AppError::InvalidPath("missing output filename".into()))?,
+      );
+      check_destination(&destination)?;
+      let dir = tempfile::Builder::new()
+        .prefix(".omni-convert-")
+        .tempdir_in(parent)?;
+      Ok(LocalConversion {
+        path: dir.path().join("output.parquet"),
+        dir,
+        destination,
+        overwrite,
+        cache,
+        prefix,
+      })
+    })
+    .await
+    .map_err(|_| AppError::Backend("conversion staging task failed".into()))??;
+    Ok(Box::new(stage))
+  }
+
   #[cfg(feature = "lance")]
   async fn check_read_scope(&self, root: &str, member: &str) -> Result<(), AppError> {
     let storage_root = fs::canonicalize(&self.root).await?;
@@ -1358,6 +1464,53 @@ mod tests {
       .await
       .expect_err("should reject ..");
     assert!(matches!(err, AppError::InvalidPath(_)));
+  }
+
+  #[tokio::test]
+  async fn conversion_publishes_once_and_invalidates_listing() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = LocalFsBackend::new(dir.path(), true, true);
+    assert!(
+      backend
+        .list_files("", None)
+        .await
+        .unwrap()
+        .entries
+        .is_empty()
+    );
+    let key = "data.parquet";
+    let first = backend.stage_conversion(key, false).await.unwrap();
+    let second = backend.stage_conversion(key, false).await.unwrap();
+    fs::write(first.path(), b"first").await.unwrap();
+    fs::write(second.path(), b"second").await.unwrap();
+    first.finish(true).await.unwrap();
+    assert!(matches!(
+      second.finish(true).await,
+      Err(AppError::Conflict(_))
+    ));
+    assert_eq!(fs::read(dir.path().join(key)).await.unwrap(), b"first");
+    assert_eq!(backend.list_files("", None).await.unwrap().entries.len(), 1);
+    let replacement = backend.stage_conversion(key, true).await.unwrap();
+    fs::write(replacement.path(), b"new").await.unwrap();
+    replacement.finish(true).await.unwrap();
+    assert_eq!(fs::read(dir.path().join(key)).await.unwrap(), b"new");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn conversion_rejects_symlink_outputs_and_outside_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let backend = LocalFsBackend::new(dir.path(), true, true);
+    std::os::unix::fs::symlink(other.path(), dir.path().join("outside")).unwrap();
+    std::os::unix::fs::symlink(other.path().join("x"), dir.path().join("out.parquet")).unwrap();
+    for key in ["outside/out.parquet", "out.parquet", "../out.parquet"] {
+      assert!(matches!(
+        backend.stage_conversion(key, true).await,
+        Err(AppError::InvalidPath(_))
+      ));
+    }
   }
 
   #[tokio::test]
