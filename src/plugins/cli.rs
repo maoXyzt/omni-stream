@@ -23,6 +23,7 @@ pub async fn command(args: Vec<String>) -> anyhow::Result<()> {
       let dest = prefix().context("cannot locate the user plugin directory")?;
       anyhow::ensure!(dest.is_absolute(), "plugin directory must be absolute");
       let remove = op == "uninstall";
+      let binary = dest.join("bin").join(kind.executable());
       let plugins = Plugins::discover().await?;
       let current = match kind {
         Kind::DuckDb => plugins.duckdb,
@@ -43,15 +44,17 @@ pub async fn command(args: Vec<String>) -> anyhow::Result<()> {
         }
       } else {
         anyhow::ensure!(
-          super::executable(&dest.join("bin").join(kind.executable())).await,
+          super::executable(&binary).await,
           "No managed {name} plugin. Check `omni-stream plugin list` and use the original installer."
         );
       }
       let mut uv = Command::new("uv");
+      // --prefix puts metadata under lib/pythonX.Y, making uninstall
+      // silently skip the package after a Python minor upgrade.
       uv.args([
         "pip",
         if remove { "uninstall" } else { "install" },
-        "--prefix",
+        "--target",
       ])
       .arg(&dest);
       if remove {
@@ -62,6 +65,19 @@ pub async fn command(args: Vec<String>) -> anyhow::Result<()> {
       }
       let status = uv.status().await.context("plugin management requires uv. Alternatively use pip in the same environment as omni-stream")?;
       anyhow::ensure!(status.success(), "uv exited with {status}");
+      if remove {
+        anyhow::ensure!(
+          !tokio::fs::try_exists(&binary).await?,
+          "uv left {} installed. Reinstall with this CLI and retry uninstall.",
+          binary.display()
+        );
+      } else {
+        anyhow::ensure!(
+          super::executable(&binary).await,
+          "uv did not install an executable at {}",
+          binary.display()
+        );
+      }
       println!(
         "Managed plugins: {}. Run `omni-stream plugin list` to check the selected path, then restart the server.",
         dest.display()

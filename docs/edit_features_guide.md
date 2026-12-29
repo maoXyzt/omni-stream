@@ -16,6 +16,8 @@ OmniStream 在 0.8.0 之后陆续引入了对存储数据的**写入/转换**能
 
 只要三项同时成立，前端就会自动显示写入相关的 UI 控件；否则控件不可见，对应 API 不注册。
 
+**查询结果与临时文件**　每个 DuckDB 任务使用独立的临时子目录，由服务端在任务结束或取消后清理。查询结果最多 16 MiB 或一百万个单元格。列表、结构体等嵌套值显示为 `<nested value omitted>`，需要查看内容时可在 SQL 中选择具体字段或用 `CAST(column_name AS VARCHAR)` 转成文本。
+
 **关于鉴权粒度**：开启 `auth.enabled = true` 后，**默认行为是读写分离**（`public_read = true`）——浏览/预览保持开放，**`/api/convert` 写操作始终需要 token**。`/api/query` SQL 查询同属读组（`public_read = true` 时默认无需 token），但端点本身需要 `auth.enabled = true` 才激活。如果工具栏的 **Auth Token** 按钮变为可用（有鉴权但尚未输入 token），可点击提前输入 token，便于后续写操作。
 
 ### 最简配置示例

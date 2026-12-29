@@ -50,6 +50,8 @@
 
 ### 可选插件
 
+**从内置引擎的旧版 wheel 升级时**，在支持的平台上执行 `pip install --upgrade 'omni-stream[full]'` 或 `uvx --from 'omni-stream[full]' omni-stream` 即可保留两项能力。直接执行 `pip install --upgrade omni-stream` 只安装核心包。原有 SQL 配置仍然生效。
+
 基础 wheel 只包含服务端。SQL 查询与格式转换需要 DuckDB，数据集预览需要 Lance，`full` 同时安装两者。插件 wheel 支持 Linux x86_64（glibc 2.28+）和 macOS arm64。GitHub Release 压缩包将可用插件和主程序放在同一目录。
 
 ```bash

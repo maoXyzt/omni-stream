@@ -91,11 +91,35 @@ def check_wheels(wheels, core_only):
     assert not expected, expected
 
 
+def check_managed_plugins(binary, root, wheels):
+    # The first installer and the uninstaller may use different Python minors.
+    env = dict(os.environ, UV_OFFLINE="1", UV_NO_INDEX="1", UV_FIND_LINKS=str(wheels),
+               UV_CACHE_DIR=str(root / "uv-cache"), UV_PYTHON=sys.executable)
+    alternate = os.environ.get("OMNI_TEST_ALT_PYTHON", sys.executable)
+
+    def manage(*args):
+        return subprocess.check_output([binary, "plugin", *args], env=env, text=True)
+
+    manage("install", "duckdb")
+    assert "omni-stream-plugin-duckdb" in manage("list")
+    check_server(binary, root, True, False)
+    env["UV_PYTHON"] = alternate
+    manage("uninstall", "duckdb")
+    assert "omni-stream-plugin-duckdb" not in manage("list")
+    check_server(binary, root, False, False)
+    manage("install", "lance")
+    manage("update", "lance")
+    check_server(binary, root, False, True)
+    manage("uninstall", "lance")
+    check_server(binary, root, False, False)
+
+
 def smoke(root, wheels, core_only):
     check_wheels(wheels, core_only)
     venv.create(root / "env", with_pip=True, symlinks=True)
     bin_dir = root / "env/bin"
-    os.environ["OMNI_PLUGIN_DIR"] = str(bin_dir)
+    os.environ.update(HOME=str(root), XDG_DATA_HOME=str(root / "data"))
+    os.environ.pop("OMNI_PLUGIN_DIR", None)
     pip = [bin_dir / "python", "-m", "pip"]
     install = [*pip, "install", "--no-index", "--find-links", wheels]
     binary = bin_dir / "omni-stream"
@@ -112,9 +136,10 @@ def smoke(root, wheels, core_only):
     os.environ["OMNI_PLUGIN_DIR"] = str(fixtures)
     check_server(binary, root, True, True, capabilities_only=True)
     assert not marker.exists()
-    os.environ["OMNI_PLUGIN_DIR"] = str(bin_dir)
+    del os.environ["OMNI_PLUGIN_DIR"]
     if core_only:
         return
+    check_managed_plugins(binary, root, wheels)
     for extra, sql, lance in [("duckdb", True, False), ("full", True, True)]:
         subprocess.run([*install, f"omni-stream[{extra}]"], check=True)
         check_server(binary, root, sql, lance)

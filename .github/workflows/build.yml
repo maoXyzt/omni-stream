@@ -372,10 +372,22 @@ jobs:
           pattern: omni-stream-wheel-${{ matrix.target }}-*
           path: wheels
           merge-multiple: true
-      - uses: actions/setup-python@v5
+      - if: matrix.features != ''
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - if: matrix.features != ''
+        id: alternate
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: matrix.features != ''
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - if: matrix.features != ''
+        env:
+          OMNI_TEST_ALT_PYTHON: ${{ steps.alternate.outputs.python-path }}
         run: python packaging/pypi/smoke.py wheels
       - if: matrix.features == ''
         run: docker run --rm -v "$PWD:/work:ro" -w /work python:3.11-alpine python packaging/pypi/smoke.py wheels --core-only

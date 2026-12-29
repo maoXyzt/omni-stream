@@ -47,6 +47,8 @@ token 只在第一次配置和需要轮换时操作，日常发版无需关心�
 
 ### 2.3 准备 PyPI Trusted Publisher（仓库管理员一次性）
 
+每次打 tag 前，单独确认下列三个项目的 Trusted Publisher 均已配置到本仓库的 `build.yml` 和 `pypi` 环境。PR 中的离线测试只验证构建、安装和卸载，无法验证 PyPI 发布权限。
+
 PyPI 走 **Trusted Publisher (OIDC)**，没有长期 token，靠 GitHub Actions 每次
 临时签发的短期 OIDC token 鉴权。首次发布到 PyPI 之前必须先在 PyPI 注册：
 

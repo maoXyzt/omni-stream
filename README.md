@@ -41,6 +41,8 @@ For `uv`, see the [official documentation](https://docs.astral.sh/uv/).
 
 ### Optional plugins
 
+**Upgrading from a bundled wheel?** Run `pip install --upgrade 'omni-stream[full]'` or `uvx --from 'omni-stream[full]' omni-stream` to keep both features on supported platforms. A plain `pip install --upgrade omni-stream` installs only the core. Existing SQL settings still apply.
+
 The base wheel contains the server. Add DuckDB for SQL and conversion, Lance for previews, or both with `full`. Plugin wheels support Linux x86_64 (glibc 2.28+) and macOS arm64. Release archives include available plugins beside the server.
 
 ```bash
