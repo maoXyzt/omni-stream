@@ -76,8 +76,11 @@ DuckDB 查询和转换沿用现有访问规则。
 | 列出桶内目录 | `s3:ListBucket` |
 | 预览、下载或获取对象元数据 | `s3:GetObject` |
 | 多桶模式下列出所有桶 | `s3:ListAllMyBuckets` |
-| 上传或写入转换结果 | `s3:PutObject` |
+| 新建文件（`overwrite=false`）或写入转换结果 | `s3:PutObject`、`s3:GetObject`、`s3:ListBucket` |
+| 直接覆盖上传（`overwrite=true`，不含转换） | `s3:PutObject` |
 | 删除对象 | `s3:DeleteObject` |
+
+新建文件和格式转换前，服务会先检查目标对象是否存在。转换即使允许覆盖也会检查。对于 Amazon S3 通用存储桶，检查对象需要 `s3:GetObject`。若缺少 `s3:ListBucket`，目标不存在时 [HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html) 会返回 403 而非 404，服务会停止写入。
 
 ### MinIO 或兼容服务
 
