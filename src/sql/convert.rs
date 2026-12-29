@@ -130,8 +130,7 @@ pub async fn convert_handler(
     );
   }
   convert_cfg.threads = convert_cfg.convert_threads.max(1);
-  let slot = sql_state.reserve()?;
-  let setup = session::setup_statements(&convert_cfg, target, &sql_state.scratch_dir).await?;
+  let session = sql_state.prepare(&convert_cfg, target).await?;
   // TSV/CSV: read_csv_auto auto-detects comma vs tab (and other delimiters).
   // JSONL/NDJSON: read_json_auto handles newline-delimited JSON.
   let read_fn = if is_json_lines {
@@ -156,11 +155,10 @@ pub async fn convert_handler(
     run_conversion_task(
       sql_state_task,
       ConversionTask {
-        slot,
+        session,
         httpfs: state.httpfs_ready,
         job_id: job_id_task,
         storage_name,
-        setup,
         copy_sql,
         out_uri,
         output_key,
@@ -197,11 +195,10 @@ pub async fn convert_status_handler(
 
 /// Parameters forwarded into the detached background conversion task.
 struct ConversionTask {
-  slot: crate::plugins::Slot,
+  session: session::Prepared,
   httpfs: Arc<crate::plugins::duckdb::HttpfsStatus>,
   job_id: String,
   storage_name: Option<String>,
-  setup: String,
   copy_sql: String,
   out_uri: String,
   output_key: String,
@@ -211,11 +208,10 @@ struct ConversionTask {
 /// The worker timeout covers setup and COPY. Record the result for polling.
 async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
   let ConversionTask {
-    slot,
+    session,
     httpfs,
     job_id,
     storage_name,
-    setup,
     copy_sql,
     out_uri,
     output_key,
@@ -224,14 +220,11 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
   let timeout_secs = sql_state.cfg.convert_timeout_secs;
   let start = Instant::now();
 
-  use crate::plugins::duckdb::{Operation, Reply, Request};
-  let result = slot
-    .execute_duckdb(
+  use crate::plugins::duckdb::{Operation, Reply};
+  let result = session
+    .execute(
       &httpfs,
-      Request {
-        setup,
-        operation: Operation::Convert { copy_sql },
-      },
+      Operation::Convert { copy_sql },
       timeout_secs,
       is_s3,
     )

@@ -1,7 +1,7 @@
 //! SQL API and sandbox policy. Only the worker links and executes DuckDB.
 use crate::plugins::{
-  Slot, Worker,
-  duckdb::{Operation, Reply, Request},
+  Worker,
+  duckdb::{Operation, Reply},
 };
 pub mod convert;
 pub mod diag;
@@ -33,11 +33,7 @@ pub enum SqlTarget {
 pub struct SqlState {
   worker: Option<Worker>,
   pub cfg: crate::config::SqlConfig,
-  /// Host-local directory DuckDB may use for spill-to-disk. Created at
-  /// server startup (best-effort). Passed to every connection's session
-  /// setup so DuckDB can write intermediate data when it exceeds
-  /// `memory_limit` — without this, large S3 conversions fail with
-  /// "LocalFileSystem has been disabled".
+  /// Parent directory for private per-worker spill directories.
   pub scratch_dir: PathBuf,
   /// In-memory registry of background conversion jobs. `POST /api/convert`
   /// registers a job and returns its id; the detached task updates this when
@@ -99,12 +95,17 @@ impl SqlState {
     self
   }
 
-  fn reserve(&self) -> Result<Slot, AppError> {
-    self
+  async fn prepare(
+    &self,
+    cfg: &crate::config::SqlConfig,
+    target: &SqlTarget,
+  ) -> Result<session::Prepared, AppError> {
+    let slot = self
       .worker
       .as_ref()
       .ok_or_else(|| AppError::Unsupported("DuckDB plugin disabled".into()))?
-      .reserve()
+      .reserve()?;
+    session::Prepared::new(slot, cfg, target, self.scratch_dir.clone()).await
   }
 
   fn resolve(&self, name: Option<&str>) -> Result<&SqlTarget, AppError> {
@@ -157,21 +158,17 @@ pub async fn query_handler(
 
   let target = sql_state.resolve(req.storage.as_deref())?;
   validate::validate_readonly(&req.sql)?;
-  let slot = sql_state.reserve()?;
-  let setup = session::setup_statements(&sql_state.cfg, target, &sql_state.scratch_dir).await?;
+  let session = sql_state.prepare(&sql_state.cfg, target).await?;
 
   let timeout_secs = sql_state.cfg.query_timeout_secs;
   let max_rows = sql_state.cfg.max_rows as usize;
   let start = Instant::now();
-  let result = slot
-    .execute_duckdb(
+  let result = session
+    .execute(
       &state.httpfs_ready,
-      Request {
-        setup,
-        operation: Operation::Query {
-          sql: req.sql,
-          max_rows,
-        },
+      Operation::Query {
+        sql: req.sql,
+        max_rows,
       },
       timeout_secs,
       matches!(target, SqlTarget::S3(_)),

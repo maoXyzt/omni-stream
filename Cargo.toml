@@ -106,8 +106,9 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 webp = "0.3"
 sha2 = "0.10"
 
-[dev-dependencies]
 tempfile = "3"
+
+[dev-dependencies]
 # S3 HTTP mocking for backend tests: StaticReplayClient scripts canned
 # responses so put_file's conditional-write / fallback branches can be tested
 # without a live S3. `http` builds the canned request/response pairs.

@@ -238,9 +238,6 @@ async fn main() -> anyhow::Result<()> {
       )
       .route_layer(middleware::from_fn_with_state(write_auth, auth_middleware));
     let sql_state = sql::SqlState::from_config(&cfg).with_worker(worker);
-    if let Err(e) = tokio::fs::create_dir_all(&sql_state.scratch_dir).await {
-      tracing::warn!(path = %sql_state.scratch_dir.display(), error = %e, "could not create DuckDB scratch directory");
-    }
     app
       .merge(write_router)
       .layer(axum::Extension(Arc::new(sql_state)))

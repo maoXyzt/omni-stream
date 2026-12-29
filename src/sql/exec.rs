@@ -49,7 +49,7 @@ pub fn run_query(conn: &Connection, sql: &str, max_rows: usize) -> Result<QueryO
     let mut record = Vec::with_capacity(ncols);
     for i in 0..ncols {
       let vref = row.get_ref(i).map_err(|e| AppError::Query(e.to_string()))?;
-      if matches!(&vref, ValueRef::Text(text) if text.len() > remaining) {
+      if vref.as_str().is_ok_and(|text| text.len() > remaining) {
         return Err(too_large());
       }
       let value = value_to_json(vref);
@@ -104,16 +104,14 @@ fn value_to_json(v: ValueRef<'_>) -> Json {
       days,
       nanos,
     } => json!(format!("{months} months {days} days {nanos} ns")),
-    // Nested / exotic types: degrade to the debug rendering of the owned
-    // value. Not pretty, but lossless enough for an exploratory UI; can be
-    // upgraded to recursive JSON later without an API change.
-    other => {
-      let owned = other.to_owned();
-      match owned {
-        duckdb::types::Value::Enum(s) => json!(s),
-        v => json!(format!("{v:?}")),
-      }
-    }
+    ValueRef::Enum(..) => json!(v.as_str().unwrap_or("<invalid enum>")),
+    // Converting nested Arrow values to owned values can exhaust memory
+    // before JSON limits run. Users can project fields or cast to VARCHAR.
+    ValueRef::List(..)
+    | ValueRef::Struct(..)
+    | ValueRef::Map(..)
+    | ValueRef::Array(..)
+    | ValueRef::Union(..) => json!("<nested value omitted>"),
   }
 }
 
@@ -232,11 +230,15 @@ mod tests {
   }
 
   #[test]
-  fn nested_types_do_not_panic() {
+  fn nested_types_have_constant_size_previews() {
     let c = conn();
-    let (_, rows, _) = run_query(&c, "SELECT [1,2,3] AS l, {'a': 1} AS st", 10).unwrap();
-    assert!(rows[0][0].is_string());
-    assert!(rows[0][1].is_string());
+    let (_, rows, _) = run_query(
+      &c,
+      "SELECT range(100000) AS l, {'a': 1} AS st, MAP([1], [2]), [1,2]::INTEGER[2]",
+      10,
+    )
+    .unwrap();
+    assert_eq!(rows[0], vec![json!("<nested value omitted>"); 4]);
   }
 
   #[test]
