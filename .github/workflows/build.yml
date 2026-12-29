@@ -1,21 +1,7 @@
 name: build
 
 on:
-  # `paths-ignore` skips the entire workflow when a push / PR touches only
-  # documentation. Tag pushes share this filter (GitHub has no per-trigger
-  # `paths-ignore`), but in practice tags created via `cargo release` always
-  # commit a Cargo.toml + Cargo.lock version bump, so a md-only release commit
-  # never happens. If you ever hand-tag a doc-only commit, prefix with
-  # `git commit --allow-empty -m "release prep"` to force the workflow to fire.
-  #
-  # `dev` is intentionally NOT in `push.branches`. With it included, every
-  # push to `dev` during an open PR fired two events (push + pull_request
-  # synchronize) for the same SHA; the concurrency group below cancels
-  # whichever started first, and the cancelled run shows up in the PR
-  # check list (sometimes blocking merge under branch protection). With
-  # only `pull_request` covering dev, each commit gets one clean run.
-  # The trade-off: a push to dev with no open PR runs no CI — open a
-  # draft PR early (or use workflow_dispatch) to validate.
+  # Branch pushes and PRs skip docs-only changes. Tags always build.
   push:
     branches: [main]
     tags: ['v*']
@@ -24,17 +10,9 @@ on:
     paths-ignore: ['**/*.md', 'docs/**']
   workflow_dispatch:
 
-# Group by source branch (head_ref on PR events, ref_name on push / tag /
-# dispatch). Cancels stale in-flight runs when newer commits land on the
-# same branch in quick succession. Since `dev` is no longer in
-# `push.branches` (see the trigger comment), there's no longer a
-# push+pull_request collision for dev iterations — every dev commit
-# flows through exactly one `pull_request: synchronize` run that this
-# concurrency group rolls forward. Tag and main pushes land in their own
-# groups (`build-v0.1.0`, `build-main`), so they're never cancelled by
-# activity on feature branches.
+# Keep manual verification independent of releases and main pushes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -46,41 +24,61 @@ permissions:
   contents: read
 
 jobs:
-  # `cargo release` pushes the version-bump commit to main and then pushes a
-  # v* tag pointing at the same commit. Both pushes trigger this workflow on
-  # different refs, so without a gate the whole 4-platform matrix runs twice.
-  # The tag run is the one that produces shippable artifacts; the main run is
-  # pure waste. We detect the release commit by its message (set in
-  # `[package.metadata.release].pre-release-commit-message`) and propagate the
-  # skip through the `needs` chain by gating the two root jobs (`frontend`,
-  # `matrix-config`). Message-matching beats `git tag --points-at HEAD` here
-  # because the tag may not yet exist on the remote when the main push fires.
-  preflight:
-    name: Detect cargo-release commit
+  # cargo-release pushes the same commit to main and a tag. Only build the tag.
+  prepare:
+    name: Select build targets
+    if: >-
+      github.event_name != 'push' || github.ref != 'refs/heads/main' ||
+      !startsWith(github.event.head_commit.message, 'release:')
     runs-on: ubuntu-latest
     outputs:
-      skip: ${{ steps.gate.outputs.skip }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      packaging: ${{ steps.plan.outputs.packaging }}
     steps:
-      - id: gate
-        env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          MSG: ${{ github.event.head_commit.message }}
+      # PR HEAD is the synthetic merge commit. Its first parent is the base.
+      # Main pushes can contain multiple commits, so include the full range.
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      - id: plan
         shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT" == "push" && "$REF" == "refs/heads/main" && "$MSG" == release:* ]]; then
-            echo "skip=true" >>"$GITHUB_OUTPUT"
-            echo "::notice::Skipping main-branch build for cargo-release commit; the v* tag push will run the full pipeline."
-          else
-            echo "skip=false" >>"$GITHUB_OUTPUT"
+          matrix='{"include":[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest","features":"duckdb,lance"}]}'
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            # musl cannot cross-compile the bundled DuckDB and Lance dependencies.
+            matrix=$(jq -c '.include += [
+              {"target":"x86_64-unknown-linux-musl","runner":"ubuntu-latest","features":""},
+              {"target":"aarch64-apple-darwin","runner":"macos-latest","features":"duckdb,lance"}
+            ]' <<<"$matrix")
           fi
+          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+
+          # Skip packaging only when the diff proves its inputs are unchanged.
+          # Treat renames as deletion + addition, and missing bases as full builds.
+          packaging=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request || ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ) ]]; then
+            if git diff --quiet --no-renames "$BASE" HEAD -- \
+              Cargo.toml Cargo.lock build.rs rust-toolchain rust-toolchain.toml .cargo/ \
+              pyproject.toml packaging/ .github/workflows/build.yml \
+              LICENSE-MIT LICENSE-APACHE config.example.toml; then
+              packaging=false
+            elif [[ $? -gt 1 ]]; then
+              echo "::warning::Could not compare packaging inputs. Running all packaging checks."
+            fi
+          fi
+          echo "packaging=$packaging" >>"$GITHUB_OUTPUT"
 
   # Cheap preflight that gates `release` and `publish`. Failing here costs ~30s
   # instead of ~20min of backend / publish work on a mistyped tag.
   verify-tag:
     name: Verify tag ↔ Cargo.toml version
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -96,52 +94,9 @@ jobs:
             exit 1
           fi
 
-  # Decides which targets the backend matrix builds.
-  #
-  # Full 3-platform fan-out only for events that ship artifacts or gate the
-  # next thing that will: push to main, v* tags, manual dispatch.
-  #
-  # PRs and plain dev pushes use the minimal linux-gnu-only matrix for fast
-  # feedback. Cross-platform validation (musl + macOS) runs on the post-merge
-  # main push, which is the last gate before a tag / release. A regression
-  # caught there is still caught before it ships, and the fix goes directly
-  # on main (or a follow-up tag) — the same path as today for any main-push
-  # failure.
-  matrix-config:
-    name: Backend matrix config
-    needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.set.outputs.matrix }}
-    steps:
-      - id: set
-        shell: bash
-        env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-        run: |
-          set -euo pipefail
-          full=false
-          case "$EVENT:$REF" in
-            push:refs/heads/main|push:refs/tags/v*|workflow_dispatch:*)
-              full=true ;;
-          esac
-          # `features` rides along into the backend + wheels jobs. The musl
-          # target builds WITHOUT the duckdb feature: libduckdb is a C++
-          # codebase that the musl-gcc cross setup can't compile, so musl
-          # artifacts simply ship without the SQL endpoint.
-          if $full; then
-            matrix='{"include":[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest","features":"duckdb,lance"},{"target":"x86_64-unknown-linux-musl","runner":"ubuntu-latest","features":""},{"target":"aarch64-apple-darwin","runner":"macos-latest","features":"duckdb,lance"}]}'
-          else
-            matrix='{"include":[{"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-latest","features":"duckdb,lance"}]}'
-          fi
-          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
-
   frontend:
     name: Frontend
-    needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -231,11 +186,11 @@ jobs:
 
   backend:
     name: ${{ matrix.target }}
-    needs: [frontend, matrix-config]
+    needs: [frontend, prepare]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.matrix-config.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v5
 
@@ -269,7 +224,7 @@ jobs:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
         run: cargo build --release --locked --target ${{ matrix.target }} --bin omni-stream ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
 
-      # PR runs only build linux-gnu (see matrix-config). No downstream job
+      # PR runs only build linux-gnu (see prepare). No downstream job
       # consumes the tarball on PRs — `release` only fires on tag pushes.
       # Skip the package + upload pair so PR runs don't spend CI on tarring
       # and don't churn the repo's artifact storage quota.
@@ -299,21 +254,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # PyPI wheels — fans out across the same matrix as `backend` so a wheel-build
-  # regression blocks the same gates (PR merge, tag → release). `bindings =
-  # "bin"` in pyproject.toml tells maturin to package the prebuilt Rust binary
-  # into a `py3-none-<platform>` wheel; pip / pipx then drops the binary on
-  # PATH on install. Same approach as ruff / uv / polars.
-  #
-  # The frontend dist is pulled from the upstream `frontend` job's artifact
-  # (rust-embed reads it at compile time).
+  # Ordinary changes already compile the binary in backend.
   wheels:
     name: wheel (${{ matrix.target }})
-    needs: [frontend, matrix-config]
+    needs: [frontend, prepare]
+    if: needs.prepare.outputs.packaging == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.matrix-config.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v5
 
@@ -327,7 +276,7 @@ jobs:
       # toolchain, so we pin to MSRV for parity with the `backend` job.
       # For musl we force musllinux_1_2.
       # `matrix.features` carries the duckdb feature on supported platforms
-      # (see matrix-config). It cannot live in pyproject's [tool.maturin]
+      # (see prepare). It cannot live in pyproject's [tool.maturin]
       # features because that would force it onto every platform, including
       # musl where libduckdb doesn't cross-compile.
       #
@@ -371,7 +320,7 @@ jobs:
   # already provides its own framing).
   changelog:
     name: Generate Changelog
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     outputs:
       release_body: ${{ steps.git-cliff.outputs.content }}
@@ -390,7 +339,7 @@ jobs:
   release:
     name: Release
     needs: [verify-tag, backend, lint, changelog]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -409,19 +358,11 @@ jobs:
 
   publish-dry-run:
     name: cargo publish --dry-run
-    needs: frontend
-    # Run on the events that gate the next step toward crates.io:
-    #   - pull_request: gates the squash-merge into main
-    #   - push to main: gates the next tag / release
-    #   - workflow_dispatch: maintainer's manual safety check pre-tagging
-    # Skip on plain dev pushes — dev iterations don't need to revalidate
-    # package metadata on every commit; the PR run catches regressions
-    # before they reach main. Tag pushes are excluded too (the real
-    # `publish` job handles them).
-    if: |
-      github.event_name == 'pull_request' ||
+    needs: [frontend, prepare]
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      github.event_name == 'workflow_dispatch'
+      (github.event_name == 'pull_request' && needs.prepare.outputs.packaging == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -448,7 +389,7 @@ jobs:
   publish:
     name: cargo publish
     needs: [verify-tag, frontend, backend, lint]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -483,7 +424,7 @@ jobs:
   publish-pypi:
     name: PyPI publish
     needs: [verify-tag, wheels, lint]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:
       name: pypi

@@ -264,17 +264,21 @@ omni-stream/
 
 ### CI 自动构建（`build.yml`）
 
-触发条件：push `main` / `v*` tag / PR（纯 `.md`/`docs/` 改动不触发）。
+PR 和 `main` 推送跳过纯 Markdown 或 `docs/` 改动。其余构建都执行前端 lint、SPA 构建、Rust 格式检查、启用 `duckdb,lance` 的 Clippy 和测试，以及默认功能的 `cargo check --locked`。
 
-| Job | 作用 |
-|-----|------|
-| `frontend` | pnpm install → lint → `pnpm build` → 上传 dist artifact |
-| `lint` | cargo fmt --check → clippy `--features duckdb -D warnings` → test `--features duckdb` → check（无 feature，守护 crates.io 默认构建） |
-| `backend` | 三平台矩阵 release 编译（linux-gnu + duckdb ✅ / darwin + duckdb ✅ / linux-musl 无 duckdb ❌） |
-| `wheels` | maturin 打 PyPI binary wheel（各平台，musl 不带 duckdb） |
-| `release` | 建 GitHub Release，上传二进制（仅 tag） |
-| `publish` | `cargo publish` 到 crates.io（仅 tag） |
-| `publish-pypi` | 上传 wheels 到 PyPI（仅 tag，OIDC Trusted Publisher） |
+| 触发方式 | Release 二进制 | PyPI wheel | Cargo 发布预检 |
+|---|---|---|---|
+| 普通 PR | Linux GNU | 跳过 | 跳过 |
+| 涉及打包的 PR | Linux GNU | Linux GNU | 执行 |
+| 推送到 `main` | 三平台 | 涉及打包时构建三平台 | 执行 |
+| 手动运行 `build` | 三平台 | 三平台 | 执行 |
+| 推送 `v*` 标签 | 三平台 | 三平台 | 直接进入发布流程 |
+
+三平台包括 Linux GNU 和 macOS ARM64（均启用 DuckDB 和 Lance），以及 Linux musl（默认功能）。
+
+`prepare` 检查整个 PR 或本次推送的所有改动。Cargo 清单、锁文件、Rust 工具链和构建配置、`pyproject.toml`、`packaging/`、许可证、`config.example.toml` 或工作流自身变更时执行打包检查。无法确定变更范围时也会执行。具体路径见 [build.yml](../.github/workflows/build.yml)。
+
+需要在合并前验证所有平台时，在 **Actions → build → Run workflow** 选择目标分支。手动运行不会发布。发版工具推送到 `main` 的 `release:` 提交跳过重复构建，由对应标签触发发布。
 
 ### 本地打 PyPI Wheel
 
