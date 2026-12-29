@@ -531,17 +531,66 @@ impl LocalConversion {
       check_destination(&self.destination)?;
       std::fs::rename(&self.path, &self.destination)?;
     } else {
-      // A competing job may have published since the HTTP conflict check.
-      std::fs::hard_link(&self.path, &self.destination).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::AlreadyExists {
+      self.publish_noclobber().map_err(|err| {
+        if err.kind() == std::io::ErrorKind::AlreadyExists {
           AppError::Conflict("conversion output already exists".into())
         } else {
-          e.into()
+          AppError::Io(err)
         }
       })?;
     }
     Ok(())
   }
+
+  fn publish_noclobber(&self) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    // Prefer exclusive rename. tempfile also tries hard links when the
+    // kernel lacks exclusive rename, but some mounts return EOPNOTSUPP.
+    let staged = tempfile::TempPath::try_from_path(&self.path)?;
+    let Err(err) = staged.persist_noclobber(&self.destination) else {
+      return Ok(());
+    };
+    match err.error.kind() {
+      ErrorKind::Unsupported => match std::fs::hard_link(&err.path, &self.destination) {
+        Ok(()) => return Ok(()),
+        Err(e)
+          if matches!(
+            e.kind(),
+            ErrorKind::Unsupported | ErrorKind::PermissionDenied
+          ) => {}
+        Err(e) => return Err(e),
+      },
+      // Some filesystems report EPERM when hard links are unsupported.
+      ErrorKind::PermissionDenied => {}
+      _ => return Err(err.error),
+    }
+    // exFAT can lack both primitives. Only copy after the worker succeeds.
+    // create_new arbitrates concurrent writers without a check/rename race.
+    copy_exclusive(std::fs::File::open(&err.path)?, &self.destination)
+  }
+}
+
+/// Runs on the blocking pool. Readers may see the copy in progress on
+/// filesystems without atomic no-clobber publication.
+fn copy_exclusive(mut input: impl std::io::Read, destination: &Path) -> std::io::Result<()> {
+  let mut output = std::fs::File::create_new(destination)?;
+  let result = std::io::copy(&mut input, &mut output).and_then(|_| output.sync_all());
+  if result.is_err() {
+    // Do not clean up a replacement installed by another writer.
+    #[cfg(unix)]
+    {
+      use std::os::unix::fs::MetadataExt;
+      let file = output.metadata()?;
+      let current = std::fs::symlink_metadata(destination)?;
+      if (file.dev(), file.ino()) != (current.dev(), current.ino()) {
+        return result;
+      }
+    }
+    if let Err(e) = std::fs::remove_file(destination) {
+      tracing::warn!(kind = ?e.kind(), "failed to clean up incomplete conversion copy");
+    }
+  }
+  result
 }
 
 #[async_trait]
@@ -1495,6 +1544,26 @@ mod tests {
     replacement.finish(true).await.unwrap();
     assert_eq!(fs::read(dir.path().join(key)).await.unwrap(), b"new");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+  }
+
+  #[test]
+  fn exclusive_copy_cleans_up_failures_and_preserves_competing_output() {
+    struct Broken;
+    impl std::io::Read for Broken {
+      fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("read failed"))
+      }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("data.parquet");
+    let partial = std::io::Read::chain(&b"partial"[..], Broken);
+    assert!(copy_exclusive(partial, &output).is_err());
+    assert!(!output.exists());
+    copy_exclusive(&b"first"[..], &output).unwrap();
+    let conflict = copy_exclusive(&b"second"[..], &output).unwrap_err();
+    assert_eq!(conflict.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(std::fs::read(output).unwrap(), b"first");
   }
 
   #[cfg(unix)]

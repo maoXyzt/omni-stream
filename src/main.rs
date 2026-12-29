@@ -10,7 +10,8 @@ use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
 use axum::middleware;
-use axum::routing::get;
+use axum::routing::{get, post};
+use omni_stream::error::AppError;
 use tokio::time::MissedTickBehavior;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
@@ -106,7 +107,6 @@ async fn main() -> anyhow::Result<()> {
   // the read group enforces it only on a full lockdown (`!public_read`), the
   // write group enforces it whenever the gate is on.
   let auth_token = AuthLayer::token_from_config(&cfg.auth).context("init auth gate")?;
-  let read_auth = AuthLayer::read(&cfg.auth, auth_token.clone());
   if !cfg.auth.enabled {
     tracing::info!("auth gate disabled (open API)");
   } else if cfg.auth.public_read {
@@ -126,9 +126,42 @@ async fn main() -> anyhow::Result<()> {
     cfg.auth.enabled,
     cfg.auth.public_read,
     sql_enabled,
-  )
-  .with_lance(plugins.lance);
+  );
+  let app = build_router(&cfg, state, auth_token, plugins);
 
+  let addr = format!("{}:{}", cfg.server.host, cfg.server.port);
+  let listener = tokio::net::TcpListener::bind(&addr)
+    .await
+    .with_context(|| format!("bind {addr}"))?;
+  tracing::info!("OmniStream listening on http://{addr}");
+  axum::serve(listener, app)
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
+  Ok(())
+}
+
+#[tracing::instrument]
+async fn sql_disabled() -> AppError {
+  AppError::Forbidden(
+    "SQL and conversion require the DuckDB plugin, authentication and SQL enabled".into(),
+  )
+}
+
+#[tracing::instrument]
+async fn lance_disabled() -> AppError {
+  AppError::Forbidden("Lance preview requires the Lance plugin and Lance enabled".into())
+}
+
+fn build_router(
+  cfg: &Config,
+  state: AppState,
+  auth_token: Arc<String>,
+  plugins: plugins::Plugins,
+) -> Router {
+  let read_auth = AuthLayer::read(&cfg.auth, auth_token.clone());
+  let lance_enabled = plugins.lance.is_some();
+  let state = state.with_lance(plugins.lance);
+  let sql_enabled = plugins.duckdb.is_some();
   // Bounded per-route timeout for the catalog endpoints. Catalogs touch
   // every entry under a prefix (especially `list` walking many pages), and
   // an unbounded backend hang would leave the SPA stuck on a spinner. 25 s
@@ -177,25 +210,25 @@ async fn main() -> anyhow::Result<()> {
     .route("/raw/{storage}/", get(raw_root_handler))
     .route("/raw/{storage}/{*path}", get(raw_handler));
 
-  // Register only available capabilities, before applying the read gate.
+  // Disabled routes must retain their auth gates and never fall through to the SPA.
   let app = if lance_enabled {
     app.route(
       "/api/lance/{*key}",
       get(plugins::lance::handler).layer(catalog_timeout),
     )
   } else {
-    app
+    app.route("/api/lance/{*key}", get(lance_disabled))
   };
   let app = if sql_enabled {
     app.route(
       "/api/query",
-      axum::routing::post(sql::query_handler).layer(TimeoutLayer::with_status_code(
+      post(sql::query_handler).layer(TimeoutLayer::with_status_code(
         StatusCode::REQUEST_TIMEOUT,
         Duration::from_secs(cfg.sql.query_timeout_secs.saturating_add(5)),
       )),
     )
   } else {
-    app
+    app.route("/api/query", post(sql_disabled))
   };
 
   let app = app.route_layer(middleware::from_fn_with_state(read_auth, auth_middleware));
@@ -225,40 +258,31 @@ async fn main() -> anyhow::Result<()> {
   // immediately (202 Accepted) after spawning a background task, so there is
   // nothing to time out at the HTTP layer. The background task enforces
   // `convert_timeout_secs` by terminating the worker.
-  let app = if let Some(worker) = plugins.duckdb {
-    let write_auth = AuthLayer::write(&cfg.auth, auth_token.clone());
-    let write_router = Router::new()
-      .route(
-        "/api/convert",
-        axum::routing::post(sql::convert::convert_handler),
-      )
+  let write_auth = AuthLayer::write(&cfg.auth, auth_token);
+  let conversions = if sql_enabled {
+    Router::new()
+      .route("/api/convert", post(sql::convert::convert_handler))
       .route(
         "/api/convert/{job_id}",
-        axum::routing::get(sql::convert::convert_status_handler),
+        get(sql::convert::convert_status_handler),
       )
-      .route_layer(middleware::from_fn_with_state(write_auth, auth_middleware));
-    let sql_state = sql::SqlState::from_config(&cfg).with_worker(worker);
-    app
-      .merge(write_router)
-      .layer(axum::Extension(Arc::new(sql_state)))
+  } else {
+    Router::new()
+      .route("/api/convert", post(sql_disabled))
+      .route("/api/convert/{job_id}", get(sql_disabled))
+  };
+  let app =
+    app.merge(conversions.route_layer(middleware::from_fn_with_state(write_auth, auth_middleware)));
+  let app = if let Some(worker) = plugins.duckdb {
+    let sql_state = sql::SqlState::from_config(cfg).with_worker(worker);
+    app.layer(axum::Extension(Arc::new(sql_state)))
   } else {
     app
   };
-
-  let app = app
+  app
     .fallback(static_handler)
     .with_state(state)
-    .layer(TraceLayer::new_for_http());
-
-  let addr = format!("{}:{}", cfg.server.host, cfg.server.port);
-  let listener = tokio::net::TcpListener::bind(&addr)
-    .await
-    .with_context(|| format!("bind {addr}"))?;
-  tracing::info!("OmniStream listening on http://{addr}");
-  axum::serve(listener, app)
-    .with_graceful_shutdown(shutdown_signal())
-    .await?;
-  Ok(())
+    .layer(TraceLayer::new_for_http())
 }
 
 fn resolve_display_hostname(configured: Option<&str>) -> String {
@@ -273,7 +297,62 @@ fn resolve_display_hostname(configured: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
-  use super::resolve_display_hostname;
+  use super::*;
+  use axum::{body::Body, http::Request};
+  use tower::ServiceExt;
+
+  #[tokio::test]
+  async fn disabled_plugins_keep_auth_and_return_json_errors() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cfg = Config::for_local_root(root.path().to_owned(), None).unwrap();
+    cfg.auth.enabled = true;
+    cfg.auth.public_read = false;
+    cfg.auth.token = Some("test".into());
+    let registry = create_registry(&cfg).await.unwrap();
+    let state = AppState::new(
+      registry,
+      None,
+      None,
+      Arc::new("test".into()),
+      true,
+      false,
+      false,
+    );
+    let app = build_router(
+      &cfg,
+      state,
+      AuthLayer::token_from_config(&cfg.auth).unwrap(),
+      plugins::Plugins::default(),
+    );
+    for (method, path, status) in [
+      ("POST", "/api/query", 403),
+      ("POST", "/api/convert", 403),
+      ("GET", "/api/convert/job", 403),
+      ("GET", "/api/lance/example", 403),
+      ("GET", "/api/unknown", 404),
+      ("GET", "/api", 404),
+    ] {
+      let request = || Request::builder().method(method).uri(path);
+      if status == 403 {
+        let res = app
+          .clone()
+          .oneshot(request().body(Body::empty()).unwrap())
+          .await
+          .unwrap();
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{path}");
+      }
+      let req = request()
+        .header("authorization", "Bearer test")
+        .body(Body::empty())
+        .unwrap();
+      let res = app.clone().oneshot(req).await.unwrap();
+      assert_eq!(res.status().as_u16(), status, "{path}");
+      assert_eq!(res.headers()["content-type"], "application/json");
+      let bytes = axum::body::to_bytes(res.into_body(), 4096).await.unwrap();
+      let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+      assert!(body["message"].is_string());
+    }
+  }
 
   #[test]
   fn configured_display_hostname_is_used() {

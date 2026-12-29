@@ -172,7 +172,7 @@ async fn executes_select_end_to_end() {
     State(app),
     Extension(sql_state_local(dir.path(), true)),
     Json(QueryRequest {
-      sql: "SELECT 1 AS a, 'x' AS b".into(),
+      sql: "SELECT 1 AS a, 'x' AS b, 9.0 / 37.0 AS fraction".into(),
       storage: None,
     }),
   )
@@ -180,11 +180,16 @@ async fn executes_select_end_to_end() {
   .expect("query should succeed");
   let body = res.0;
   assert_eq!(body.row_count, 1);
-  assert_eq!(body.columns.len(), 2);
+  assert_eq!(body.columns.len(), 3);
   assert_eq!(body.columns[0].name, "a");
   assert!(!body.truncated);
   assert_eq!(body.rows[0][0], serde_json::json!(1));
   assert_eq!(body.rows[0][1], serde_json::json!("x"));
+  // JSON parsing in the host must preserve the worker's exact Float64 bits.
+  assert_eq!(
+    body.rows[0][2].as_f64().unwrap().to_bits(),
+    (9.0_f64 / 37.0).to_bits()
+  );
 }
 
 #[tokio::test]

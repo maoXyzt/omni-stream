@@ -836,6 +836,9 @@ struct Asset;
 
 pub async fn static_handler(uri: Uri) -> Response {
   let raw = uri.path().trim_start_matches('/');
+  if raw == "api" || raw.starts_with("api/") {
+    return AppError::NotFound("unknown API endpoint".into()).into_response();
+  }
   let path = if raw.is_empty() { "index.html" } else { raw };
 
   if let Some(content) = Asset::get(path) {
