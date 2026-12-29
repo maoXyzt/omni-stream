@@ -58,8 +58,6 @@ local = { root_path = "./data", follow_symlinks = false }  # 默认 true
 `.git/config` 等路径时会返回 HTTP 404。要显示和访问这些条目，
 在 `[storages.local]` 下设置 `hide_dot_entries = false`，或将其加到上方的
 内联 `local` 表中。
-升级时，请将 `hide_dot_directories` 改名为 `hide_dot_entries` 并保留原值。
-如果配置中只有旧键，服务会采用默认值 `true`。
 
 这条规则检查请求路径中的名称。启用 `follow_symlinks = true` 时，如果存在符号链接
 `notes.txt -> .env`，请求 `notes.txt` 就能读取 `.env`。指向点号目录的链接同理。
@@ -145,7 +143,7 @@ credentials = { type = "static", access_key = "...", secret_key = "..." }
 | `OMNI_CONFIG` | 指定要加载的 `config.toml` |
 | `RUST_LOG` | tracing 过滤，例如 `info,tower_http=debug,aws=info` |
 
-`OMNI_AUTH_PUBLIC_READ` 在旧版中可能未生效。需要限制读取时，优先按[部署指南](deployment.md)写入 TOML 并验证匿名请求返回 401。
+需要限制读取时，请开启鉴权并将 `OMNI_AUTH_PUBLIC_READ` 设置为 `false`，再按[部署指南](deployment.md)验证匿名请求返回 401。
 插件目录设置见[插件指南](plugins.md)。
 
 ## 可选功能

@@ -45,13 +45,13 @@ uvx omni-stream serve .
 
 预编译版本覆盖 Linux x86_64（GNU / musl）和 Apple 芯片的 Mac。Windows 暂无原生预编译包。插件 wheel 支持 Linux x86_64（glibc 2.28+）和 macOS arm64。
 
-**需要 SQL 或 Lance？** 先运行 `omni-stream --help`。若列出 `plugin`，可按下表安装。使用 v0.17.0 的用户请看[对应版本说明](https://github.com/maoXyzt/omni-stream/blob/v0.17.0/README-zh.md)，该版本的功能随构建提供。
+**需要 SQL 或 Lance？** 按用途选择插件。
 
-| 需要的功能 | 插件版命令 |
+| 需要的功能 | 命令 |
 | --- | --- |
 | 临时预览 Lance | `uvx --from 'omni-stream[lance]' omni-stream serve .` |
 | 安装 DuckDB | `python -m pip install 'omni-stream[duckdb]'` |
-| 安装两个插件，或从内置引擎版升级 | `python -m pip install --upgrade 'omni-stream[full]'` |
+| 安装或更新两个插件 | `python -m pip install --upgrade 'omni-stream[full]'` |
 
 安装后重启服务。SQL 还需开启鉴权。详见[插件安装、更新和排查](docs/plugins.md)。
 
@@ -120,7 +120,7 @@ token = "REPLACE_WITH_A_RANDOM_TOKEN"
 | 修改配置后没变化 | 去掉 `serve`，用 `omni-stream config list` 检查实际命中的文件，再重启服务。 |
 | 看不到文件 | 确认当前存储和启动目录。默认隐藏以点开头的条目。S3 返回 `403` 时检查 `s3:ListBucket` 和 `s3:GetObject`。 |
 | 为什么不能编辑？ | 普通文件操作需要鉴权及该存储的 `writeable = true`。见[文件编辑指南](docs/edit_features_guide.md)。 |
-| 缺少 SQL 或 Lance 预览 | 插件版用 `omni-stream plugin list` 查看安装路径，再检查 `/api/server` 的 `sql_enabled` 和 `lance_enabled`。 |
+| 缺少 SQL 或 Lance 预览 | 用 `omni-stream plugin list` 查看安装路径，再检查 `/api/server` 的 `sql_enabled` 和 `lance_enabled`。 |
 | 视频能下载但无法播放 | 浏览器可能不支持该编码。配置 FFmpeg 后可选择 **Try compatible playback**。 |
 
 ## 更多资料

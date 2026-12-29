@@ -5,8 +5,10 @@
 ## 1. 环境要求
 
 - **Rust 1.91+**（Cargo edition `2024`；MSRV 跟随依赖逐步抬升，详见 `Cargo.toml` 的 `rust-version`）
-- **Node v24.15.0**（`frontend/.node-version` 已声明，建议用 `fnm` 自动切换）
+- **Node v24.15.0**（`frontend/.node-version` 已声明，使用 `start.sh` 构建或启动前端时必须安装并初始化 `fnm`）
 - **pnpm 10.18.3**（`frontend/package.json` 的 `packageManager` 字段锁定，corepack 或 `npm i -g pnpm@10` 都行）
+
+构建 Lance 插件需要 Protocol Buffers 编译器（`protoc`），构建 DuckDB 插件需要 C++ 编译器。`./start.sh run` 会同时构建这两个插件。仅构建核心服务可按第 3.2 节手动执行。
 
 ## 2. 首次准备
 
@@ -15,6 +17,7 @@ git clone https://github.com/maoXyzt/omni-stream.git
 cd omni-stream/frontend && pnpm install && cd ..
 mkdir -p data                        # 示例配置从当前工作目录读取 ./data
 cp config.example.toml config.toml   # 按需编辑
+export OMNI_CONFIG="$PWD/config.toml"  # 在当前终端使用刚复制的配置
 ```
 
 ## 3. 构建

@@ -2,8 +2,6 @@
 
 普通文件浏览、图片、视频、Parquet 表格和文本预览可直接使用核心服务。**Lance** 插件用于数据集和单文件预览，**DuckDB** 插件用于 SQL 查询及格式转换。
 
-先运行 `omni-stream --help`。以下步骤适用于有 `plugin` 子命令的版本。v0.17.0 使用编译时内置引擎，Linux GNU x86_64 和 macOS arm64 发布包带有两种引擎，Linux musl 包不带。可通过 `/api/server` 检查实际能力。
-
 ## 选择一种安装方式
 
 插件 wheel 支持 Linux x86_64（glibc 2.28+）和 macOS arm64。仅安装核心包不会自动安装插件。
@@ -20,7 +18,7 @@ uvx --from 'omni-stream[lance]' omni-stream serve .
 
 ### 使用 pip 安装或升级
 
-在同一 Python 环境安装服务和插件。以下命令适用于从内置引擎版升级、希望保留两项功能的用户。
+以下命令会在同一 Python 环境中安装或更新主程序和两个插件。
 
 ```bash
 python -m pip install --upgrade 'omni-stream[full]'

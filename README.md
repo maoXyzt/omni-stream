@@ -45,13 +45,13 @@ Open **[http://127.0.0.1:28080/](http://127.0.0.1:28080/)** and click a filename
 
 Prebuilt packages target Linux x86_64 (GNU / musl) and Apple silicon Macs. There is no native Windows prebuilt package. Plugin wheels support Linux x86_64 (glibc 2.28+) and macOS arm64.
 
-**Need SQL or Lance?** Check `omni-stream --help` first. If it lists `plugin`, use the commands below. For v0.17.0, see the [versioned instructions](https://github.com/maoXyzt/omni-stream/blob/v0.17.0/README.md). That version bundles features at build time.
+**Need SQL or Lance?** Choose the plugin for your task.
 
-| Feature | Command for plugin-based builds |
+| Feature | Command |
 | --- | --- |
 | Preview Lance without a permanent install | `uvx --from 'omni-stream[lance]' omni-stream serve .` |
 | Install DuckDB | `python -m pip install 'omni-stream[duckdb]'` |
-| Install both plugins or upgrade from a bundled build | `python -m pip install --upgrade 'omni-stream[full]'` |
+| Install or update both plugins | `python -m pip install --upgrade 'omni-stream[full]'` |
 
 Restart the server after installation. SQL also requires authentication. See [plugin installation, updates, and troubleshooting](docs/plugins.md).
 
@@ -120,7 +120,7 @@ Enter the same token when the browser prompts you. Before allowing remote access
 | Config changes have no effect? | Omit `serve`, check the active file with `omni-stream config list`, and restart. |
 | Missing files? | Check the selected storage and working directory. Dot-prefixed entries are hidden by default. For S3 `403` errors, check `s3:ListBucket` and `s3:GetObject`. |
 | Can't edit a file? | File changes require authentication and `writeable = true` on that storage. See the [editing guide](docs/edit_features_guide.md). |
-| Missing SQL or Lance previews? | On plugin-based builds, check plugin paths with `omni-stream plugin list`, then open `/api/server` and inspect `sql_enabled` and `lance_enabled`. |
+| Missing SQL or Lance previews? | Check plugin paths with `omni-stream plugin list`, then open `/api/server` and inspect `sql_enabled` and `lance_enabled`. |
 | A video downloads but won't play? | The browser may lack the codec. Configure FFmpeg to offer **Try compatible playback**. |
 
 ## Further reading
