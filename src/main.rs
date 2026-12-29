@@ -140,31 +140,16 @@ async fn main() -> anyhow::Result<()> {
   // on. With the gate on it lives in the write group, so it always requires
   // the token regardless of `public_read`. The flag also reaches the SPA via
   // /api/server to gate the editor UI.
-  let sql_enabled = cfg!(feature = "duckdb") && cfg.auth.enabled && cfg.sql.enabled;
-  #[cfg(feature = "duckdb")]
-  if sql_enabled {
+  let features = cfg.enabled_features(config::Features::BUILT);
+  if let Some(warning) = cfg.feature_warning(config::Features::BUILT) {
+    tracing::warn!("{warning}");
+  }
+  if features.sql {
     tracing::info!(
       timeout_secs = cfg.sql.query_timeout_secs,
       max_rows = cfg.sql.max_rows,
       "SQL query endpoint enabled (POST /api/query)",
     );
-  } else {
-    tracing::warn!("SQL query endpoint disabled: requires auth.enabled = true and [sql] enabled");
-  }
-  #[cfg(not(feature = "duckdb"))]
-  if cfg.sql.enabled {
-    if cfg.auth.enabled {
-      tracing::warn!(
-        "SQL query endpoint disabled: binary was built without the `duckdb` feature; \
-         rebuild with `--features duckdb` to enable it",
-      );
-    } else {
-      tracing::warn!(
-        "SQL query endpoint disabled: binary was built without the `duckdb` feature and \
-         auth.enabled is false; rebuild with `--features duckdb` and set \
-         `auth.enabled = true` to enable it",
-      );
-    }
   }
   let state = AppState::new(
     registry,
@@ -173,7 +158,7 @@ async fn main() -> anyhow::Result<()> {
     hostname,
     cfg.auth.enabled,
     cfg.auth.public_read,
-    sql_enabled,
+    features,
   );
 
   // Bounded per-route timeout for the catalog endpoints. Catalogs touch
@@ -225,10 +210,14 @@ async fn main() -> anyhow::Result<()> {
     .route("/raw/{storage}/{*path}", get(raw_handler));
 
   #[cfg(feature = "lance")]
-  let app = app.route(
-    "/api/lance/{*key}",
-    get(lance_preview::handler).layer(catalog_timeout),
-  );
+  let app = if features.lance {
+    app.route(
+      "/api/lance/{*key}",
+      get(lance_preview::handler).layer(catalog_timeout),
+    )
+  } else {
+    app
+  };
 
   // `/api/query` is a read-only surface: SELECT / DESCRIBE / EXPLAIN / etc.
   // COPY and all mutating statements are rejected at the validation layer.
@@ -389,23 +378,23 @@ fn print_top_help() {
   println!("{}", cli_style::bold("Usage:"));
   println!(
     "  {}                 Start the HTTP server",
-    cli_style::cyan("omni-stream"),
+    cli_style::cyan(env!("CARGO_BIN_NAME")),
   );
   println!(
     "  {} {} Serve a local directory {}",
-    cli_style::cyan("omni-stream serve"),
+    cli_style::cyan(concat!(env!("CARGO_BIN_NAME"), " serve")),
     cli_style::cyan("<location>"),
     cli_style::dim("(see `serve --help`)"),
   );
   println!(
     "  {} {}     Inspect / manage the config file {}",
-    cli_style::cyan("omni-stream config"),
+    cli_style::cyan(concat!(env!("CARGO_BIN_NAME"), " config")),
     cli_style::cyan("<op>"),
     cli_style::dim("(see `config --help`)"),
   );
   println!(
     "  {} {}      Manage the thumbnail cache {}",
-    cli_style::cyan("omni-stream cache"),
+    cli_style::cyan(concat!(env!("CARGO_BIN_NAME"), " cache")),
     cli_style::cyan("<op>"),
     cli_style::dim("(see `cache --help`)"),
   );
@@ -415,12 +404,16 @@ fn print_top_help() {
   );
 }
 
-const SERVE_USAGE: &str = "usage: omni-stream serve <location> [-p PORT]";
+const SERVE_USAGE: &str = concat!(
+  "usage: ",
+  env!("CARGO_BIN_NAME"),
+  " serve <location> [-p PORT]"
+);
 
 fn print_serve_help() {
   println!(
     "{} {} {}",
-    cli_style::bold("Usage: omni-stream serve"),
+    cli_style::bold(concat!("Usage: ", env!("CARGO_BIN_NAME"), " serve")),
     cli_style::cyan("<location>"),
     cli_style::dim("[-p PORT]"),
   );
@@ -490,7 +483,7 @@ fn parse_port(raw: &str) -> anyhow::Result<u16> {
 fn print_config_help() {
   println!(
     "{} {}",
-    cli_style::bold("Usage: omni-stream config"),
+    cli_style::bold(concat!("Usage: ", env!("CARGO_BIN_NAME"), " config")),
     cli_style::cyan("<list|init|check>"),
   );
   println!();
@@ -515,7 +508,7 @@ fn print_config_help() {
 fn print_cache_help() {
   println!(
     "{} {}",
-    cli_style::bold("Usage: omni-stream cache"),
+    cli_style::bold(concat!("Usage: ", env!("CARGO_BIN_NAME"), " cache")),
     cli_style::cyan("<info|prune|clear>"),
   );
   println!();
@@ -618,9 +611,11 @@ fn cmd_config_list() -> anyhow::Result<()> {
       println!(
         "  {} {}",
         cli_style::icon_warn(),
-        cli_style::dim(
-          "server would start with defaults + env vars only; run `omni-stream config init` to create one"
-        ),
+        cli_style::dim(concat!(
+          "server would start with defaults + env vars only; run `",
+          env!("CARGO_BIN_NAME"),
+          " config init` to create one"
+        )),
       );
     }
   }
@@ -732,9 +727,11 @@ fn cmd_config_init() -> anyhow::Result<()> {
   );
   println!(
     "{}",
-    cli_style::dim(
-      "Edit the file before starting omni-stream — at minimum configure a [[storages]] entry."
-    ),
+    cli_style::dim(concat!(
+      "Edit the file before starting ",
+      env!("CARGO_BIN_NAME"),
+      " — at minimum configure a [[storages]] entry."
+    )),
   );
   Ok(())
 }
@@ -752,7 +749,11 @@ fn cmd_config_check(path: Option<&Path>) -> anyhow::Result<()> {
         );
         eprintln!(
           "  {}",
-          cli_style::dim_stderr("(run `omni-stream config list` to see candidates)"),
+          cli_style::dim_stderr(concat!(
+            "(run `",
+            env!("CARGO_BIN_NAME"),
+            " config list` to see candidates)"
+          )),
         );
         std::process::exit(1);
       }

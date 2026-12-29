@@ -20,8 +20,6 @@ include = [
     "/Cargo.toml",
     "/Cargo.lock",
     "/pyproject.toml",
-    "/packaging/pypi/backend.py",
-    "/packaging/pypi/launcher.py",
     "/README.md",
     "/README-zh.md",
     "/LICENSE-MIT",

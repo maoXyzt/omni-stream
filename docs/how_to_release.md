@@ -18,7 +18,7 @@
 GitHub Actions ←────────────┘
   ├─ frontend       (pnpm build)
   ├─ backend (×3)   (linux-gnu / linux-musl / aarch64-darwin)
-  ├─ wheels (×9)    (glibc 和 macOS 各四种，musl 仅基础版)
+  ├─ wheels (×7)    (glibc 和 macOS 各三种，musl 仅 Lite)
   ├─ release        (GitHub Release + tarball + sha256)
   ├─ publish        (cargo publish → crates.io)
   └─ publish-pypi   (OIDC → PyPI)
@@ -52,7 +52,7 @@ PyPI 走 **Trusted Publisher (OIDC)**，没有长期 token，靠 GitHub Actions 
 
 1. **创建 GitHub Environment**（在 repo 里）：**Settings → Environments → New environment**，名字填 `pypi`。这一步必须先做，因为 PyPI 注册时会要求填这个名字。可选：在 environment 里加 required reviewer 规则，给发版加一道人工确认门。
 2. **在 PyPI 注册 Trusted Publisher**：登录 <https://pypi.org/manage/account/publishing/>（如果包还没发布，去 "Add a new pending publisher"），填：
-   - PyPI Project Name: 分别为 `omni-stream`、`omni-stream-duckdb`、`omni-stream-lance`、`omni-stream-full` 注册
+   - PyPI Project Name: 分别为 `omni-stream`、`omni-stream-duckdb`、`omni-stream-full` 注册
    - Owner: `maoXyzt`
    - Repository name: `omni-stream`
    - Workflow filename: `build.yml`
@@ -108,11 +108,11 @@ cargo release patch --execute
 ### 3.4 等 CI 跑完
 
 1. <https://github.com/maoXyzt/omni-stream/actions> 观察 `build` workflow
-2. 顺序：`frontend` → `backend (×3)` / `wheels (×9)` → `release` + `publish` + `publish-pypi` 并行
+2. 顺序：`frontend` → `backend (×3)` / `wheels (×7)` → `release` + `publish` + `publish-pypi` 并行
 3. 全绿后：
    - GitHub Releases 出现 `v<new-version>`，挂着 3 份压缩包 + `.sha256`
    - <https://crates.io/crates/omni-stream> 出现新版本
-   - <https://pypi.org/project/omni-stream/> 出现新版本，挂着 3 份 wheel（manylinux / musllinux / macosx_arm64）
+   - <https://pypi.org/project/omni-stream/> 出现新版本，挂着 3 份 Lite wheel（manylinux / musllinux / macosx_arm64）。`omni-stream-duckdb` 和 `omni-stream-full` 各有 2 份 wheel（manylinux / macosx_arm64），包名和启动命令一致
 
 ## 4. 防呆机制
 

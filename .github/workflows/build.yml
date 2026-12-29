@@ -123,9 +123,9 @@ jobs:
               row = dict(target=target, runner=runner)
               supported = not target.endswith("musl")
               backend.append(dict(row, features="duckdb,lance" if supported else ""))
-              variants = {"base": ""}
+              variants = {"lite": ""}
               if release and supported:
-                  variants.update(duckdb="duckdb", lance="lance", full="duckdb,lance")
+                  variants.update(duckdb="duckdb", full="duckdb,lance")
               wheels.extend(dict(row, variant=v, features=f) for v, f in variants.items())
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               for name, rows in [("backend", backend), ("wheels", wheels)]:
@@ -329,6 +329,12 @@ jobs:
         if: runner.os == 'macOS' && contains(matrix.features, 'lance')
         run: brew install protobuf
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Select native command and distribution
+        run: python packaging/pypi/prepare.py ${{ matrix.variant }}
+
       - name: Build wheel
         uses: PyO3/maturin-action@v1
         with:
@@ -339,26 +345,18 @@ jobs:
           rust-toolchain: '1.91'
           sccache: 'true'
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Package installable distribution
+      - name: Smoke test Lite wheel
+        if: matrix.variant == 'lite' && !contains(matrix.target, 'musl')
         run: |
-          python -m pip install 'wheel>=0.43,<0.46'
-          python packaging/pypi/backend.py ${{ matrix.variant }} target/wheels/*.whl dist
-      - name: Smoke test base wheel
-        if: matrix.variant == 'base' && !contains(matrix.target, 'musl')
-        run: |
-          python -m unittest discover -s packaging/pypi
-          python -m pip install --no-index dist/*.whl
-          omni-stream --version
-          python -c "import glob, os; assert os.stat(glob.glob('dist/*.whl')[0]).st_size < 80 * 1024**2"
+          python -m pip install --no-index target/wheels/*.whl
+          python packaging/pypi/smoke.py lite
+          python -c "import glob, os; assert os.stat(glob.glob('target/wheels/*.whl')[0]).st_size < 80 * 1024**2"
       - name: Upload wheel
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
           name: omni-stream-wheel-${{ matrix.target }}-${{ matrix.variant }}
-          path: dist/*.whl
+          path: target/wheels/*.whl
           if-no-files-found: error
           retention-days: 14
 
@@ -388,7 +386,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/project:ro" -w /project python:3.11-alpine sh -ec '
             pip install --no-index --find-links dist omni-stream
-            python packaging/pypi/smoke.py base'
+            python packaging/pypi/smoke.py lite --lite-only'
       - name: Verify installs, upgrades and feature selection
         if: "!contains(matrix.target, 'musl')"
         env:
@@ -398,33 +396,22 @@ jobs:
           source "$RUNNER_TEMP/smoke/bin/activate"
           pip install pylance pipx
           pip install "omni-stream<${VERSION#v}"
-          install_variant() { pip install --upgrade --no-index --find-links dist "$1"; }
-          install_variant omni-stream
-          python packaging/pypi/smoke.py base
-          install_variant 'omni-stream[duckdb]'
-          python packaging/pypi/smoke.py duckdb
-          pip uninstall -y omni-stream-duckdb
-          install_variant 'omni-stream[lance]'
-          python packaging/pypi/smoke.py lance
-          install_variant 'omni-stream[duckdb]'
-          if omni-stream --version > conflict.txt 2>&1; then exit 1; fi
-          grep -F 'omni-stream[full]' conflict.txt
-          install_variant 'omni-stream[full]'
-          python packaging/pypi/smoke.py full
-          pip uninstall -y omni-stream-full omni-stream-duckdb omni-stream-lance
-          python packaging/pypi/smoke.py base
-          PIPX_BIN_DIR="$RUNNER_TEMP/cli" pipx install --pip-args="--no-index --find-links=$PWD/dist" 'omni-stream[full]'
-          "$RUNNER_TEMP/cli/omni-stream" --version
+          pip install --upgrade --no-index --find-links dist omni-stream omni-stream-duckdb omni-stream-full
+          for variant in lite duckdb full; do
+            python packaging/pypi/smoke.py "$variant"
+          done
+          pip uninstall -y omni-stream-full omni-stream-duckdb
+          python packaging/pypi/smoke.py lite
+          PIPX_BIN_DIR="$RUNNER_TEMP/cli" pipx install --pip-args="--no-index --find-links=$PWD/dist" omni-stream-full
+          "$RUNNER_TEMP/cli/omni-stream-full" --version
       - name: Report download sizes
         shell: python
         run: |
           from pathlib import Path
           import os
-          base, = Path("dist").glob("omni_stream-*.whl")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               for wheel in sorted(Path("dist").glob("*.whl")):
-                  total = wheel.stat().st_size + (base.stat().st_size if wheel != base else 0)
-                  print(f"- {wheel.name} · total download {total / 2**20:.2f} MiB", file=summary)
+                  print(f"- {wheel.name} · download {wheel.stat().st_size / 2**20:.2f} MiB", file=summary)
 
   # Generates release notes from conventional commits between the previous and
   # current tag using `cliff.toml`. Only runs on tag pushes; `--latest` scopes
@@ -561,17 +548,8 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Group distributions
-        run: |
-          mkdir extras base
-          mv dist/omni_stream-*.whl base/
-          mv dist/*.whl extras/
-      - name: Publish optional packages
+      - name: Publish native wheels to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: extras
+          packages-dir: dist
           skip-existing: true
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: base

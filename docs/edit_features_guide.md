@@ -10,7 +10,7 @@ OmniStream 在 0.8.0 之后陆续引入了对存储数据的**写入/转换**能
 
 | 条件 | 说明 |
 |------|------|
-| **DuckDB 编译特性** | 通过 PyPI 安装 SQL 功能使用 `pip install 'omni-stream[duckdb]'`，同时需要 Lance 时使用 `pip install 'omni-stream[full]'`。从源码构建时启用 `--features duckdb`。 |
+| **DuckDB 编译特性** | 通过 PyPI 安装时，执行 `pip install omni-stream-duckdb` 后运行 `omni-stream-duckdb`，同时需要 Lance 时执行 `pip install omni-stream-full` 后运行 `omni-stream-full`。从源码构建时启用 `--features duckdb`。 |
 | **`auth.enabled = true`** | API 必须开启 Bearer Token 鉴权。写入功能绝不在无鉴权的开放 API 上激活。 |
 | **`[sql] enabled = true`** | SQL/写入端点的独立开关，默认开（`true`）。可用它单独关闭，不影响鉴权设置。 |
 

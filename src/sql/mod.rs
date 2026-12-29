@@ -250,7 +250,7 @@ mod tests {
   use std::collections::HashMap;
 
   use super::*;
-  use crate::config::{LocalConfig, SqlConfig, StorageConfig};
+  use crate::config::{Features, LocalConfig, SqlConfig, StorageConfig};
   use crate::storage::factory::BackendRegistry;
 
   /// AppState with no real backends — query_handler only consults
@@ -269,7 +269,10 @@ mod tests {
       std::sync::Arc::new("test".into()),
       true,
       true,
-      sql_enabled,
+      Features {
+        sql: sql_enabled,
+        lance: false,
+      },
     )
   }
 
@@ -292,6 +295,7 @@ mod tests {
       thumbnails: Default::default(),
       transcoding: Default::default(),
       sql: SqlConfig::default(),
+      lance: Default::default(),
     };
     Arc::new(SqlState::from_config(&cfg))
   }

@@ -429,7 +429,7 @@ mod tests {
   use std::path::PathBuf;
 
   use super::*;
-  use crate::config::{LocalConfig, S3Config, SqlConfig, StorageConfig, StorageType};
+  use crate::config::{Features, LocalConfig, S3Config, SqlConfig, StorageConfig, StorageType};
   use crate::storage::factory::BackendRegistry;
 
   fn app_state(sql_enabled: bool) -> AppState {
@@ -446,7 +446,10 @@ mod tests {
       Arc::new("test".into()),
       true,
       true,
-      sql_enabled,
+      Features {
+        sql: sql_enabled,
+        lance: false,
+      },
     )
   }
 
@@ -469,6 +472,7 @@ mod tests {
       thumbnails: Default::default(),
       transcoding: Default::default(),
       sql: SqlConfig::default(),
+      lance: Default::default(),
     }
   }
 
@@ -651,7 +655,7 @@ mod tests {
       Arc::new("test".into()),
       true,
       true,
-      true,
+      Features::BUILT,
     );
     let err = convert_handler(
       State(state),
@@ -721,7 +725,15 @@ mod tests {
     let reg = crate::storage::factory::create_registry(&cfg)
       .await
       .unwrap();
-    let state = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
+    let state = AppState::new(
+      reg,
+      None,
+      None,
+      Arc::new("test".into()),
+      true,
+      true,
+      Features::BUILT,
+    );
 
     // POST → 202 + job_id
     let (status, Json(accepted)) = convert_handler(
@@ -756,7 +768,15 @@ mod tests {
     let reg = crate::storage::factory::create_registry(&cfg)
       .await
       .unwrap();
-    let state = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
+    let state = AppState::new(
+      reg,
+      None,
+      None,
+      Arc::new("test".into()),
+      true,
+      true,
+      Features::BUILT,
+    );
     let sql_st = sql_state_local(&root, true);
 
     let (status, Json(accepted)) = convert_handler(

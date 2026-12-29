@@ -112,8 +112,9 @@ root_path = "/var/lib/omni-stream"  # required; absolute or ~-prefixed, no ".." 
 # against the selected storage via an embedded DuckDB. COPY and all mutating
 # statements are rejected. The endpoint only activates
 # when the binary was built with the `duckdb` cargo feature AND auth.enabled =
-# true above — it never runs on an open API. PyPI wheels ship with the
-# feature; `cargo install omni-stream` does not.
+# true above — it never runs on an open API. For SQL, install and run
+# omni-stream-duckdb or omni-stream-full. The default omni-stream wheel is Lite.
+# Explicitly enable SQL or Lance to get a startup warning on unsupported builds.
 #
 # Local storages with follow_symlinks = false refuse SQL entirely: DuckDB's
 # directory sandbox follows symlinks, so it cannot honour that setting.
@@ -125,3 +126,7 @@ root_path = "/var/lib/omni-stream"  # required; absolute or ~-prefixed, no ".." 
 # query_timeout_secs = 300    # default (5 min); interactive SELECT is interrupted past this, HTTP 408
 # convert_timeout_secs = 1800 # default (30 min); background JSONL/CSV→Parquet conversion timeout
 # max_rows = 10000            # default; result rows beyond this are dropped (truncated = true)
+
+# ---- Lance preview (requires omni-stream-full or --features lance) --------
+[lance]
+# enabled = true            # default when compiled in; false disables preview

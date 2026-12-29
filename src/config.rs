@@ -73,6 +73,8 @@ pub struct Config {
   pub transcoding: TranscodeConfig,
   #[serde(default)]
   pub sql: SqlConfig,
+  #[serde(default)]
+  pub lance: LanceConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -416,6 +418,25 @@ impl Default for TranscodeConfig {
   }
 }
 
+/// None means use the build default without requesting a missing feature.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LanceConfig {
+  pub enabled: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Features {
+  pub sql: bool,
+  pub lance: bool,
+}
+
+impl Features {
+  pub const BUILT: Self = Self {
+    sql: cfg!(feature = "duckdb"),
+    lance: cfg!(feature = "lance"),
+  };
+}
+
 /// Settings for the DuckDB-backed `/api/query` endpoint. Only effective when
 /// the binary is built with `--features duckdb` AND `auth.enabled = true` —
 /// the endpoint executes arbitrary (read-mostly) SQL, so it never runs on an
@@ -426,8 +447,8 @@ impl Default for TranscodeConfig {
 pub struct SqlConfig {
   /// Kill-switch independent of the compile-time feature. Default true:
   /// shipping a duckdb-enabled binary means you want the endpoint;
-  /// `auth.enabled` is the real gate.
-  pub enabled: bool,
+  /// `auth.enabled` is the real gate. None distinguishes the default from an explicit request.
+  pub enabled: Option<bool>,
   /// DuckDB `memory_limit`, passed verbatim (e.g. "512MB", "2GB").
   pub memory_limit: String,
   /// DuckDB `threads` per query connection.
@@ -461,7 +482,7 @@ pub struct SqlConfig {
 impl Default for SqlConfig {
   fn default() -> Self {
     Self {
-      enabled: true,
+      enabled: None,
       memory_limit: "512MB".to_string(),
       threads: 1,
       query_timeout_secs: 300,
@@ -519,6 +540,68 @@ impl fmt::Debug for AuthConfig {
 }
 
 impl Config {
+  pub fn enabled_features(&self, built: Features) -> Features {
+    Features {
+      sql: built.sql && self.auth.enabled && self.sql.enabled.unwrap_or(true),
+      lance: built.lance && self.lance.enabled.unwrap_or(true),
+    }
+  }
+
+  pub fn feature_warning(&self, built: Features) -> Option<String> {
+    // Match the DuckDB and Full wheel targets in the release matrix.
+    let has_wheels = cfg!(any(
+      all(
+        target_os = "linux",
+        target_arch = "x86_64",
+        target_env = "gnu"
+      ),
+      all(target_os = "macos", target_arch = "aarch64"),
+    ));
+    self.feature_warning_for_platform(built, has_wheels)
+  }
+
+  fn feature_warning_for_platform(&self, built: Features, has_wheels: bool) -> Option<String> {
+    let sql = self.sql.enabled == Some(true);
+    let missing_sql = sql && !built.sql;
+    let missing_lance = self.lance.enabled == Some(true) && !built.lance;
+    let auth_hint = "SQL requires auth.enabled = true and a non-empty auth.token.";
+    let needs_auth = sql && !self.auth.enabled;
+    let (disabled, settings) = match (missing_sql, missing_lance) {
+      (true, true) => ("SQL and Lance preview", "sql.enabled and lance.enabled"),
+      (true, false) => ("SQL", "sql.enabled"),
+      (false, true) => ("Lance preview", "lance.enabled"),
+      (false, false) => return needs_auth.then(|| format!("SQL disabled. {auth_hint}")),
+    };
+    let (package, features) = if missing_lance || (built.lance && self.lance.enabled != Some(false))
+    {
+      ("omni-stream-full", "duckdb,lance")
+    } else {
+      ("omni-stream-duckdb", "duckdb")
+    };
+    let guidance = if has_wheels {
+      format!(
+        "To switch builds, stop this server and run `uvx {package}` with the same config. \
+         Alternatively, run `pip install -U {package}` then start `{package}`, \
+         or rebuild with `--features {features}`."
+      )
+    } else {
+      format!(
+        "No {package} wheel is published for this target. \
+         Run {package} on Linux x86_64 (glibc 2.28+) or macOS arm64 with the same config."
+      )
+    };
+    let mut message = format!(
+      "{disabled} unavailable in this build (`{}`). The server will continue. \
+       {guidance} To silence this warning, set {settings} to false.",
+      env!("CARGO_BIN_NAME"),
+    );
+    if needs_auth {
+      message.push(' ');
+      message.push_str(auth_hint);
+    }
+    Some(message)
+  }
+
   /// Warn once at startup per storage, including legacy fields ignored by the
   /// new credentials configuration. Never include credential values in logs.
   fn warn_deprecated_credentials(&self) {
@@ -558,6 +641,7 @@ impl Config {
       thumbnails: ThumbConfig::default(),
       transcoding: TranscodeConfig::default(),
       sql: SqlConfig::default(),
+      lance: LanceConfig::default(),
     };
     cfg
       .validate()
@@ -994,6 +1078,77 @@ local = { root_path = "/tmp" }
   }
 
   #[test]
+  fn feature_defaults_and_explicit_disables_are_quiet() {
+    let full = Features {
+      sql: true,
+      lance: true,
+    };
+    let mut cfg: Config = toml::from_str("[sql]\n[lance]").unwrap();
+    cfg.auth.enabled = true;
+    assert!(cfg.feature_warning(Features::default()).is_none());
+    assert!(cfg.enabled_features(full).sql);
+    assert!(cfg.enabled_features(full).lance);
+    cfg.sql.enabled = Some(false);
+    cfg.lance.enabled = Some(false);
+    assert!(cfg.feature_warning(Features::default()).is_none());
+    assert!(!cfg.enabled_features(full).sql);
+    assert!(!cfg.enabled_features(full).lance);
+  }
+
+  #[test]
+  fn feature_warnings_recommend_a_working_command() {
+    let mut cfg: Config = toml::from_str("[sql]\nenabled=true").unwrap();
+    let lite = Features::default();
+    let duckdb = Features {
+      sql: true,
+      lance: false,
+    };
+    let full = Features {
+      sql: true,
+      lance: true,
+    };
+    let warning = cfg.feature_warning_for_platform(lite, true).unwrap();
+    assert!(warning.contains("run `uvx omni-stream-duckdb`"));
+    assert!(warning.contains("pip install -U omni-stream-duckdb"));
+    assert!(warning.contains("start `omni-stream-duckdb`"));
+    assert!(warning.contains("auth.token"));
+    assert!(!cfg.enabled_features(duckdb).sql);
+    assert!(
+      cfg
+        .feature_warning(duckdb)
+        .unwrap()
+        .contains("auth.enabled")
+    );
+    cfg.auth.enabled = true;
+    assert!(cfg.feature_warning(duckdb).is_none());
+    cfg.lance.enabled = Some(true);
+    for built in [lite, duckdb] {
+      let warning = cfg.feature_warning_for_platform(built, true).unwrap();
+      assert!(warning.contains("lance.enabled"));
+      assert!(warning.contains("run `uvx omni-stream-full`"));
+      assert!(warning.contains("pip install -U omni-stream-full"));
+      assert!(warning.contains("--features duckdb,lance"));
+      assert!(!warning.contains("auth.token"));
+    }
+    assert!(cfg.feature_warning(full).is_none());
+  }
+
+  #[test]
+  fn unsupported_targets_recommend_other_platforms_without_local_install_commands() {
+    for (section, package) in [("sql", "omni-stream-duckdb"), ("lance", "omni-stream-full")] {
+      let cfg: Config = toml::from_str(&format!("[{section}]\nenabled=true")).unwrap();
+      let warning = cfg
+        .feature_warning_for_platform(Features::default(), false)
+        .unwrap();
+      assert!(warning.contains(&format!("No {package} wheel")));
+      assert!(warning.contains("Linux x86_64 (glibc 2.28+) or macOS arm64"));
+      assert!(warning.contains(&format!("{section}.enabled to false")));
+      assert_eq!(warning.contains("auth.token"), section == "sql");
+      assert!(!warning.contains("uvx") && !warning.contains("pip install"));
+    }
+  }
+
+  #[test]
   fn sql_defaults_when_omitted() {
     let raw = r#"
 [[storages]]
@@ -1003,7 +1158,7 @@ active = true
 local = { root_path = "/tmp" }
 "#;
     let cfg = parse(raw);
-    assert!(cfg.sql.enabled);
+    assert_eq!(cfg.sql.enabled, None);
     assert_eq!(cfg.sql.memory_limit, "512MB");
     assert_eq!(cfg.sql.threads, 1);
     assert_eq!(cfg.sql.query_timeout_secs, 300);
@@ -1104,7 +1259,7 @@ active = true
 local = { root_path = "/tmp" }
 "#;
     let cfg = parse(raw);
-    assert!(!cfg.sql.enabled);
+    assert_eq!(cfg.sql.enabled, Some(false));
     assert_eq!(cfg.sql.max_rows, 500);
     assert_eq!(cfg.sql.memory_limit, "512MB");
   }

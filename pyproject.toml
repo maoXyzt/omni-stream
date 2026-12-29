@@ -1,7 +1,6 @@
 [build-system]
-requires = ["maturin>=1.7,<2.0", "wheel>=0.43,<0.46"]
-build-backend = "backend"
-backend-path = ["packaging/pypi"]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
 
 [project]
 name = "omni-stream"

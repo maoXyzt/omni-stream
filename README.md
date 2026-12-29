@@ -33,7 +33,15 @@
 | Cargo | Build from source (Rust 1.91+) | `cargo install omni-stream` |
 | GitHub Releases | Manual binary download | [Latest releases](https://github.com/maoXyzt/omni-stream/releases/latest) |
 
-The base wheel includes LocalFS, S3, thumbnails and the web UI. Use `pip install 'omni-stream[duckdb]'` for SQL, `pip install 'omni-stream[lance]'` for Lance, or `pip install --upgrade 'omni-stream[full]'` for both. Optional wheels support Linux glibc x86_64 and macOS arm64. If both single-feature packages are installed, install `[full]` to run the CLI.
+**PyPI upgrade note:** `omni-stream` now installs Lite. To keep both SQL and Lance after upgrading, install and run `omni-stream-full`. Update the command in your service definition too. All three commands read the same configuration and can coexist.
+
+| Edition | Install | Start | Features |
+| --- | --- | --- | --- |
+| Lite | `pip install omni-stream` | `omni-stream` | LocalFS, S3, thumbnails and web UI |
+| DuckDB | `pip install omni-stream-duckdb` | `omni-stream-duckdb` | Lite plus SQL and format conversion |
+| Full | `pip install omni-stream-full` | `omni-stream-full` | DuckDB plus Lance preview |
+
+DuckDB and Full wheels support Linux x86_64 (glibc 2.28+) and macOS arm64. Linux x86_64 with musl has only the Lite wheel. SQL requires `auth.enabled = true` and a token. Set `sql.enabled = true` or `lance.enabled = true` in your configuration to request a feature explicitly. If unavailable, startup logs explain which command to run and the server continues. Omit the switches to use build defaults, or set them to `false` to disable the features.
 
 For `uv`, see the [official documentation](https://docs.astral.sh/uv/).
 

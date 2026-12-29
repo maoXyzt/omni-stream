@@ -37,9 +37,7 @@ pub struct AppState {
   /// The SPA uses (auth_enabled, public_read) to decide when to prompt for a
   /// token: never under `public_read` for browsing, only when a write 401s.
   public_read: bool,
-  /// True only when all three hold: built with `--features duckdb`,
-  /// `[sql].enabled`, and `auth.enabled`. Always false in non-duckdb builds.
-  sql_enabled: bool,
+  features: crate::config::Features,
   /// Caches the httpfs probe result for 30 s so repeated `/api/server`
   /// requests (multi-tab, monitoring) pay only a mutex lock on cache hits.
   /// Absent in non-duckdb builds.
@@ -55,7 +53,7 @@ impl AppState {
     hostname: Arc<String>,
     auth_enabled: bool,
     public_read: bool,
-    sql_enabled: bool,
+    features: crate::config::Features,
   ) -> Self {
     Self {
       backends: Arc::new(reg.backends),
@@ -67,7 +65,7 @@ impl AppState {
       hostname,
       auth_enabled,
       public_read,
-      sql_enabled,
+      features,
       #[cfg(feature = "duckdb")]
       httpfs_probe_cache: Arc::new(crate::sql::probe::ProbeCache::new(None)),
     }
@@ -75,7 +73,7 @@ impl AppState {
 
   #[cfg(feature = "duckdb")]
   pub fn sql_enabled(&self) -> bool {
-    self.sql_enabled
+    self.features.sql
   }
 
   pub(crate) fn resolve(&self, name: Option<&str>) -> Result<Arc<dyn StorageBackend>, AppError> {
@@ -257,7 +255,7 @@ pub async fn server_info_handler(State(state): State<AppState>) -> Json<ServerIn
   // Gated on the `duckdb` feature at compile time so non-duckdb builds never
   // link against the extension machinery.
   #[cfg(feature = "duckdb")]
-  let httpfs_ready: Option<bool> = if state.sql_enabled {
+  let httpfs_ready: Option<bool> = if state.features.sql {
     Some(crate::sql::probe::probe_httpfs_cached(&state.httpfs_probe_cache).await)
   } else {
     None
@@ -270,8 +268,8 @@ pub async fn server_info_handler(State(state): State<AppState>) -> Json<ServerIn
     version: env!("CARGO_PKG_VERSION"),
     auth_enabled: state.auth_enabled,
     public_read: state.public_read,
-    sql_enabled: state.sql_enabled,
-    lance_enabled: cfg!(feature = "lance"),
+    sql_enabled: state.features.sql,
+    lance_enabled: state.features.lance,
     transcode_enabled: state.transcode.is_some(),
     write_enabled: state.write_enabled(),
     httpfs_ready,
@@ -1135,7 +1133,15 @@ mod tests {
       order: vec![name.to_string()],
       default_name: name.to_string(),
     };
-    AppState::new(reg, None, None, Arc::new("host".into()), true, true, false)
+    AppState::new(
+      reg,
+      None,
+      None,
+      Arc::new("host".into()),
+      true,
+      true,
+      Default::default(),
+    )
   }
 
   #[test]
