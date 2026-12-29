@@ -21,7 +21,7 @@ GitHub Actions ←────────────┘
   ├─ wheels (×7)    (核心三平台，DuckDB 与 Lance 各两个平台，随后执行 verify-wheels)
   ├─ release        (GitHub Release + tarball + sha256)
   ├─ publish        (cargo publish → crates.io)
-  └─ publish-pypi   (OIDC → PyPI)
+  └─ publish-pypi-plugins (×2) → publish-pypi (核心包)
 ```
 
 PyPI 版本号自动跟 `Cargo.toml` 一致 —— `pyproject.toml` 里 `dynamic = ["version"]`
@@ -47,21 +47,20 @@ token 只在第一次配置和需要轮换时操作，日常发版无需关心�
 
 ### 2.3 准备 PyPI Trusted Publisher（仓库管理员一次性）
 
-每次打 tag 前，单独确认下列三个项目的 Trusted Publisher 均已配置到本仓库的 `build.yml` 和 `pypi` 环境。PR 中的离线测试只验证构建、安装和卸载，无法验证 PyPI 发布权限。
+三个包共用仓库和工作流，通过不同的 GitHub Environment 区分发布身份。PyPI 不允许两条待生效授权使用完全相同的配置。只改项目名会触发重复注册错误。
 
-PyPI 走 **Trusted Publisher (OIDC)**，没有长期 token，靠 GitHub Actions 每次
-临时签发的短期 OIDC token 鉴权。首次发布到 PyPI 之前必须先在 PyPI 注册：
+| PyPI Project Name | Environment name |
+| --- | --- |
+| `omni-stream` | `pypi` |
+| `omni-stream-plugin-duckdb` | `pypi-duckdb` |
+| `omni-stream-plugin-lance` | `pypi-lance` |
 
-1. **创建 GitHub Environment**（在 repo 里）：**Settings → Environments → New environment**，名字填 `pypi`。这一步必须先做，因为 PyPI 注册时会要求填这个名字。可选：在 environment 里加 required reviewer 规则，给发版加一道人工确认门。
-2. **在 PyPI 注册 Trusted Publisher**：登录 <https://pypi.org/manage/account/publishing/>（如果包还没发布，去 "Add a new pending publisher"），填：
-   - PyPI Project Name 分别填写 `omni-stream`、`omni-stream-plugin-duckdb`、`omni-stream-plugin-lance`，三个项目均需注册
-   - Owner: `maoXyzt`
-   - Repository name: `omni-stream`
-   - Workflow filename: `build.yml`
-   - Environment name: `pypi`
-3. 第一次发版后 pending publisher 自动转为正式 publisher，之后不用管。
+1. 在 GitHub 仓库的 **Settings → Environments** 确认上表中的环境。建议事先创建并限制为发布标签，按需开启人工审批。GitHub 也会在首次引用时自动创建缺失的环境，但默认没有保护规则。
+2. 已有项目可从 PyPI 的 **Your projects → Manage → Publishing** 检查授权。保留主包现有的 `pypi` 授权。
+3. 对尚未发布的插件，登录 [PyPI Publishing](https://pypi.org/manage/account/publishing/)，在 **Add a new pending publisher → GitHub** 中逐个填写上表的项目和环境。公共字段为 **Owner** `maoXyzt`、**Repository name** `omni-stream`、**Workflow name** `build.yml`。若曾误用主包环境，只移除对应插件的错误待生效授权并按上表重建。
+4. 在打 tag 前确认两条插件授权都在列表中。首次成功发布后，[待生效授权](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)自动转为正式授权。配置本身不保留包名。无需手动上传或创建长期 PyPI token。
 
-> 没做这一步直接打 tag 的话，CI 的 `publish-pypi` job 会在最后一步 401。crates.io 和 GitHub Release 不受影响（不同 job），但 PyPI 会缺这一版。补做注册后重跑 `publish-pypi` job 即可。
+两个插件各自只上传本项目的 wheel。主包的 extras 精确依赖同版本插件，因此两个插件都发布成功后，CI 才上传主包。PR 的离线安装测试不验证 PyPI 授权。
 
 ## 3. 发版流程
 
@@ -110,11 +109,11 @@ cargo release patch --execute
 ### 3.4 等 CI 跑完
 
 1. <https://github.com/maoXyzt/omni-stream/actions> 观察 `build` workflow
-2. 顺序：`frontend` → `backend (×3)` / `wheels (×7)` → `release` + `publish` + `publish-pypi` 并行
+2. 顺序：`frontend` → `backend (×3)` / `wheels (×7)` → `release`、`publish` 和 PyPI 发布链并行。PyPI 先发布两个插件，最后发布主包
 3. 全绿后：
    - GitHub Releases 出现 `v<new-version>`，挂着 3 份压缩包 + `.sha256`
    - <https://crates.io/crates/omni-stream> 出现新版本
-   - <https://pypi.org/project/omni-stream/> 出现新版本，挂着 3 份 wheel（manylinux / musllinux / macosx_arm64）
+   - <https://pypi.org/project/omni-stream/> 出现新版本，挂着 3 份 wheel（manylinux / musllinux / macosx_arm64），两个插件项目各有同版本的 2 份 wheel（manylinux / macosx_arm64）
 
 ## 4. 防呆机制
 
@@ -122,9 +121,9 @@ cargo release patch --execute
 
 | 风险 | 防御 |
 |---|---|
-| `Cargo.toml` 版本和 tag 不一致 | `cargo release` 同一动作产出两者；CI `publish` / `publish-pypi` 都依赖 `verify-tag` job 再校验一次 tag↔manifest |
+| `Cargo.toml` 版本和 tag 不一致 | `cargo release` 同一动作产出两者；CI `publish` / `publish-pypi-plugins` 都依赖 `verify-tag` job 再校验一次 tag↔manifest |
 | 本地误跑 `cargo publish` | `Cargo.toml` 的 `publish = false` 让 `cargo release` 跳过本地发布；只有 CI 用 `secrets.CARGO_REGISTRY_TOKEN` 推 |
-| 平台编译挂掉但已发包 | `publish` 依赖 `backend` 全绿；`publish-pypi` 依赖 `verify-wheels` 全绿；任一平台失败则对应 publish job 不会触发 |
+| 平台编译挂掉但已发包 | `publish` 依赖 `backend` 全绿；`publish-pypi-plugins` 依赖 `verify-wheels` 全绿；任一平台失败则对应 publish job 不会触发 |
 | `frontend/dist/` 漏更新 | 每个 backend / wheels / publish job 都从 `frontend` job 上传的 artifact 拉 dist，工作流内自洽 |
 | PR 引入 metadata 回归 | PR 触发 `publish-dry-run` 跑 `cargo publish --dry-run`，同时 `wheels` 矩阵也在 PR 上完整跑（验证 maturin 配置） |
 | PyPI 长期 token 泄漏 | PyPI 走 OIDC Trusted Publisher，没有长期 token；GitHub OIDC 每次发版临时签发 |
@@ -157,14 +156,11 @@ cargo release <correct> --execute
 
 正常现象，docs.rs 构建队列经常 30 分钟以上。如果超过几小时仍未出，去 <https://docs.rs/crate/omni-stream/latest/builds> 查具体日志（一般是 `frontend/dist/` 漏在 tarball 里导致 `rust-embed` 编译失败）。
 
-### `publish-pypi` job 报 `invalid-publisher` / 401
+### PyPI 发布报 `invalid-publisher` / 401
 
-PyPI 的 Trusted Publisher 没注册或注册信息和实际 workflow 对不上。检查 §2.3：
-environment 名（`pypi`）、workflow 文件名（`build.yml`）、repo owner / 名字
-都要和 PyPI 后台一字不差。改完 PyPI 后台后，到 GitHub Actions 重跑
-`publish-pypi` job 即可，不用重打 tag。
+按 §2.3 核对失败项目的 environment、工作流文件名、仓库所有者和仓库名。修正后在 GitHub Actions 选择 **Re-run failed jobs**，避免重复上传已经成功发布的插件。
 
-### `publish-pypi` job 报 `File already exists`
+### PyPI 发布报 `File already exists`
 
 同一版本的 wheel 已经在 PyPI 上。PyPI 和 crates.io 一样不允许覆盖。bump 一个
 新版本号重发；删 tag、删 GitHub Release 同 §6。

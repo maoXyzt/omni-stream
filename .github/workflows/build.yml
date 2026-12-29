@@ -500,18 +500,37 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: cargo publish --locked --allow-dirty --registry crates-io
 
-  # Uploads the wheels built in the `wheels` matrix to PyPI. Auth is via PyPI
-  # Trusted Publishers (OIDC) — there is no long-lived API token to rotate or
-  # leak; PyPA verifies the short-lived OIDC token GitHub mints for this run.
-  # One-time setup at https://pypi.org/manage/account/publishing/ — see
-  # docs/how_to_release.md.
-  #
-  # The `environment: pypi` declaration must match the environment registered
-  # with the PyPI Trusted Publisher; gating on a GitHub environment also lets
-  # the repo admin add required-reviewer rules before any upload runs.
-  publish-pypi:
-    name: PyPI publish
+  # Pending PyPI publishers need distinct identities even in the same repo.
+  # Keep these environments in sync with docs/how_to_release.md.
+  publish-pypi-plugins:
+    name: PyPI publish (${{ matrix.plugin }})
     needs: [verify-tag, verify-wheels, lint]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [duckdb, lance]
+    environment:
+      name: pypi-${{ matrix.plugin }}
+      url: https://pypi.org/p/omni-stream-plugin-${{ matrix.plugin }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: omni-stream-wheel-*-${{ matrix.plugin }}
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+
+  # The core extras require both plugin distributions at this exact version.
+  publish-pypi:
+    name: PyPI publish (core)
+    needs: [publish-pypi-plugins]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment:
@@ -521,14 +540,11 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - name: Download all wheels
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
-          pattern: omni-stream-wheel-*
+          pattern: omni-stream-wheel-*-core
           path: dist
           merge-multiple: true
-
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
