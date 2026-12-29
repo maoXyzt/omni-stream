@@ -1,6 +1,6 @@
 # OmniStream 开发指南
 
-面向需要从源码构建、或参与前后端开发的同学。仅安装与使用请看仓库根目录的 [README.md](../README.md)；发版流程见 [how_to_release.md](how_to_release.md)。
+面向需要从源码构建、或参与前后端开发的同学。仅安装与使用请看仓库根目录的 [中文入门指南](../README-zh.md)；发版流程见 [how_to_release.md](how_to_release.md)。
 
 ## 1. 环境要求
 
@@ -13,6 +13,7 @@
 ```bash
 git clone https://github.com/maoXyzt/omni-stream.git
 cd omni-stream/frontend && pnpm install && cd ..
+mkdir -p data                        # 示例配置从当前工作目录读取 ./data
 cp config.example.toml config.toml   # 按需编辑
 ```
 
@@ -64,7 +65,7 @@ cargo test
 - `POST /api/query` — Parquet 预览内嵌 SQL tab 的后端（DuckDB 执行只读查询；COPY 及写语句被拒）
 - `POST /api/convert` — JSONL / NDJSON / TSV / CSV → Parquet 一键转换
 
-这两个端点还需满足**三重门**才会激活：`DuckDB 插件可用` + `auth.enabled = true` + `sql.enabled` 未关闭（详见 [edit_features_guide.md](edit_features_guide.md)）。
+查询和转换要求 DuckDB 插件可用、`auth.enabled = true` 且未关闭 `sql.enabled`。文件编辑有独立的权限检查，见[编辑指南](edit_features_guide.md)。
 
 ### 本地启用 DuckDB
 
@@ -143,34 +144,16 @@ pnpm build          # tsc -b（类型检查）+ vite build
 
 ## 7. HTTP API 速览
 
-| 方法 | 路径 | 说明 | 鉴权组 |
-|------|------|------|--------|
-| GET | `/api/server` | 服务器信息（版本、auth_enabled、sql_enabled、transcode_enabled、public_read） | 读组 |
-| GET | `/api/storages` | 存储列表及描述符 | 读组 |
-| GET | `/api/list` | 文件目录列表（分页）| 读组 |
-| GET | `/api/stat/{*key}` | 文件元信息 | 读组 |
-| GET | `/api/proxy/{*key}` | 文件内容代理（支持 Range）| 读组 |
-| GET | `/api/transcode/{*key}` | FFmpeg 实时 H.264/AAC 兼容流（无 Range）| 读组 |
-| GET | `/api/thumb/{*key}` | 缩略图（WebP，需 `thumbnails.enabled`）| 读组 |
-| GET | `/raw/{storage}` / `/raw/{storage}/{*path}` | 可导航文件挂载（inline 服务；`?ls` 列目录）| 读组 |
-| POST | `/api/query` | DuckDB 只读 SQL ⚠️（COPY/写语句被拒）| 读组 |
-| POST | `/api/convert` | JSONL/NDJSON/TSV/CSV → Parquet 转换 ⚠️ | 写组 |
-| GET | `/*` | SPA fallback（返回嵌入的前端）| 始终开放 |
+调用示例、分页参数和错误码见 [HTTP API 速查](http_api.md)。鉴权分组见[部署与权限指南](deployment.md)。
 
-⚠️ 仅在 DuckDB 插件可用且满足三重门时注册。
-
-**鉴权分组**：
-- **读组**：默认 `public_read = true` 时无需 token；`public_read = false`（全锁定）时每个请求都要 token。
-- **写组**：`auth.enabled = true` 时始终要 token，不受 `public_read` 影响。
-- `/api/query` 虽是只读端点，但需要 `auth.enabled = true` 才会激活，激活后归入读组（默认模式下无需 token）。
-- SPA fallback（`/`、`/assets/*`）始终开放，无 token 时前端会引导输入。
+在 `src/main.rs` 注册新路由时，检查它所在的路由组。只读 SQL 归读组，文件写入和格式转换归写组。静态页面保持开放，供尚未通过鉴权的用户输入令牌。
 
 ## 8. 项目结构
 
 ```text
 omni-stream/
 ├── start.sh                  # 本地 build / run 入口脚本
-├── Cargo.toml                # features（duckdb）、依赖、MSRV
+├── Cargo.toml                # features（duckdb、lance）、依赖、MSRV
 ├── config.example.toml       # 配置文件模板
 ├── pyproject.toml            # maturin 打包（PyPI binary wheel）
 ├── .github/
@@ -258,7 +241,7 @@ omni-stream/
     ├── design.md                       # 项目架构与 trait 设计
     ├── development_guide.md            # 本文档
     ├── configuration_module_design.md  # 配置模块设计
-    ├── edit_features_guide.md          # 编辑功能（SQL/Convert）开启与使用指南
+    ├── edit_features_guide.md          # 文件编辑、SQL 和格式转换
     ├── how_to_release.md               # 发版流程
     ├── storage_trait_design.md         # StorageBackend trait 设计
     ├── parquet_rows_view_spec.md       # Rows view 技术规格
