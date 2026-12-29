@@ -149,6 +149,14 @@ a request for `notes.txt` can read `.env` through the symlink
 `notes.txt -> .env`. The same applies to links to dot directories. DuckDB
 queries and conversions retain access under their existing rules.
 
+Local storage reserves the `.omni-convert-` prefix (case-insensitive) for
+conversion staging. The file API hides these entries and rejects access
+through symlinks even when `hide_dot_entries = false`.
+
+Each DuckDB task creates a private directory directly under the system
+temporary directory by default. To use another location, set `temp_directory`
+in `[sql]` to a local directory writable by the service account.
+
 > An explicit `s3.region` takes precedence; otherwise, `aws_profile` credentials
 > inherit the selected profile's region. Without a profile region,
 > `s3.region` defaults to `us-east-1`, which is fine for MinIO / LocalStack

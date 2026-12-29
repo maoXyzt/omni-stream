@@ -453,7 +453,7 @@ pub struct SqlConfig {
   pub max_rows: u32,
   /// DuckDB scratch / spill directory. Large queries and conversions write
   /// intermediate data here when they exceed `memory_limit`. Defaults to
-  /// `<system temp>/omni-stream-sql` when absent. Tilde-expanded; always
+  /// a private worker directory under the system temp directory. Tilde-expanded; always
   /// host-local — never a storage root or S3 path.
   pub temp_directory: Option<String>,
 }

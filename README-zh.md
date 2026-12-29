@@ -153,6 +153,12 @@ local = { root_path = "/var/lib/omni-stream", follow_symlinks = false }  # 默�
 `notes.txt -> .env`，请求 `notes.txt` 就能读取 `.env`。指向点号目录的链接同理。
 DuckDB 查询和转换沿用现有访问规则。
 
+本地存储保留 `.omni-convert-` 前缀（不区分大小写）用于转换暂存。
+即使设置了 `hide_dot_entries = false`，文件 API 也会隐藏这些条目，并拒绝通过符号链接访问。
+
+每个 DuckDB 任务默认直接在系统临时目录下创建独立的私有目录。
+如需更改位置，请将 `[sql]` 下的 `temp_directory` 设为服务账号可写的本地目录。
+
 > 显式 `s3.region` 优先；未配置时，`aws_profile` 凭据会继承所选 profile 的 region。
 > profile 未提供 region 时默认 `us-east-1`，对 MinIO / LocalStack / AWS us-east-1 桶都
 > 够用，可以省略。**只在两种情况下需要显式配置**：(1) 目标 AWS 桶的区域与

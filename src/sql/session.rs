@@ -50,7 +50,7 @@ impl Prepared {
   ) -> Result<Self, AppError> {
     let dir = tokio::task::spawn_blocking(move || {
       std::fs::create_dir_all(&root)?;
-      tempfile::Builder::new().prefix("worker-").tempdir_in(root)
+      crate::storage::local::private_tempdir(&root, "omni-stream-sql-")
     })
     .await
     .map_err(|_| AppError::Backend("cannot create worker spill directory".into()))??;
@@ -86,12 +86,13 @@ impl Prepared {
 }
 
 /// Resolve the DuckDB scratch/spill directory from the optional config value.
-/// Falls back to `<system temp>/omni-stream-sql` when not configured.
+/// Create each worker directly under the system temp directory by default.
+/// A fixed intermediate directory could be owned by another service account.
 pub fn resolve_scratch_dir(configured: Option<&str>) -> std::path::PathBuf {
   if let Some(s) = configured {
     return expand_tilde(s);
   }
-  std::env::temp_dir().join("omni-stream-sql")
+  std::env::temp_dir()
 }
 
 fn expand_tilde(s: &str) -> std::path::PathBuf {
@@ -261,6 +262,36 @@ pub(crate) fn sql_escape(s: &str) -> String {
 mod tests {
   use super::*;
   use std::path::PathBuf;
+
+  #[tokio::test]
+  async fn default_spill_is_private_and_needs_no_shared_parent() {
+    use crate::plugins::{Kind, Worker};
+    let worker = Worker::new(Kind::DuckDb, "unused".into());
+    let session = Prepared::new(
+      worker.reserve().unwrap(),
+      &SqlConfig::default(),
+      &SqlTarget::S3(s3_base()),
+      resolve_scratch_dir(None),
+    )
+    .await
+    .unwrap();
+    let path = &session._spill.0;
+    assert_eq!(path.parent().unwrap(), std::env::temp_dir());
+    assert_ne!(path.file_name().unwrap(), "omni-stream-sql");
+    #[cfg(unix)]
+    {
+      use std::os::unix::fs::PermissionsExt;
+      assert_eq!(
+        tokio::fs::metadata(path)
+          .await
+          .unwrap()
+          .permissions()
+          .mode()
+          & 0o777,
+        0o700
+      );
+    }
+  }
 
   #[tokio::test]
   async fn cancelled_worker_cleans_only_its_own_spill_files() {

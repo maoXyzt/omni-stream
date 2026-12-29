@@ -18,6 +18,40 @@ use super::{
 use crate::error::AppError;
 
 const LIST_PAGE_SIZE: usize = 1000;
+const CONVERSION_PREFIX: &str = ".omni-convert-";
+
+/// Called on the blocking pool. Set Unix permissions at creation time.
+pub(crate) fn private_tempdir(parent: &Path, prefix: &str) -> std::io::Result<tempfile::TempDir> {
+  let mut builder = tempfile::Builder::new();
+  builder.prefix(prefix);
+  #[cfg(unix)]
+  {
+    use std::os::unix::fs::PermissionsExt;
+    builder.permissions(std::fs::Permissions::from_mode(0o700));
+  }
+  builder.tempdir_in(parent)
+}
+
+fn is_staging_name(name: &OsStr) -> bool {
+  // Check case variants too on case-insensitive volumes.
+  name
+    .as_encoded_bytes()
+    .get(..CONVERSION_PREFIX.len())
+    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(CONVERSION_PREFIX.as_bytes()))
+}
+
+fn contains_staging(path: &Path) -> bool {
+  path
+    .components()
+    .any(|part| is_staging_name(part.as_os_str()))
+}
+
+fn reject_staging(path: &Path) -> Result<(), AppError> {
+  if contains_staging(path) {
+    return Err(AppError::NotFound("file not found".into()));
+  }
+  Ok(())
+}
 
 /// Safely join a storage-relative `key` onto `root`, rejecting `..` and other
 /// path components that would escape the root directory. Shared by
@@ -27,6 +61,7 @@ pub(crate) fn safe_join(root: &Path, key: &str) -> Result<PathBuf, AppError> {
   let mut full = root.to_path_buf();
   for component in Path::new(trimmed).components() {
     match component {
+      Component::Normal(c) if is_staging_name(c) => return Err(AppError::NotFound(key.into())),
       Component::Normal(c) => full.push(c),
       Component::CurDir => {}
       // Reject ParentDir / RootDir / Prefix to prevent escaping the root.
@@ -153,6 +188,7 @@ impl LocalFsBackend {
       let member_path = storage.join(member_key);
       let scope = std::fs::canonicalize(&scope_path)?;
       let member = std::fs::canonicalize(&member_path)?;
+      reject_staging(&member)?;
       if !scope.starts_with(&storage)
         || !member.starts_with(&scope)
         || (!follow && (scope_path != scope || member_path != member))
@@ -284,7 +320,7 @@ impl LocalFsBackend {
   /// directory. Pulled out because both `list_files` and `list_files_walking`
   /// need the same pre-flight check before they touch the cache or scan.
   async fn validate_dir(&self, prefix: &str) -> Result<PathBuf, AppError> {
-    let dir_path = self.resolve(prefix)?;
+    let dir_path = self.resolve(prefix).await?;
     let metadata = self.leaf_metadata(&dir_path, prefix).await?;
     if !metadata.is_dir() {
       return Err(AppError::Unsupported(format!("not a directory: {prefix}")));
@@ -307,10 +343,19 @@ impl LocalFsBackend {
     let mut read = fs::read_dir(dir_path).await?;
     while let Some(entry) = read.next_entry().await? {
       let entry_path = entry.path();
-      if self.hide_dot_entries && entry_path.file_name().is_some_and(starts_with_dot) {
+      if entry_path.file_name().is_some_and(|name| {
+        is_staging_name(name) || (self.hide_dot_entries && starts_with_dot(name))
+      }) {
         continue;
       }
       let (is_dir, is_symlink) = self.quick_is_dir(&entry, &entry_path).await?;
+      if is_symlink
+        && fs::canonicalize(&entry_path)
+          .await
+          .is_ok_and(|target| contains_staging(&target))
+      {
+        continue;
+      }
       let key = self.relative_key(&entry_path, is_dir);
       keys.push((key, is_dir, is_symlink));
     }
@@ -362,8 +407,21 @@ impl LocalFsBackend {
     Ok(out)
   }
 
-  fn resolve(&self, path: &str) -> Result<PathBuf, AppError> {
-    self.resolve_at(&self.root, path)
+  async fn resolve(&self, path: &str) -> Result<PathBuf, AppError> {
+    let full = self.resolve_at(&self.root, path)?;
+    // New files can be created below a directory symlink. Check the nearest
+    // existing ancestor even when the destination itself does not exist.
+    for ancestor in full.ancestors() {
+      match fs::canonicalize(ancestor).await {
+        Ok(target) => {
+          reject_staging(&target)?;
+          break;
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+        Err(err) => return Err(err.into()),
+      }
+    }
+    Ok(full)
   }
 
   fn resolve_at(&self, root: &Path, path: &str) -> Result<PathBuf, AppError> {
@@ -610,6 +668,7 @@ impl StorageBackend for LocalFsBackend {
         .parent()
         .ok_or_else(|| AppError::InvalidPath("missing output directory".into()))?
         .canonicalize()?;
+      reject_staging(&parent)?;
       if !parent.starts_with(root.canonicalize()?) {
         return Err(AppError::InvalidPath(
           "output directory outside storage".into(),
@@ -621,9 +680,7 @@ impl StorageBackend for LocalFsBackend {
           .ok_or_else(|| AppError::InvalidPath("missing output filename".into()))?,
       );
       check_destination(&destination)?;
-      let dir = tempfile::Builder::new()
-        .prefix(".omni-convert-")
-        .tempdir_in(parent)?;
+      let dir = private_tempdir(&parent, CONVERSION_PREFIX)?;
       Ok(LocalConversion {
         path: dir.path().join("output.parquet"),
         dir,
@@ -645,6 +702,7 @@ impl StorageBackend for LocalFsBackend {
     let member_key = self.resolve_at(&storage_root, member)?;
     let dataset = fs::canonicalize(&dataset_key).await?;
     let path = fs::canonicalize(&member_key).await?;
+    reject_staging(&path)?;
     if !dataset.starts_with(&storage_root)
       || !path.starts_with(&dataset)
       || (!self.follow_symlinks && (dataset != dataset_key || path != member_key))
@@ -751,7 +809,7 @@ impl StorageBackend for LocalFsBackend {
   }
 
   async fn stat(&self, path: &str) -> Result<FileMeta, AppError> {
-    let full = self.resolve(path)?;
+    let full = self.resolve(path).await?;
     let metadata = self.leaf_metadata(&full, path).await?;
 
     let is_dir = metadata.is_dir();
@@ -780,7 +838,7 @@ impl StorageBackend for LocalFsBackend {
     body: Bytes,
     opts: PutOptions,
   ) -> Result<FileMeta, AppError> {
-    let full = self.resolve(path)?;
+    let full = self.resolve(path).await?;
 
     // Inspect any existing entry with lstat (never follow): writing *through*
     // a symlink could land outside the root, so a symlink at the target is
@@ -846,7 +904,7 @@ impl StorageBackend for LocalFsBackend {
   }
 
   async fn delete_file(&self, path: &str) -> Result<(), AppError> {
-    let full = self.resolve(path)?;
+    let full = self.resolve(path).await?;
     let meta = match fs::symlink_metadata(&full).await {
       Ok(m) => m,
       Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -871,8 +929,8 @@ impl StorageBackend for LocalFsBackend {
   }
 
   async fn move_file(&self, from: &str, to: &str, opts: PutOptions) -> Result<FileMeta, AppError> {
-    let from_full = self.resolve(from)?;
-    let to_full = self.resolve(to)?;
+    let from_full = self.resolve(from).await?;
+    let to_full = self.resolve(to).await?;
 
     let from_meta = match fs::symlink_metadata(&from_full).await {
       Ok(m) => m,
@@ -1513,6 +1571,78 @@ mod tests {
       .await
       .expect_err("should reject ..");
     assert!(matches!(err, AppError::InvalidPath(_)));
+  }
+
+  #[tokio::test]
+  async fn staging_is_private_even_when_dot_entries_are_visible() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = LocalFsBackend::new(dir.path(), true, false);
+    seed_files(dir.path(), &[".notes"]);
+    let stage = backend
+      .stage_conversion("data.parquet", false)
+      .await
+      .unwrap();
+    fs::write(stage.path(), b"partial").await.unwrap();
+    let folder = stage
+      .path()
+      .parent()
+      .unwrap()
+      .file_name()
+      .unwrap()
+      .to_str()
+      .unwrap();
+    #[cfg(unix)]
+    fs::symlink(folder, dir.path().join("alias")).await.unwrap();
+
+    for page in [
+      backend.list_files("", None).await.unwrap(),
+      backend.list_files_walking("", None, 0).await.unwrap(),
+    ] {
+      assert_eq!(page.entries.len(), 1);
+      assert_eq!(page.entries[0].key, ".notes");
+    }
+    assert!(
+      backend
+        .get_file(".notes", GetOptions::default())
+        .await
+        .is_ok()
+    );
+    for prefix in [
+      folder,
+      #[cfg(unix)]
+      "alias",
+    ] {
+      let key = format!("{prefix}/output.parquet");
+      assert!(matches!(
+        backend.list_files(prefix, None).await,
+        Err(AppError::NotFound(_))
+      ));
+      assert!(matches!(
+        backend.stat(&key).await,
+        Err(AppError::NotFound(_))
+      ));
+      assert!(matches!(
+        backend.get_file(&key, GetOptions::default()).await,
+        Err(AppError::NotFound(_))
+      ));
+      assert!(matches!(
+        backend.delete_file(&key).await,
+        Err(AppError::NotFound(_))
+      ));
+      assert!(matches!(
+        backend.move_file(&key, "leak", PutOptions::default()).await,
+        Err(AppError::NotFound(_))
+      ));
+      let new_key = format!("{prefix}/sub/new");
+      assert!(matches!(
+        backend
+          .put_file(&new_key, Bytes::new(), PutOptions::default())
+          .await,
+        Err(AppError::NotFound(_))
+      ));
+    }
+    assert_eq!(fs::read(stage.path()).await.unwrap(), b"partial");
+    stage.finish(false).await.unwrap();
   }
 
   #[tokio::test]

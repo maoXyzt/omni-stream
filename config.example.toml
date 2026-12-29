@@ -68,6 +68,7 @@ type = "local"       # required
 [storages.local]
 root_path = "/var/lib/omni-stream"  # required; absolute or ~-prefixed, no ".." traversal
 # follow_symlinks = true            # default; false → symlinks surfaced as entries, reads Forbidden
+# The file API always hides the reserved .omni-convert- prefix.
 # hide_dot_entries = true           # default; false → list and allow file API access to dot-prefixed files and directories
 
 # ---- Thumbnails (on-demand WebP cache; disabled by default) ---------------
@@ -121,6 +122,7 @@ root_path = "/var/lib/omni-stream"  # required; absolute or ~-prefixed, no ".." 
 
 [sql]
 # enabled = true
+# temp_directory = "/var/tmp/omnistream"  # writable parent for private task directories, defaults to the system temp directory
 # memory_limit = "512MB"    # default; DuckDB memory_limit per query connection
 # threads = 1               # default; DuckDB threads per query connection; higher improves throughput but raises peak memory
 # query_timeout_secs = 300    # default (5 min); interactive SELECT is interrupted past this, HTTP 408
