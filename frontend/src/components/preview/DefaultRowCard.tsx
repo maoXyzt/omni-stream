@@ -1,15 +1,18 @@
-import { useState } from 'react'
+import { type CSSProperties, type ReactNode, useState } from 'react'
 import { formatCell, formatCellExpanded } from '@/lib/parquet'
 import { inferWidget } from '@/lib/row-defaults'
 import { RowAtom } from './rows-render'
 import { CardImages, type CardImageSettings, type RepairImage } from './CardImages'
 import { WidgetImage, type RenderContext } from './rows-widgets'
-
-const FIELD_LIMIT = 8
+import { defaultView, fieldLimits, isNarrative, rankFields, type CardView } from '@/lib/card-view'
+import { cn } from '@/lib/utils'
+import { RowActions } from './RowActions'
 
 // Use the actual keys of each record. Schemaless files can gain new fields
 // after the initial sample, and a literal column name need not be a selector.
-export function DefaultRowCard({ index, row, ctx, images, onRepair }: {
+export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defaultView, children }: {
+  view?: CardView
+  children?: ReactNode
   index: number
   row: Record<string, unknown>
   ctx: RenderContext
@@ -17,38 +20,61 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair }: {
   onRepair?: RepairImage
 }) {
   const [expanded, setExpanded] = useState(false)
-  const keys = Object.keys(row).filter((key) => !images?.fields.includes(key))
+  const auto = view.fields === null
+  const keys = view.fields ?? (children ? [] : rankFields(Object.keys(row), images?.fields))
+  const limit = fieldLimits[view.layout]
+  const compact = view.layout === 'compact'
+  const grid = view.layout === 'grid'
+  const width = compact ? { s: '6rem', m: '8rem', l: '11rem' } : { s: '14rem', m: '21rem', l: '28rem' }
+  const height = compact ? { s: '4rem', m: '5.5rem', l: '8rem' } : { s: '9rem', m: '14rem', l: '20rem' }
+  const hasContent = keys.length > 0 || !!children
   return (
-    <article className="flex items-start gap-3 rounded-lg border bg-card px-3 py-2">
-      <span className="mt-0.5 min-w-6 text-right font-mono text-xs text-muted-foreground">
-        <span className="sr-only">Row </span>#{(index + 1).toLocaleString()}
-      </span>
-      <div className="min-w-0 flex-1 border-l pl-3">
-        {images && <div className="mb-2"><CardImages row={row} settings={images} /></div>}
-        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-x-4 gap-y-2">
-          {(expanded ? keys : keys.slice(0, FIELD_LIMIT)).map((name) => (
-            <Field key={name} name={name} value={row[name]} ctx={ctx} onRepair={onRepair} />
-          ))}
-        </dl>
-        {!keys.length && !images && <span className="text-xs text-muted-foreground">Empty record</span>}
-        {keys.length > FIELD_LIMIT && (
-          <button type="button" className="mt-2 text-xs text-primary hover:underline" aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}>
-            {expanded ? 'Show fewer fields' : `Show ${keys.length - FIELD_LIMIT} more fields`}
-          </button>
+    <article className={cn('@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
+      <RowActions row={row} index={index} images={images} />
+      <div className={cn('mt-1 flex min-w-0 items-start', compact ? 'gap-2' : 'gap-3',
+        grid ? 'flex-col' : compact ? 'flex-col @[24rem]:flex-row' : 'flex-col @[36rem]:flex-row')}>
+        {images && (
+          <div style={{ '--media-width': width[view.size], '--media-height': height[view.size] } as CSSProperties}
+            className={cn('w-full min-w-0 shrink-0', !grid && hasContent &&
+              (compact ? '@[24rem]:w-[min(30%,var(--media-width))]' : '@[36rem]:w-[min(35%,var(--media-width))]'))}>
+            <CardImages row={row} settings={images} />
+          </div>
+        )}
+        {(hasContent || !images) && (
+          <div className="w-full min-w-0 flex-1">
+            <dl className={cn('grid gap-x-3',
+              grid ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]',
+              compact ? 'gap-y-0.5' : 'gap-y-2')}>
+              {(expanded || !auto ? keys : keys.slice(0, limit)).map((name) => (
+                <Field key={name} name={name} value={Object.hasOwn(row, name) ? row[name] : undefined}
+                  ctx={ctx} onRepair={onRepair} compact={compact} />
+              ))}
+            </dl>
+            {!hasContent && <span className="text-xs text-muted-foreground">{auto ? 'Empty record' : 'No fields selected'}</span>}
+            {auto && keys.length > limit && (
+              <button type="button" className="mt-1 text-xs text-primary hover:underline" aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}>
+                {expanded ? 'Show fewer fields' : `Show ${keys.length - limit} more fields`}
+              </button>
+            )}
+            {children && <div className={cn('flex min-w-0 flex-wrap items-start gap-3', keys.length && 'mt-2')}>{children}</div>}
+          </div>
         )}
       </div>
     </article>
   )
 }
 
-function Field({ name, value, ctx, onRepair }: { name: string; value: unknown; ctx: RenderContext; onRepair?: RepairImage }) {
+function Field({ name, value, ctx, onRepair, compact }: { compact: boolean; name: string; value: unknown; ctx: RenderContext; onRepair?: RepairImage }) {
   const [open, setOpen] = useState(false)
   const widget = typeof value === 'string' && value ? inferWidget(name) : undefined
   const composite = value !== null && typeof value === 'object' && !(value instanceof Date)
-  const text = value == null ? '—' : value === '' ? '""' : formatCell(value)
-  const long = text.length > 56 || text.includes('\n')
-  const expandable = long || composite || !!widget || text.length > 26
+  const count = composite && !Array.isArray(value) && !(value instanceof Uint8Array) ? Object.keys(value).length : null
+  const summary = Array.isArray(value) && value.length > 8 ? `[${value.length} items]`
+    : count !== null ? `{${count} ${count === 1 ? 'field' : 'fields'}}` : null
+  const text = summary ?? (value == null ? '—' : value === '' ? '""' : formatCell(value))
+  const long = isNarrative(name) || text.length > 56 || text.includes('\n')
+  const expandable = text.includes('\n') || composite || !!widget || text.length > 26
   return (
     <div className={open || long ? 'col-span-full min-w-0' : 'min-w-0'}>
       <dt className="truncate text-xs text-muted-foreground" title={name}>{name || '(unnamed)'}</dt>
@@ -59,7 +85,7 @@ function Field({ name, value, ctx, onRepair }: { name: string; value: unknown; c
         ) : open && widget ? (
           <RowAtom node={{ from: 'value', show: widget }} row={{ value }} ctx={ctx} />
         ) : (
-          <span className={open ? 'block max-h-64 overflow-auto' : expandable ? 'line-clamp-2' : 'block'}>
+          <span className={open ? 'block max-h-64 overflow-auto' : expandable ? compact ? 'line-clamp-1' : 'line-clamp-2' : 'block'}>
             {open && composite ? formatCellExpanded(value) : text}
           </span>
         )}

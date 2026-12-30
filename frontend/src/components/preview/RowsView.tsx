@@ -20,9 +20,10 @@ import { PageControls } from '@/components/preview/PageControls'
 import { PartialInfoNotice } from '@/components/preview/PartialInfoNotice'
 import { detectImageFields, imageBase, readImageSetup, withImageSetup } from '@/lib/image-setup'
 import { ImageSetupDialog } from './ImageSetupDialog'
-import { CardImages } from './CardImages'
+import { CardControls } from './CardControls'
+import { readCardView, withCardView } from '@/lib/card-view'
 import { DefaultRowCard } from './DefaultRowCard'
-import { RowCard, RowNode } from '@/components/preview/rows-render'
+import { RowNode } from '@/components/preview/rows-render'
 import { RulesDialog } from '@/components/preview/rows-rules-dialog'
 
 const ROWS_PAGE = 20
@@ -110,6 +111,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
   // don't need an explicit reset.
   const [searchParams, setSearchParams] = useSearchParams()
   const [setup, setSetup] = useState<{ field?: string; value?: string } | null>(null)
+  const view = useMemo(() => readCardView(searchParams), [searchParams])
   const rawImages = searchParams.get('images')
   const savedImages = useMemo(() => readImageSetup(rawImages), [rawImages])
   const repair = (field: string, value?: string) => setSetup({ field, value })
@@ -226,6 +228,9 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
   const page = rowsQuery.data?.page
   const renderedPageIndex = rowsQuery.data?.pageIndex ?? pageIndex
   const rows = page?.rows ?? []
+  const fieldNames = useMemo(() => [...new Set([
+    ...columns.map((c) => c.name), ...(page?.rows ?? []).flatMap(Object.keys),
+  ])], [columns, page])
   const detected = useMemo(() => detectImageFields(page?.rows ?? []), [page])
   const totalRows = knownTotal
   const diagnostics = page?.diagnostics ?? source.diagnostics
@@ -339,7 +344,9 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
               onJump={(p) => setPageIndex(p)}
             />
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <CardControls view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
+              onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
             <Button variant="outline" size="sm" onClick={() => setSetup({})}
               className={savedImages ? 'border-primary/50 text-primary' : undefined}
               title={savedImages ? savedImages.storage + ' · ' + savedImages.root : 'Set up image fields'}>
@@ -348,9 +355,9 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
                 <span className="text-xs text-muted-foreground">{detected.length} detected</span>
               )}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)} title="Customize" aria-label="Customize">
               <Settings2 />
-              Customize
+              <span className="hidden xl:inline">Customize</span>
               {rules.length > 0 && (
                 <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
                   {rules.length}
@@ -396,32 +403,24 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
               Empty file
             </div>
           ) : (
-            rows.map((row, i) => {
-              // Absolute index keeps the row header label consistent
-              // across pages ("row 41" on page 2 rather than restarting
-              // at "row 1") and gives stable React keys per-row.
-              const absoluteIndex = renderedPageIndex * ROWS_PAGE + i
-              if (!rules.length) {
+            <div className={cn('grid min-w-0 items-start gap-2', view.layout === 'grid' ? {
+              s: 'grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))]',
+              m: 'grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))]',
+              l: 'grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))]',
+            }[view.size] : 'grid-cols-1')}>
+              {rows.map((row, i) => {
+                const absoluteIndex = renderedPageIndex * ROWS_PAGE + i
                 return (
-                  <DefaultRowCard
-                    key={rowCardKey(storage, fileKey, absoluteIndex)}
-                    index={absoluteIndex}
-                    images={images}
-                    onRepair={repair}
-                    row={row}
-                    ctx={renderCtx}
-                  />
+                  <DefaultRowCard key={rowCardKey(storage, fileKey, absoluteIndex)}
+                    index={absoluteIndex} images={images} onRepair={repair}
+                    view={view} row={row} ctx={renderCtx}>
+                    {rules.length ? rules.map((node, j) => (
+                      <RowNode key={j} node={node} row={row} ctx={renderCtx} />
+                    )) : null}
+                  </DefaultRowCard>
                 )
-              }
-              return (
-                <RowCard key={absoluteIndex} index={absoluteIndex}>
-                  {images && <CardImages row={row} settings={images} />}
-                  {rules.map((node, j) => (
-                    <RowNode key={j} node={node} row={row} ctx={renderCtx} />
-                  ))}
-                </RowCard>
-              )
-            })
+              })}
+            </div>
           )}
           {errorMessage && (
             <Alert variant="destructive">

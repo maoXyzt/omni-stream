@@ -128,7 +128,8 @@ export function WidgetImage({ value, src, ctx, onRepair }: MediaProps & { onRepa
   return <ResolvedImage resolution={r} storage={ctx.storage} onRepair={onRepair} />
 }
 
-export function ResolvedImage({ resolution: r, storage, onRepair }: {
+export function ResolvedImage({ resolution: r, storage, onRepair, framed }: {
+  framed?: boolean
   resolution: SrcResolution
   storage?: string
   onRepair?: () => void
@@ -181,7 +182,7 @@ export function ResolvedImage({ resolution: r, storage, onRepair }: {
       : r.url
   return (
     <>
-      <MediaFrame fitContent overlayHeader path={resolutionDetail(r)}>
+      <MediaFrame fitContent={!framed} overlayHeader path={resolutionDetail(r)}>
         {/* Wrapping the image in a real <button> rather than an onClick <div>
             so keyboard focus, Enter/Space activation, and focus-visible rings
             all come for free. The image keeps cursor-zoom-in to signal what
@@ -190,7 +191,8 @@ export function ResolvedImage({ resolution: r, storage, onRepair }: {
           type="button"
           onClick={() => setLightboxOpen(true)}
           aria-label="Open image at full size"
-          className="relative block focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className={cn('relative block focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+            framed && 'h-[var(--media-height)] w-full bg-muted/60')}
         >
           <img
             src={displaySrc}
@@ -215,7 +217,7 @@ export function ResolvedImage({ resolution: r, storage, onRepair }: {
             className={cn(
               'max-h-96 max-w-full cursor-zoom-in object-contain transition-opacity duration-150',
               // An SVG with only a viewBox collapses in a shrink-to-fit frame.
-              extensionOf(key ?? url.split(/[?#]/)[0]) === 'svg' ? 'w-72' : 'w-auto',
+              framed ? 'h-full w-full' : extensionOf(key ?? url.split(/[?#]/)[0]) === 'svg' ? 'w-72' : 'w-auto',
               loading && 'opacity-40',
             )}
           />

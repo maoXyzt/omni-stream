@@ -12,6 +12,7 @@ import { TokenPrompt } from '@/components/TokenPrompt'
 import { RowsView } from '@/components/preview/RowsView'
 import { useStorages } from '@/hooks/use-storage'
 import { extractErrorDetail } from '@/lib/api-error'
+import { copyText } from '@/lib/clipboard'
 import { loadRowsSource } from '@/lib/rows-source'
 
 export function RowsPage() {
@@ -104,10 +105,9 @@ export function RowsPage() {
         </div>
         <Button variant="outline" size="sm" aria-label="Copy card link" title="Copy card link"
           onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(window.location.href)
+            if (await copyText(window.location.href)) {
               toast.success('Card link copied')
-            } catch {
+            } else {
               toast.error('Copy the link from the address bar.')
             }
           }}>

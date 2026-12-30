@@ -62,30 +62,6 @@ export function RowNode({ node, row, ctx }: RowNodeProps) {
   )
 }
 
-// One card per source data row. Header strip mirrors the v1 look so the visual
-// anchor stays familiar; tabular-nums keeps the row counter aligned.
-//
-// The body's inner layout mirrors a top-level `flow` container: children are
-// placed with flex-wrap so unrelated atoms naturally sit side by side until
-// the card width forces a wrap. Explicit `row` / `column` / `grid` children
-// each take a full line (they're width-full).
-export function RowCard({
-  index,
-  children,
-}: {
-  index: number
-  children: React.ReactNode
-}) {
-  return (
-    <div className="rounded-md border bg-card">
-      <div className="border-b bg-muted/40 px-3 py-1.5 font-mono text-xs text-muted-foreground tabular-nums">
-        row {(index + 1).toLocaleString()}
-      </div>
-      <div className="flex flex-wrap items-start gap-3 p-3">{children}</div>
-    </div>
-  )
-}
-
 // -----------------------------------------------------------------------
 // Atom
 // -----------------------------------------------------------------------
