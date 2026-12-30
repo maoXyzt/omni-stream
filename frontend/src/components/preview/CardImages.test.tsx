@@ -29,3 +29,14 @@ it('offers a repair action on invalid paths without fetching them', () => {
   expect(html).toContain('Configure image root')
   expect(html).not.toContain('<img')
 })
+
+it('reserves the compact thumbnail height in an image-only card and keeps lazy loading', () => {
+  const html = renderToStaticMarkup(<DefaultRowCard index={0} images={settings}
+    row={{ 'image.path': 'test.png', caption: 'hidden caption' }}
+    view={{ layout: 'compact', size: 's', fields: [] }}
+    ctx={{ fileKey: 'data/test.jsonl', storage: 'dataset', storageRoster: { status: 'loading' } }} />)
+  expect(html).toContain('--media-height:4rem')
+  expect(html).toContain('object-contain')
+  expect(html).toContain('loading="lazy"')
+  expect(html).not.toContain('hidden caption')
+})

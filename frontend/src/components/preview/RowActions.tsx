@@ -1,0 +1,102 @@
+import { useState } from 'react'
+import { Braces, Copy } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { rowJson } from '@/lib/card-view'
+import { imagePaths, resolveImage } from '@/lib/image-setup'
+import type { CardImageSettings } from './CardImages'
+
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.success('Copied to clipboard')
+  } catch {
+    toast.error('Clipboard unavailable. Select and copy the text in Raw JSON.')
+  }
+}
+
+export function RowActions({ index, row, images }: {
+  index: number
+  row: Record<string, unknown>
+  images?: CardImageSettings
+}) {
+  const [json, setJson] = useState<string | null>(null)
+  function show(copyOnly: boolean) {
+    try {
+      const text = rowJson(row)
+      if (copyOnly) void copy(text)
+      else setJson(text)
+    } catch {
+      toast.error('Unable to convert this row to JSON.')
+    }
+  }
+  return (
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span className="mr-auto font-mono tabular-nums">
+        <span className="sr-only">Row </span>#{(index + 1).toLocaleString()}
+      </span>
+      <Button type="button" size="xs" variant="ghost" title="View raw JSON and image paths"
+        onClick={() => show(false)}><Braces /> Raw JSON</Button>
+      <Button type="button" size="icon-xs" variant="ghost" aria-label={'Copy row ' + (index + 1) + ' JSON'}
+        title="Copy row JSON" onClick={() => show(true)}><Copy /></Button>
+      {json !== null && (
+        <Dialog open onOpenChange={(open) => { if (!open) setJson(null) }}>
+          <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Raw JSON · #{index + 1}</DialogTitle>
+              <DialogDescription>All fields in the parsed record, including hidden fields.</DialogDescription>
+            </DialogHeader>
+            <div className="min-h-0 overflow-auto">
+              {images && <ImagePaths settings={images} row={row} />}
+              <pre className="rounded-md bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{json}</pre>
+            </div>
+            <Button className="self-end" onClick={() => void copy(json)}><Copy /> Copy row JSON</Button>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+function ImagePaths({ settings: { fields, base }, row }: { settings: CardImageSettings; row: Record<string, unknown> }) {
+  const [limit, setLimit] = useState(6)
+  return (
+    <details className="mb-2 rounded-md border p-2">
+      <summary className="cursor-pointer text-sm font-medium">Image paths</summary>
+      {fields.map((name) => {
+        const value = Object.hasOwn(row, name) ? row[name] : undefined
+        return (
+          <div key={name} className="mt-2">
+            <div className="truncate text-xs font-medium">{name}</div>
+            {imagePaths(value, limit).map((path, i) => {
+              const result = resolveImage(base, path)
+              return (
+                <div key={i} className="border-t py-1">
+                  <PathLine label="Original" path={path} />
+                  {base.ok && result.ok && result.key && (
+                    <PathLine label="Resolved" path={base.target.name + ':/' + result.key} />
+                  )}
+                  {!result.ok && <span className="text-xs text-destructive">{result.reason}</span>}
+                </div>
+              )
+            })}
+            {Array.isArray(value) && value.length > limit &&
+              <Button size="sm" variant="ghost" onClick={() => setLimit(limit + 6)}>More paths</Button>}
+          </div>
+        )
+      })}
+    </details>
+  )
+}
+
+function PathLine({ label, path }: { label: string; path: string }) {
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span className="w-14 shrink-0 text-muted-foreground">{label}</span>
+      <code className="min-w-0 flex-1 break-all">{path}</code>
+      <Button size="icon-sm" variant="ghost" aria-label={'Copy ' + label.toLowerCase() + ' path'}
+        onClick={() => void copy(path)}><Copy /></Button>
+    </div>
+  )
+}
