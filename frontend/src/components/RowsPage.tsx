@@ -105,7 +105,9 @@ export function RowsPage() {
         </div>
         <Button variant="outline" size="sm" aria-label="Copy card link" title="Copy card link"
           onClick={async () => {
-            if (await copyText(window.location.href)) {
+            const link = new URL(window.location.href)
+            if (!link.search) link.searchParams.set('layout', 'list')
+            if (await copyText(link.href)) {
               toast.success('Card link copied')
             } else {
               toast.error('Copy the link from the address bar.')

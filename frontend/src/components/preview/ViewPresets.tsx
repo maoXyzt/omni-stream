@@ -1,0 +1,153 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { BookMarked, FolderCheck, Trash2 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { useViewPresets } from '@/hooks/use-view-presets'
+import { applyView, assignFolder, folderKey, matchView, snapshotOf, type Snapshot } from '@/lib/view-presets'
+import { defaultView } from '@/lib/card-view'
+import { imageBase } from '@/lib/image-setup'
+import type { StorageDescriptor } from '@/types/storage'
+
+interface Props {
+  storage: string
+  file: string
+  columns: string[]
+  ready: boolean
+  storages?: StorageDescriptor[]
+}
+
+function summary(view: Snapshot) {
+  const { layout, size, images, fields, rules } = view
+  return [
+    layout[0].toUpperCase() + layout.slice(1) + ' ' + size.toUpperCase(),
+    fields ? fields.length ? fields.join(', ') : 'No selected fields' : 'Auto fields',
+    images && images.fields.join(', ') + ' → ' + images.storage + ':' + (images.root || './'),
+    rules.length > 0 && rules.length + (rules.length === 1 ? ' rule' : ' rules'),
+  ].filter(Boolean).join(' · ')
+}
+
+export function ViewPresets({ storage, file, columns, ready, storages }: Props) {
+  const [params, setParams] = useSearchParams()
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const { views, error, write } = useViewPresets()
+  const folder = folderKey(storage, file)
+  const current = useMemo(() => snapshotOf(params), [params])
+  const matches = useMemo(() => views.map(view => {
+    const { images } = view.snapshot
+    const { recommended, missing, unavailable } = matchView(view.snapshot, columns,
+      storages?.filter(s => s.valid).map(s => s.name))
+    const base = images && imageBase(images.root, storages?.find(s => s.name === images.storage), file, storage)
+    const problem = missing.length ? 'Missing fields: ' + missing.join(', ') :
+      unavailable ? 'Unavailable storage: ' + unavailable :
+      base && !base.ok ? base.reason : ''
+    return { view, problem, recommended: recommended && !problem, auto: view.folders.includes(folder) }
+  }).sort((a, b) => Number(b.recommended) - Number(a.recommended)), [views, columns, storages, file, storage, folder])
+  const assigned = matches.find(m => m.auto)
+  const count = matches.filter(m => m.recommended).length
+  const phase = useRef<'opening' | 'editing' | 'applying'>('opening')
+
+  useEffect(() => {
+    // Opening an explicit link (including a page or row link) always wins.
+    // Clearing the last control later must not re-apply the folder default.
+    if (params.size) {
+      phase.current = 'editing'
+      return
+    }
+    if (!ready || phase.current === 'applying') return
+    const auto = phase.current === 'opening' && assigned && !assigned.problem ? assigned.view : null
+    phase.current = 'applying'
+    const next = new URLSearchParams({ layout: 'list' })
+    setParams(auto ? applyView(next, auto.snapshot) : next, { replace: true })
+    if (auto) toast.success('Applied folder view “' + auto.name + '”')
+  }, [params, ready, assigned, setParams])
+
+  const trimmed = name.trim()
+  const existing = views.find(v => v.name.toLowerCase() === trimmed.toLowerCase())
+  function save() {
+    if (!current || !trimmed) return
+    const saved = { name: trimmed, snapshot: current, folders: existing?.folders ?? [] }
+    if (write([saved, ...views.filter(v => v !== existing)])) {
+      setName('')
+      setDeleting(null)
+      toast.success('Saved view “' + trimmed + '”')
+    }
+  }
+
+  function apply(snapshot: Snapshot) {
+    setParams(applyView(params, snapshot), { replace: true })
+    setOpen(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={value => { setOpen(value); setDeleting(null); setName('') }}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" title="Save or apply a card view">
+          <BookMarked /> Views
+          {count > 0 && <span className="text-xs text-primary" aria-label={count + ' recommended'}>{count}</span>}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-3 overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Card views</DialogTitle>
+          <DialogDescription>Views are saved in this browser. Copy link shares the current settings, including storage paths and rules.</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-2" onSubmit={e => { e.preventDefault(); save() }}>
+          <div className="flex items-center justify-between">
+            <label htmlFor="view-name" className="text-sm font-medium">Save current view</label>
+            <Button type="button" size="xs" variant="ghost" onClick={() => apply({ ...defaultView, images: null, rules: [] })}>Reset view</Button>
+          </div>
+          <p className="line-clamp-2 break-all text-xs text-muted-foreground">
+            {current ? summary(current) : 'Fix invalid view settings before saving.'}
+          </p>
+          <div className="flex gap-2">
+            <Input id="view-name" placeholder="View name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
+            <Button type="submit" disabled={!current || !trimmed}>{existing ? 'Replace' : 'Save'}</Button>
+          </div>
+          {existing && <p className="break-all text-xs">Replaces “{existing.name}” including its settings for {existing.folders.length} linked folders.</p>}
+        </form>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <div className="border-t pt-3 text-sm font-medium">Saved views · {views.length}</div>
+        <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">
+          {views.length ? 'Auto-apply one view to matching files in ' + storage + ':/' + file.slice(0, file.lastIndexOf('/') + 1) + '. Explicit links take priority.' :
+            'Save a view to reuse its images, fields, layout, size and rules on other files.'}
+        </p>
+        <div className="divide-y">
+          {matches.map(({ view, problem, recommended, auto }) => (
+            <div key={view.name} className="space-y-1.5 py-2">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium" title={view.name}>{view.name}</span>
+                {recommended && <span className="text-xs text-primary">Recommended</span>}
+                <Button size="xs" variant="outline" onClick={() => apply(view.snapshot)}>Apply</Button>
+              </div>
+              <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">{summary(view.snapshot)}</p>
+              {problem && <p className="[overflow-wrap:anywhere] text-xs text-destructive">{problem}</p>}
+              <div className="flex flex-wrap items-center gap-1">
+                <Button size="xs" variant={auto ? 'secondary' : 'ghost'} aria-pressed={auto}
+                  disabled={!auto && (!!problem || !storage || !ready)}
+                  onClick={() => write(assignFolder(views, folder, auto ? null : view.name))}>
+                  <FolderCheck /> {auto ? 'Auto-apply on' : 'Auto-apply here'}
+                </Button>
+                {deleting === view.name ? (
+                  <>
+                    <Button size="xs" variant="destructive" onClick={() => {
+                      if (write(views.filter(v => v !== view))) setDeleting(null)
+                    }}>Confirm delete</Button>
+                    <Button size="xs" variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
+                  </>
+                ) : (
+                  <Button className="ml-auto" size="icon-xs" variant="ghost" aria-label={'Delete ' + view.name}
+                    onClick={() => setDeleting(view.name)}><Trash2 /></Button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
