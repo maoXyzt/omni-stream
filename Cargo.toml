@@ -17,6 +17,8 @@ categories = ["web-programming::http-server", "command-line-utilities"]
 # before `cargo publish`.
 include = [
     "/src/**/*",
+    "/docs/raw.md",
+    "/docs/index.html",
     "/frontend/dist/**/*",
     "/Cargo.toml",
     "/Cargo.lock",

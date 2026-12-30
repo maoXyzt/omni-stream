@@ -3,6 +3,11 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+const backend = {
+  target: process.env.OMNI_BACKEND_URL ?? 'http://127.0.0.1:28080',
+  changeOrigin: true,
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -17,17 +22,11 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    // During `pnpm dev`, forward APIs and HTML preview resources to Rust.
-    // Override via OMNI_BACKEND_URL when the default port is taken.
+    // Forward API requests, raw files and embedded documentation to Rust.
     proxy: {
-      '/api': {
-        target: process.env.OMNI_BACKEND_URL ?? 'http://127.0.0.1:28080',
-        changeOrigin: true,
-      },
-      '/raw': {
-        target: process.env.OMNI_BACKEND_URL ?? 'http://127.0.0.1:28080',
-        changeOrigin: true,
-      },
+      '/api': { ...backend },
+      '/raw': { ...backend },
+      '/docs': { ...backend },
     },
   },
 })

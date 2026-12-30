@@ -10,6 +10,8 @@ curl 'http://127.0.0.1:28080/api/proxy/hello.txt'
 
 通过 `storage` 指定存储名称，省略时使用默认存储。把路径中的 `{*key}` 换成相对路径，逐段进行 URL 编码。要求鉴权时附上 `Authorization: Bearer <token>`，参见[部署指南](deployment.md)。
 
+`GET /docs` 打开文档目录（HTML），可复制当前实例的指南链接。`GET /docs/raw.md` 返回内嵌的[跨项目资源引用指南](raw.md)（`text/markdown; charset=utf-8`）。即使关闭公开读取，仍可公开访问这两个文档地址。存储信息和文件继续遵循读鉴权设置。
+
 ## 目录和预览
 
 从 `/api/list` 的 `entries` 读取文件列表。进入子目录时传 `prefix`，例如 `/api/list?prefix=images/`。翻页时把上次返回的 `next_token` 原样作为 `page_token` 的值传回，并进行 URL 编码。同一存储和前缀下才可复用游标。
@@ -24,7 +26,7 @@ curl 'http://127.0.0.1:28080/api/proxy/hello.txt'
 - `GET /api/thumb/{*key}` —— 按需生成 WebP 缩略图
 - `GET /api/lance/{*key}` —— [Lance 摘要、选列和翻页](lance_preview.md)
 - `GET /api/safetensors/{*key}` —— [权重文件头](safetensors_preview.md)
-- `GET /raw/{storage}` / `GET /raw/{storage}/{*path}` —— 可导航文件挂载
+- `GET /raw/{storage}` / `GET /raw/{storage}/{*path}` —— 可导航文件挂载。跨项目引用文件见[资源 URL 构造与接入示例](raw.md)
 
 ## 文件操作和 SQL
 

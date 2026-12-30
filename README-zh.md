@@ -33,6 +33,18 @@ uvx omni-stream serve .
 
 [查看文件浏览截图](docs/images/files.png) · [查看卡片编辑器截图](docs/images/rows.png)
 
+## 在其他项目中引用 OmniStream 资源
+
+按「快速开始」启动服务后，打开[文档目录](http://127.0.0.1:28080/docs)，复制指南链接发给编程 agent。目录默认跟随浏览器语言，支持中英文切换并记住选择。指南正文为中文。如果 agent 在本机运行，可以直接发这句话：
+
+> 请阅读 http://127.0.0.1:28080/docs/raw.md 并用 OmniStream 在本项目中展示图片。
+
+远程部署时，请使用 agent 和浏览器都能访问的服务地址，保留反向代理前缀，例如 `https://files.example.org/omni/docs/raw.md`。示例中的代理前缀适用于指南和资源链接。文件浏览器本身需部署在站点根路径。
+
+[跨项目资源引用指南](docs/raw.md)以图片为例，演示如何用 JavaScript 和 Python 构造 `/raw/{storage}/{key}` 地址，也介绍了视频、音频、HTML 报告和目录列表的用法。`/docs` 和 `/docs/raw.md` 公开可读，文件和目录仍受原有权限控制。
+
+在文件浏览器中，点击搜索旁的书本图标即可打开文档目录。窄屏下请选择 **… → Documentation**。打开文件浏览器时，浏览器优先使用本地缓存，缓存缺失或过期才会在后台检查 GitHub Releases。检查成功后缓存 24 小时，失败后暂停自动检查 1 小时。有新版时在 **…** 上显示小圆点。也可选择 **Check for updates** 手动检查，跳过缓存。无法连接 GitHub 时，仍可正常浏览文件和阅读内嵌指南。
+
 ## 选择安装方式
 
 | 使用场景 | 命令或下载方式 |

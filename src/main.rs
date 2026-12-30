@@ -280,9 +280,32 @@ fn build_router(
     app
   };
   app
+    // Public static documentation, independent of storage read permissions.
+    .route("/docs", get(docs_index))
+    .route(
+      "/docs/",
+      get(|| async { axum::response::Redirect::permanent("../docs") }),
+    )
+    .route("/docs/raw.md", get(raw_guide))
     .fallback(static_handler)
     .with_state(state)
     .layer(TraceLayer::new_for_http())
+}
+
+#[tracing::instrument]
+async fn docs_index() -> axum::response::Html<&'static str> {
+  axum::response::Html(include_str!("../docs/index.html"))
+}
+
+#[tracing::instrument]
+async fn raw_guide() -> impl axum::response::IntoResponse {
+  (
+    [(
+      axum::http::header::CONTENT_TYPE,
+      "text/markdown; charset=utf-8",
+    )],
+    include_str!("../docs/raw.md"),
+  )
 }
 
 fn resolve_display_hostname(configured: Option<&str>) -> String {
@@ -301,8 +324,7 @@ mod tests {
   use axum::{body::Body, http::Request};
   use tower::ServiceExt;
 
-  #[tokio::test]
-  async fn disabled_plugins_keep_auth_and_return_json_errors() {
+  async fn locked_router() -> (tempfile::TempDir, Router) {
     let root = tempfile::tempdir().unwrap();
     let mut cfg = Config::for_local_root(root.path().to_owned(), None).unwrap();
     cfg.auth.enabled = true;
@@ -324,6 +346,48 @@ mod tests {
       AuthLayer::token_from_config(&cfg.auth).unwrap(),
       plugins::Plugins::default(),
     );
+    (root, app)
+  }
+
+  #[tokio::test]
+  async fn docs_index_links_to_the_public_guide() {
+    let (_root, app) = locked_router().await;
+    let req = Request::get("/docs/").body(Body::empty()).unwrap();
+    let redirect = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(redirect.status(), StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(redirect.headers()["location"], "../docs");
+
+    let req = Request::get("/docs").body(Body::empty()).unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "text/html; charset=utf-8");
+    let body = axum::body::to_bytes(res.into_body(), 64 * 1024)
+      .await
+      .unwrap();
+    let html = std::str::from_utf8(&body).unwrap();
+    assert!(html.contains(r#"href="docs/raw.md""#));
+  }
+
+  #[tokio::test]
+  async fn raw_guide_is_public_markdown_even_when_reads_are_locked() {
+    let (_root, app) = locked_router().await;
+    let req = Request::get("/docs/raw.md").body(Body::empty()).unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(
+      res.headers()["content-type"],
+      "text/markdown; charset=utf-8"
+    );
+    let guide = include_str!("../docs/raw.md");
+    let body = axum::body::to_bytes(res.into_body(), guide.len())
+      .await
+      .unwrap();
+    assert_eq!(body, guide);
+  }
+
+  #[tokio::test]
+  async fn disabled_plugins_keep_auth_and_return_json_errors() {
+    let (_root, app) = locked_router().await;
     for (method, path, status) in [
       ("POST", "/api/query", 403),
       ("POST", "/api/convert", 403),
