@@ -46,9 +46,9 @@ export function GenericPreview({ fileKey, src, storage }: PreviewerProps) {
             {name}
           </h2>
           <p className="max-w-xl text-center text-sm text-muted-foreground">
-            No inline preview for this file type — use{' '}
+            No inline preview for this file type. Choose{' '}
             <span className="text-foreground">Open in new tab</span> or{' '}
-            <span className="text-foreground">Download</span> below, or
+            <span className="text-foreground">Download</span>, or
             view it as text if the bytes are decodable.
           </p>
           <Button variant="outline" size="sm" onClick={() => setAsText(true)}>

@@ -1,4 +1,4 @@
-import { memo, useState, type ComponentType } from 'react'
+import { memo, useState } from 'react'
 import { ImageOff, Link2 } from 'lucide-react'
 
 import { proxyUrl, thumbUrl } from '@/api/storage'
@@ -10,9 +10,11 @@ import {
   dirVisual,
   iconForKey,
   previewableKind,
+  typeLabelForEntry,
 } from '@/components/preview/registry'
 import { OBJECT_READ_PERMISSION_HINT } from '@/components/preview/PreviewLoadError'
 import type { GridFit } from '@/hooks/use-grid-fit'
+import { formatBytes } from '@/lib/format'
 import { extensionOf } from '@/lib/path'
 import { canThumbnail, GRID_THUMB_MIN_BYTES } from '@/lib/thumbnail'
 import { getRovingEntryAction } from '@/lib/roving-navigation'
@@ -56,6 +58,7 @@ export const FileTile = memo(function FileTile({
   const name = displayName(entry.key, prefix)
   const isImage = !entry.is_dir && previewableKind(entry.key) === 'image'
   const dir = dirVisual(entry.is_dir && inBucketRoot)
+  const Icon = entry.is_dir ? dir.Icon : iconForKey(entry.key)
   const selectable = !entry.is_dir && onSelectionToggle !== undefined
 
   return (
@@ -66,7 +69,7 @@ export const FileTile = memo(function FileTile({
           consistent ring/highlight without requiring the div itself to be
           natively focusable. The checkbox lives here as a sibling to the tile
           button so we avoid nesting two interactive elements. */}
-      <div className="group relative flex flex-col gap-1.5 text-left">
+      <div className="@container/tile group relative flex min-w-0 flex-col text-left">
         <button
           type="button"
           onClick={() => onSelect(entry)}
@@ -96,46 +99,32 @@ export const FileTile = memo(function FileTile({
           // arrow-key handlers in FileList. Derived purely from `entry.key` so
           // it never causes React.memo to re-render.
           data-roving-key={entry.key}
-          className="flex flex-col gap-1.5 text-left focus-visible:outline-none"
+          className={cn(
+            'flex min-w-0 overflow-hidden rounded-lg border text-left transition-colors hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            isImage ? 'flex-col' : 'min-h-16 items-center gap-2 bg-muted/20 px-3 py-2',
+            selectable && !isImage && 'pl-8 pointer-coarse:pl-11',
+            selectionChecked && 'border-primary/60 bg-accent ring-1 ring-primary/30',
+          )}
         >
-          {/* Hover state stacks four cues, each cheap on its own:
-                - border tints to primary so the focused tile reads from a glance
-                - shadow lifts the tile slightly off the grid background
-                - background nudges from muted/40 -> muted (already present)
-                - inner image / icon scales 1.05-1.10 inside `overflow-hidden`
-              Keyboard focus mirrors hover via `group-has-[:focus-visible]:` so
-              tabbing through the grid is just as clear. */}
-          <div className={cn(
-            'relative aspect-square overflow-hidden rounded-md border bg-muted/40 transition duration-200',
-            'group-hover:border-primary/40 group-hover:bg-muted group-hover:shadow-md',
-            'group-has-[:focus-visible]:border-primary group-has-[:focus-visible]:ring-2 group-has-[:focus-visible]:ring-primary/30',
-            selectionChecked && 'border-primary/60 ring-2 ring-primary/20',
-          )}>
-            {entry.is_dir ? (
-              <IconFill icon={dir.Icon} color={dir.color} />
-            ) : isImage ? (
-              <ImageContent
-                entry={entry}
-                storageName={storageName}
-                alt={name}
-                fit={fit}
-              />
-            ) : (
-              <IconFill
-                icon={iconForKey(entry.key)}
-                color={colorForKey(entry.key)}
-              />
-            )}
-            {entry.is_symlink && (
-              <Link2
-                aria-label="symlink"
-                className="absolute bottom-1 right-1 size-3.5 rounded-full bg-background stroke-[2.5] text-muted-foreground"
-              />
-            )}
-          </div>
-          <div className="truncate px-1 text-xs text-muted-foreground transition-colors group-hover:text-foreground group-has-[:focus-visible]:text-foreground">
+          {isImage ? (
+            <div className="aspect-square w-full overflow-hidden bg-muted/40">
+              <ImageContent entry={entry} storageName={storageName} alt={name} fit={fit} />
+            </div>
+          ) : (
+            <Icon className={cn('size-5 shrink-0', !entry.is_dir && 'hidden @min-[12rem]/tile:block', entry.is_dir ? dir.color : colorForKey(entry.key))} />
+          )}
+          <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5 text-sm', isImage && 'w-full px-3 py-2')}>
             <InvisiblePathLabel value={name} showInvisible={showInvisible} />
+            {!entry.is_dir && (
+              <span className="flex gap-1 text-xs text-muted-foreground">
+                <span className="truncate">{typeLabelForEntry(entry.key, false)}</span>
+                <span className="shrink-0">· {formatBytes(entry.size)}</span>
+              </span>
+            )}
           </div>
+          {entry.is_symlink && (
+            <Link2 aria-label="symlink" className="absolute right-1 top-1 size-3.5 rounded-full bg-background" />
+          )}
         </button>
         {/* Selection checkbox — top-left overlay, sibling to the tile button so
             no interactive element is nested inside another. Visible on hover,
@@ -143,7 +132,8 @@ export const FileTile = memo(function FileTile({
         {selectable && (
           <div
             className={cn(
-              'absolute left-1.5 top-1.5 z-10 transition-opacity duration-150',
+              'absolute z-10 flex transition-opacity duration-150',
+              isImage ? 'left-1.5 top-1.5' : 'left-2 top-1/2 -translate-y-1/2 pointer-coarse:left-0',
               selectionChecked
                 ? 'opacity-100'
                 : 'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
@@ -236,22 +226,6 @@ function ImageContent({ entry, storageName, alt, fit }: ImageContentProps) {
       onLoad={() => setLoaded(true)}
       onError={handleError}
     />
-  )
-}
-
-function IconFill({
-  icon: Icon,
-  color = 'text-muted-foreground',
-}: {
-  icon: ComponentType<{ className?: string }>
-  color?: string
-}) {
-  return (
-    <div className={cn('flex size-full items-center justify-center', color)}>
-      {/* Icons are smaller than thumbnails so a slightly bigger zoom (1.10
-          vs 1.05) reads more clearly on directories / non-image files. */}
-      <Icon className="size-10 transition-transform duration-200 group-hover:scale-110 group-has-[:focus-visible]:scale-110" />
-    </div>
   )
 }
 

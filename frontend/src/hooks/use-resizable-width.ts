@@ -6,6 +6,7 @@ interface Options {
   /// something stable per resizable element so different panels persist
   /// independently.
   key: string
+  fallbackKey?: string
   defaultPx: number
   minPx: number
   maxPx: number
@@ -47,28 +48,35 @@ export function getResizeDragMax(
 /// `style={{ width }}` and reserving horizontal space for the handle itself.
 export function useResizableWidth({
   key,
+  fallbackKey,
   defaultPx,
   minPx,
   maxPx,
 }: Options): Result {
   const storageKey = `omni-stream:resize:${key}`
-  const [width, setWidth] = useState<number>(() => {
+  function readWidth() {
     try {
-      const v = window.localStorage.getItem(storageKey)
-      if (v !== null) {
-        const n = Number(v)
-        if (Number.isFinite(n)) {
-          return Math.min(Math.max(n, minPx), maxPx)
-        }
+      const raw = window.localStorage.getItem(storageKey) ??
+        (fallbackKey ? window.localStorage.getItem(`omni-stream:resize:${fallbackKey}`) : null)
+      if (raw !== null && Number.isFinite(Number(raw))) {
+        return Math.min(Math.max(Number(raw), minPx), maxPx)
       }
     } catch {
-      // localStorage unavailable; fall through to default.
+      // Storage can be unavailable in private browsing.
     }
     return defaultPx
-  })
+  }
 
-  // Persist on change, debounced via React's batching (each `setWidth` during
-  // a drag triggers a render which writes the latest value).
+  // Retain each pane's width in memory even if storage is unavailable.
+  const [widths, setWidths] = useState<Record<string, number>>({})
+  const width = widths[storageKey] ?? readWidth()
+  if (widths[storageKey] === undefined) {
+    setWidths({ ...widths, [storageKey]: width })
+  }
+  const setWidth = useCallback((next: number) => {
+    setWidths((prev) => ({ ...prev, [storageKey]: next }))
+  }, [storageKey])
+
   useEffect(() => {
     try {
       window.localStorage.setItem(storageKey, String(width))
@@ -83,7 +91,7 @@ export function useResizableWidth({
 
   const resizeTo = useCallback(
     (next: number) => setWidth(Math.min(Math.max(next, minPx), maxPx)),
-    [minPx, maxPx],
+    [minPx, maxPx, setWidth],
   )
 
   const startResize = useCallback(
@@ -123,7 +131,7 @@ export function useResizableWidth({
       document.body.style.userSelect = 'none'
       document.body.style.cursor = 'col-resize'
     },
-    [width, minPx, maxPx],
+    [width, minPx, maxPx, setWidth],
   )
 
   return {

@@ -29,6 +29,10 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  Copy,
+  Keyboard,
+  Maximize2,
+  Minimize2,
   Download,
   ExternalLink,
   Eye,
@@ -92,6 +96,7 @@ import { useGridFit } from '@/hooks/use-grid-fit'
 import { useLocalStorage } from '@/hooks/use-local-storage'
 import { useViewMode, type ViewMode } from '@/hooks/use-view-mode'
 import { cn } from '@/lib/utils'
+import { gridColumns, gridSizes, resolveViewMode, validateGridSize, validateTypeViews, type GridSize } from '@/lib/grid-layout'
 import { formatBytes, formatTime } from '@/lib/format'
 import { sortEntriesBy } from '@/lib/sort'
 import { BatchActionBar } from '@/components/BatchActionBar'
@@ -237,6 +242,20 @@ export function FileList() {
     const first = prefix.split('/')[0]
     return first || null
   }, [multiBucket, prefix])
+  const [typeFilter, setTypeFilter] = useState('')
+  const { value: typeViews, set: setTypeViews, error: typeViewError } = useLocalStorage<Record<string, ViewMode>>({
+    key: 'omni-stream:type-views',
+    version: 1,
+    defaultValue: {},
+    validate: validateTypeViews,
+  })
+  const [sessionViews, setSessionViews] = useState<Record<string, ViewMode>>({})
+  const gridSize = useLocalStorage<GridSize>({
+    key: 'omni-stream:grid-size',
+    version: 1,
+    defaultValue: 'Medium',
+    validate: validateGridSize,
+  })
   const [storedViewMode, setStoredViewMode] = useViewMode()
   const invisiblePathPreference = useLocalStorage<boolean>({
     key: 'omni-stream:show-invisible-path-chars',
@@ -252,9 +271,18 @@ export function FileList() {
   useEffect(() => {
     urlViewParamRef.current = urlViewParam
   }, [urlViewParam])
-  const viewMode: ViewMode = isValidViewMode(urlViewParam) ? urlViewParam : storedViewMode
+  const baseView = isValidViewMode(urlViewParam) ? urlViewParam : storedViewMode
+  // Type filters are local to this page. Clearing one restores the shared URL's view.
+  const views = typeViewError ? sessionViews : typeViews
+  const viewMode = resolveViewMode(baseView, typeFilter, views)
   const setViewMode = useCallback(
     (next: ViewMode) => {
+      if (typeFilter) {
+        const updated = { ...views, [typeFilter]: next }
+        setSessionViews(updated)
+        setTypeViews(updated)
+        return
+      }
       setStoredViewMode(next)
       setSearchParams(
         (prev) => {
@@ -265,7 +293,7 @@ export function FileList() {
         { replace: true },
       )
     },
-    [setStoredViewMode, setSearchParams],
+    [setStoredViewMode, setSearchParams, typeFilter, views, setTypeViews],
   )
   // When a shared URL carries ?view=, sync that preference back to localStorage
   // so subsequent visits without the param remember the user's choice.
@@ -279,21 +307,6 @@ export function FileList() {
   const [sortField, setSortField] = useSortField()
   const { record: recordRecent } = useRecents()
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed()
-  // Left-column width for the split layout — draggable, persisted per-user.
-  // Bounds tuned so the filter+pager row sits comfortably:
-  //  - min ~360 px → the Pager (Prev / Page input / "/ N" / Next) renders
-  //    fully on one line even when it has to wrap below the FilterBar; below
-  //    this the Pager's own children start to wrap, which reads as broken.
-  //  - default ~420 px → on a typical 1440-wide viewport this fits an idle
-  //    FilterBar + Pager on a single row without overflow, and only wraps
-  //    to two rows when active-filter chips push the FilterBar wider.
-  //  - max 600 px → preserves room for the right-hand preview column.
-  const splitResize = useResizableWidth({
-    key: 'gallery-file-list',
-    defaultPx: 420,
-    minPx: 360,
-    maxPx: 600,
-  })
   // Folder-tree sidebar. Min keeps short folder names readable; max prevents
   // it from eating the main pane on narrower viewports.
   const sidebarResize = useResizableWidth({
@@ -593,7 +606,6 @@ export function FileList() {
   // prefix change (entering a new directory wants a fresh view); they
   // persist across pagination within the same prefix.
   const [nameFilter, setNameFilter] = useState('')
-  const [typeFilter, setTypeFilter] = useState('')
   useEffect(() => {
     setNameFilter('')
     setTypeFilter('')
@@ -917,7 +929,7 @@ export function FileList() {
 
   const readmeProbe = useQuery({
     queryKey: ['readme-probe', storageName, prefix],
-    enabled: previewState === null && !readmeFromPage && isMultiPage && !showListSkeleton,
+    enabled: previewState === null && !filtersActive && !readmeFromPage && isMultiPage && !showListSkeleton,
     retry: false,
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<FileEntry | null> => {
@@ -958,18 +970,18 @@ export function FileList() {
     [filteredEntries],
   )
 
+  const previewIndex = useMemo(
+    () => previewState ? previewableEntries.findIndex((entry) => entry.key === previewState.key) : -1,
+    [previewState, previewableEntries],
+  )
   const navigatePreview = useCallback(
     (dir: 'prev' | 'next') => {
-      if (!previewState || previewableEntries.length === 0) return
-      const idx = previewableEntries.findIndex(
-        (e) => e.key === previewState.key,
-      )
-      if (idx < 0) return
-      const nextIdx = dir === 'next' ? idx + 1 : idx - 1
+      if (previewIndex < 0) return
+      const nextIdx = dir === 'next' ? previewIndex + 1 : previewIndex - 1
       if (nextIdx < 0 || nextIdx >= previewableEntries.length) return
       openPreview(previewableEntries[nextIdx])
     },
-    [previewState, previewableEntries, openPreview],
+    [previewIndex, previewableEntries, openPreview],
   )
 
   // Stable across re-renders so memoized `FileTile`s in the grid don't
@@ -990,6 +1002,13 @@ export function FileList() {
     [goToPath, openPreview],
   )
 
+  const splitResize = useResizableWidth({
+    key: `gallery-file-list:${previewState?.kind ?? 'default'}`,
+    fallbackKey: 'gallery-file-list',
+    defaultPx: 420,
+    minPx: 360,
+    maxPx: 600,
+  })
   // Split layout = list view with enough room for both panes. Measuring the
   // main content box accounts for the resizable folder sidebar; viewport
   // breakpoints do not.
@@ -1008,6 +1027,9 @@ export function FileList() {
     viewMode === 'list' &&
     previewState !== null &&
     canShowInlinePreview(mainContentWidth, splitResize.minWidth)
+
+  const [focusPreview, setFocusPreview] = useState(false)
+  if (focusPreview && !splitView) setFocusPreview(false)
 
   // `?` help dialog state — mounted here so the shortcut is always active
   // while FileList is rendered.
@@ -1056,10 +1078,14 @@ export function FileList() {
     { active: splitView, includeMedia: true },
   )
 
-  // Esc — close split preview.
+  // Escape restores the panes before closing the preview.
   useGlobalShortcut(
     'escape',
-    (e) => { e.preventDefault(); closePreview() },
+    (e) => {
+      e.preventDefault()
+      if (focusPreview) setFocusPreview(false)
+      else closePreview()
+    },
     { active: splitView },
   )
 
@@ -1350,6 +1376,17 @@ export function FileList() {
 
   const hasToken = getStoredToken() !== null
 
+  const emptyActions = {
+    canWrite,
+    onClearFilters: clearFilters,
+    onNewFolder: () => setShowNewFolder(true),
+    onNewFile: () => setShowNewFile(true),
+    onUpload: () => setShowUpload(true),
+    onParent: parentInfo ? () => goToPath(parentInfo.parent) : undefined,
+    onRefresh: refresh,
+    refreshing: listQuery.isFetching,
+  }
+
   function nextPage() {
     gotoPage(currentPage + 1)
   }
@@ -1429,7 +1466,7 @@ export function FileList() {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        {storageName && !sidebarCollapsed && (
+        {storageName && !sidebarCollapsed && !focusPreview && (
           <>
             <aside
               style={{ width: sidebarResize.width }}
@@ -1450,6 +1487,7 @@ export function FileList() {
               min={sidebarResize.minWidth}
               max={sidebarResize.maxWidth}
               onResize={sidebarResize.resizeTo}
+              onReset={() => sidebarResize.resizeTo(256)}
               ariaLabel="Resize folder sidebar"
               className="hidden md:block"
             />
@@ -1466,7 +1504,7 @@ export function FileList() {
           </span>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              {storageName && (
+              {storageName && !focusPreview && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -1495,8 +1533,6 @@ export function FileList() {
                 onNavigate={goToPath}
               />
               <PathNavigator prefix={prefix} activeStorage={activeStorage} onNavigate={goToPathOrFile} />
-            </div>
-            <div className="flex w-full shrink-0 flex-wrap items-center gap-1 @sm/file-list:gap-2 @3xl/file-list:w-auto">
               {inLanceDataset && previewState?.key !== prefix && (
                 <BrowseAsCardsButton
                   onClick={() => setSearchParams((prev) => {
@@ -1506,6 +1542,8 @@ export function FileList() {
                   })}
                 />
               )}
+            </div>
+            <div className="flex w-full shrink-0 flex-wrap items-center gap-1 @sm/file-list:gap-2 @3xl/file-list:w-auto">
               {/* Sort dropdown — field selector (name/size/mtime/type) and
                   direction toggle. The dropdown is compact so it doesn't
                   crowd the toolbar on narrow viewports. */}
@@ -1620,6 +1658,20 @@ export function FileList() {
                   {viewMode === 'grid' && (
                     <>
                       <DropdownMenuLabel className="text-xs">
+                        Thumbnail size
+                      </DropdownMenuLabel>
+                      <DropdownMenuRadioGroup
+                        value={gridSize.value}
+                        onValueChange={(value) => {
+                          const size = validateGridSize(value)
+                          if (size) gridSize.set(size)
+                        }}
+                      >
+                        {Object.keys(gridSizes).map((size) => (
+                          <DropdownMenuRadioItem key={size} value={size}>{size}</DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                      <DropdownMenuLabel className="text-xs">
                         Thumbnail fit
                       </DropdownMenuLabel>
                       <DropdownMenuRadioGroup
@@ -1640,7 +1692,15 @@ export function FileList() {
                     {showInvisiblePathChars ? <EyeOff /> : <Eye />}
                     {showInvisiblePathChars ? 'Hide' : 'Show'} invisible path characters
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => void copyShareLink()}>
+                  <DropdownMenuItem onSelect={() => void copyValue(prefix || '/', 'Path')}>
+                    <Copy />
+                    Copy directory path
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setShowHelp(true)}>
+                    <Keyboard />
+                    Keyboard shortcuts
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void copyValue(window.location.href, 'Link')}>
                     <Share2 />
                     Copy share link
                   </DropdownMenuItem>
@@ -1723,11 +1783,21 @@ export function FileList() {
             items={commandItems}
           />
 
+          {serverInfo.data && !serverInfo.data.lance_enabled && /\.lance\/$/i.test(prefix) && (
+            <p className="text-sm text-muted-foreground">
+              Lance preview is unavailable.{' '}
+              <a className="underline" href={`${REPO_URL}/blob/main/docs/plugins.md`} target="_blank" rel="noopener noreferrer">
+                Check plugin setup
+              </a>
+            </p>
+          )}
+
           {listQuery.isError && (
             <ErrorState
               error={listQuery.error}
               onRetry={() => void listQuery.refetch()}
               isRetrying={listQuery.isFetching}
+              onToken={serverInfo.data?.auth_enabled ? () => setShowTokenPrompt(true) : undefined}
             />
           )}
 
@@ -1738,7 +1808,7 @@ export function FileList() {
           className="min-h-0 flex-1 overflow-auto"
         >
           {viewMode === 'grid' ? (
-            <GridSkeleton />
+            <GridSkeleton size={gridSize.value} />
           ) : splitView ? (
             <GallerySkeleton />
           ) : (
@@ -1750,7 +1820,7 @@ export function FileList() {
           <div className="flex min-h-0 flex-1">
             <div
               style={{ width: inlineListWidth }}
-              className="flex shrink-0 flex-col gap-2 overflow-hidden pr-3"
+              className={focusPreview ? 'hidden' : 'flex shrink-0 flex-col gap-2 overflow-hidden pr-3'}
             >
               {/* Batch action bar — appears above the filter/pager row when
                   one or more entries are selected. */}
@@ -1810,13 +1880,7 @@ export function FileList() {
                 className="flex min-h-0 flex-1 flex-col overflow-y-auto"
               >
                 {filteredEntries.length === 0 ? (
-                  <FileListEmptyState
-                    state={emptyState}
-                    canWrite={canWrite}
-                    onClearFilters={clearFilters}
-                    onNewFolder={() => setShowNewFolder(true)}
-                    onUpload={() => setShowUpload(true)}
-                  />
+                  <FileListEmptyState state={emptyState} {...emptyActions} />
                 ) : (
                   filteredEntries.map((entry) => (
                     <GalleryRow
@@ -1826,7 +1890,7 @@ export function FileList() {
                       storageName={storageName}
                       inBucketRoot={inBucketRoot}
                       showInvisible={showInvisiblePathChars}
-                      selected={previewState?.key === entry.key}
+                      selected={!focusPreview && previewState?.key === entry.key}
                       onSelect={handleEntry}
                       selectionChecked={selection.isSelected(entry.key)}
                       onSelectionToggle={handleSelectionToggle}
@@ -1843,9 +1907,11 @@ export function FileList() {
               min={splitResize.minWidth}
               max={inlineListMaxWidth}
               onResize={splitResize.resizeTo}
+              onReset={() => splitResize.resizeTo(420)}
+              className={focusPreview ? 'hidden' : undefined}
               ariaLabel="Resize file list"
             />
-            <div className="flex min-w-0 flex-1 flex-col pl-3">
+            <div className={cn('flex min-w-0 flex-1 flex-col', !focusPreview && 'pl-3')}>
               <div className="mb-2 flex items-center gap-2">
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -1858,7 +1924,7 @@ export function FileList() {
                       <X className="size-4" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>Close preview (Esc)</TooltipContent>
+                  <TooltipContent>{focusPreview ? 'Close preview' : 'Close preview (Esc)'}</TooltipContent>
                 </Tooltip>
                 <span
                   className="min-w-0 flex-1 truncate text-sm text-muted-foreground"
@@ -1869,6 +1935,21 @@ export function FileList() {
                     showInvisible={showInvisiblePathChars}
                   />
                 </span>
+                {previewIndex >= 0 && (
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums" title="File position on this filtered page">
+                    {previewIndex + 1} / {previewableEntries.length}
+                  </span>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Focus preview"
+                  aria-pressed={focusPreview}
+                  title={focusPreview ? 'Restore panes (Esc)' : 'Focus preview'}
+                  onClick={() => setFocusPreview(!focusPreview)}
+                >
+                  {focusPreview ? <Minimize2 /> : <Maximize2 />}
+                </Button>
                 {(previewState!.kind !== 'lance' || !previewState!.key.endsWith('/')) && <div className="flex shrink-0 items-center gap-1">
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -1970,13 +2051,7 @@ export function FileList() {
               className="min-h-0 flex-1 overflow-auto [&>[data-slot=table-container]]:overflow-visible"
             >
               {emptyState ? (
-                <FileListEmptyState
-                  state={emptyState}
-                  canWrite={canWrite}
-                  onClearFilters={clearFilters}
-                  onNewFolder={() => setShowNewFolder(true)}
-                  onUpload={() => setShowUpload(true)}
-                />
+                <FileListEmptyState state={emptyState} {...emptyActions} />
               ) : viewMode === 'grid' ? (
                 <FileGrid
                   entries={filteredEntries}
@@ -1984,6 +2059,7 @@ export function FileList() {
                   storageName={storageName}
                   inBucketRoot={inBucketRoot}
                   showInvisible={showInvisiblePathChars}
+                  size={gridSize.value}
                   fit={gridFit}
                   onSelect={handleEntry}
                   selectedKeys={selection.selectedKeys}
@@ -2032,7 +2108,7 @@ export function FileList() {
 
               {/* README panel — shown when no file is open and the directory
                   contains a README.md (current page or detected via stat). */}
-              {previewState === null && readmeTarget && (
+              {previewState === null && !filtersActive && readmeTarget && (
                 <Suspense fallback={null}>
                   <ReadmePanel
                     fileKey={readmeTarget.key}
@@ -2079,18 +2155,17 @@ export function FileList() {
   )
 }
 
-async function copyShareLink() {
-  const url = window.location.href
+async function copyValue(value: string, label: 'Path' | 'Link') {
   try {
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(url)
-      toast.success('Link copied')
+      await navigator.clipboard.writeText(value)
+      toast.success(`${label} copied`)
       return
     }
   } catch {
     // Fall back to manual copy when clipboard access is blocked.
   }
-  window.prompt('Copy this link:', url)
+  window.prompt(`Copy this ${label.toLowerCase()}`, value)
 }
 
 interface FileRowProps {
@@ -2208,6 +2283,7 @@ interface ResizeHandleProps {
   min: number
   max: number
   onResize: (width: number) => void
+  onReset: () => void
   ariaLabel: string
   /// Extra utility classes — e.g. callers that need to hide the handle at
   /// certain breakpoints (`hidden md:block`).
@@ -2224,6 +2300,7 @@ function ResizeHandle({
   min,
   max,
   onResize,
+  onReset,
   ariaLabel,
   className,
 }: ResizeHandleProps) {
@@ -2237,7 +2314,14 @@ function ResizeHandle({
       aria-valuenow={value}
       tabIndex={0}
       onPointerDown={onPointerDown}
+      onDoubleClick={onReset}
+      title="Double-click or press Enter to reset width"
       onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          onReset()
+          return
+        }
         const next = getKeyboardResizeWidth(event.key, value, min, max)
         if (next === null) return
         event.preventDefault()
@@ -2314,7 +2398,7 @@ function GalleryRow({
       <div
         className={cn(
           'group flex items-center text-sm transition-colors',
-          selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50',
+          selected ? 'bg-accent font-medium text-accent-foreground shadow-[inset_3px_0_var(--primary)]' : 'hover:bg-muted/50',
         )}
       >
         {/* Fixed-width checkbox slot — always rendered (even for dirs) so that
@@ -2346,6 +2430,7 @@ function GalleryRow({
         </div>
         <button
           ref={ref}
+          aria-current={selected ? 'true' : undefined}
           type="button"
           onClick={() => onSelect(entry)}
           onKeyDown={(e) => {
@@ -2363,7 +2448,7 @@ function GalleryRow({
             onSelectionToggle?.(entry, e.shiftKey)
           }}
           title={name}
-          className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <EntryIcon
             Icon={Icon}
@@ -2486,6 +2571,10 @@ function FilterBar({
 
 interface FileListEmptyStateProps {
   state: EmptyStateKind
+  onParent?: () => void
+  onNewFile: () => void
+  onRefresh: () => void
+  refreshing: boolean
   canWrite: boolean
   onClearFilters: () => void
   onNewFolder: () => void
@@ -2494,6 +2583,10 @@ interface FileListEmptyStateProps {
 
 function FileListEmptyState({
   state,
+  onParent,
+  onNewFile,
+  onRefresh,
+  refreshing,
   canWrite,
   onClearFilters,
   onNewFolder,
@@ -2528,12 +2621,29 @@ function FileListEmptyState({
             <FolderPlus className="size-4" />
             New folder
           </Button>
+          <Button variant="outline" size="sm" onClick={onNewFile}>
+            <FilePlus className="size-4" />
+            New file
+          </Button>
           <Button size="sm" onClick={onUpload}>
             <Upload className="size-4" />
             Upload files
           </Button>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex flex-wrap justify-center gap-2">
+          {onParent && (
+            <Button variant="outline" size="sm" onClick={onParent}>
+              <ArrowUp />
+              Back to parent
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={onRefresh} disabled={refreshing}>
+            <RotateCw className={refreshing ? 'animate-spin' : undefined} />
+            Refresh
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -2725,9 +2835,9 @@ function GallerySkeleton() {
   )
 }
 
-function GridSkeleton() {
+function GridSkeleton({ size }: { size: GridSize }) {
   return (
-    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
+    <div className="grid gap-3" style={{ gridTemplateColumns: gridColumns(size) }}>
       {Array.from({ length: 20 }).map((_, i) => (
         <Skeleton key={i} className="aspect-square w-full rounded-md" />
       ))}
@@ -2736,12 +2846,13 @@ function GridSkeleton() {
 }
 
 interface ErrorStateProps {
+  onToken?: () => void
   error: unknown
   onRetry?: () => void
   isRetrying?: boolean
 }
 
-function ErrorState({ error, onRetry, isRetrying }: ErrorStateProps) {
+function ErrorState({ error, onRetry, isRetrying, onToken }: ErrorStateProps) {
   const message =
     error instanceof ApiError
       ? `${error.status} — ${error.message}`
@@ -2754,6 +2865,12 @@ function ErrorState({ error, onRetry, isRetrying }: ErrorStateProps) {
       <AlertTitle>Failed to load directory</AlertTitle>
       <AlertDescription className="flex flex-col gap-3">
         <span>{message}</span>
+        {onToken && error instanceof ApiError && error.status === 403 && (
+          <Button variant="outline" size="sm" onClick={onToken} className="self-start">
+            <KeyRound />
+            Enter token
+          </Button>
+        )}
         {onRetry && (
           <Button
             variant="outline"
