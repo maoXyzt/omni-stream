@@ -38,6 +38,17 @@ describe('directory pager', () => {
     expect(html).toMatch(/aria-label="Previous page"[^>]+disabled/)
   })
 
+  it('keeps navigation buttons focusable during a request without allowing tab entry', () => {
+    const html = renderToStaticMarkup(<DirectoryPager {...props} page={2} loading />)
+    const buttons = html.match(/<button[^>]*>/g) ?? []
+    expect(buttons).toHaveLength(2)
+    for (const button of buttons) {
+      expect(button).toContain('aria-disabled="true"')
+      expect(button).toContain('tabindex="-1"')
+      expect(button).not.toMatch(/\sdisabled=/)
+    }
+  })
+
   it('offers filtered navigation only when another page exists', () => {
     const render = (onNext?: () => void) => renderToStaticMarkup(
       <FilterPageActions loading={false} onClear={vi.fn()} onNext={onNext} />,

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
+import { clampPage } from '@/lib/directory-pages'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
@@ -15,20 +16,25 @@ interface PagerProps {
 }
 
 export function DirectoryPager({ page, total, count, hasNext, loading, failed, onGoto }: PagerProps) {
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = useState<{ page: number; value: string } | null>(null)
+  if (draft && draft.page !== page) setDraft(null)
   if (page === 1 && !hasNext && !loading) return null
 
   function commit() {
     if (draft === null) return
     setDraft(null)
-    const target = Number(draft)
+    const target = Number(draft.value)
     if (loading || !Number.isSafeInteger(target) || target < 1) return
     if (total !== null && target > total) {
       toast.info(`Page ${target.toLocaleString()} doesn't exist — only ${total.toLocaleString()} pages available.`)
     }
-    const next = total === null ? target : Math.min(target, total)
+    const next = clampPage(target, total)
     if (next !== page) onGoto(next)
   }
+
+  // Native disabled drops focus when a slow page temporarily locks navigation.
+  const canPrev = page > 1 && !loading
+  const canNext = hasNext && !loading
 
   return (
     <nav aria-label="Directory pages" className="@container/pager shrink-0 border-t pt-2">
@@ -51,7 +57,9 @@ export function DirectoryPager({ page, total, count, hasNext, loading, failed, o
         </div>
         <div className="flex items-center gap-1 @md/pager:gap-2">
           <Button type="button" variant="outline" size="sm" aria-label="Previous page"
-            disabled={page <= 1 || loading} onClick={() => onGoto(page - 1)}>
+            aria-disabled={!canPrev || undefined} tabIndex={canPrev ? 0 : -1}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            onClick={() => { if (canPrev) onGoto(page - 1) }}>
             <ChevronLeft />
             <span className="hidden @md/pager:inline">Prev</span>
           </Button>
@@ -61,8 +69,8 @@ export function DirectoryPager({ page, total, count, hasNext, loading, failed, o
             min={1}
             max={total ?? undefined}
             inputMode="numeric"
-            value={draft ?? String(page)}
-            onChange={(e) => setDraft(e.target.value)}
+            value={draft?.value ?? String(page)}
+            onChange={(e) => setDraft({ page, value: e.target.value })}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
@@ -76,7 +84,9 @@ export function DirectoryPager({ page, total, count, hasNext, loading, failed, o
           />
           {total !== null && <span className="text-muted-foreground">/ {total.toLocaleString()}</span>}
           <Button type="button" variant={hasNext ? 'default' : 'outline'} size="sm" aria-label="Next page"
-            disabled={!hasNext || loading} onClick={() => onGoto(page + 1)}>
+            aria-disabled={!canNext || undefined} tabIndex={canNext ? 0 : -1}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            onClick={() => { if (canNext) onGoto(page + 1) }}>
             Next <ChevronRight />
           </Button>
         </div>

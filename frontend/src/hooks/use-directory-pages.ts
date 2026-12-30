@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { listFiles } from '@/api/storage'
-import { initialPages, landWalk, recordPage, settledPage } from '@/lib/directory-pages'
+import { clampPage, initialPages, landWalk, pagesForDirectory, recordPage, settledPage } from '@/lib/directory-pages'
 import { useListFiles, usePrefetchListFiles } from './use-storage'
 
 export function useDirectoryPages(
@@ -15,11 +15,13 @@ export function useDirectoryPages(
   const directoryKey = `${storage}\0${prefix}`
   const client = useQueryClient()
   const prefetch = usePrefetchListFiles()
-  const [pages, setPages] = useState(() => initialPages(directoryKey))
+  const [saved, setPages] = useState(() => initialPages(directoryKey))
   // Reset before querying, including on history navigation and shared links.
-  if (pages.directory !== directoryKey) setPages(initialPages(directoryKey))
+  const pages = pagesForDirectory(saved, directoryKey)
+  if (pages !== saved) setPages(pages)
 
-  const walking = page > pages.tokens.length
+  const target = clampPage(page, pages.total)
+  const walking = page !== target || page > pages.tokens.length
   const token = pages.tokens[page - 1]
   const listQuery = useListFiles(prefix, token, walking ? undefined : storage || undefined)
   const result = settledPage(listQuery.data, listQuery.isPlaceholderData, walking)
@@ -32,15 +34,15 @@ export function useDirectoryPages(
   }, [storage, prefix, page, result, fetching, prefetch])
 
   useEffect(() => {
-    if (!storage || !walking) return
+    if (!storage) return
     // The cursor state can update before React Router replaces an out-of-range
     // URL. Clamp once here instead of issuing another request past EOF.
-    if (pages.total !== null && page > pages.total) {
-      const last = Math.max(1, pages.total)
-      gotoPage(last)
-      toast.info(`Page ${page.toLocaleString()} doesn't exist — showing last page (${last.toLocaleString()}).`)
+    if (page !== target) {
+      gotoPage(target)
+      toast.info(`Page ${page.toLocaleString()} doesn't exist — showing last page (${target.toLocaleString()}).`)
       return
     }
+    if (!walking) return
     const controller = new AbortController()
     const known = pages.tokens.length
     // The server caps each walk. Continue from the last returned cursor
@@ -65,7 +67,7 @@ export function useDirectoryPages(
     }
     void walk()
     return () => controller.abort()
-  }, [storage, prefix, page, pages, walking, client, gotoPage])
+  }, [storage, prefix, page, target, pages, walking, client, gotoPage])
 
   const refresh = useCallback(() => {
     if (walking) return

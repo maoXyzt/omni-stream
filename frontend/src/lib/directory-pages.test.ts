@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initialPages, landWalk, recordPage, settledPage } from './directory-pages'
+import { clampPage, initialPages, landWalk, pagesForDirectory, recordPage, settledPage } from './directory-pages'
 
 const first = { entries: [], next_token: 'second' }
 const last = { entries: [], next_token: null }
@@ -7,6 +7,32 @@ const start = initialPages('bucket/reports')
 const pageTwo = recordPage(start, 1, first)
 
 describe('directory cursor history', () => {
+  it('resets cursors and totals immediately on a storage or prefix change', () => {
+    const end = recordPage(pageTwo, 2, last)
+    expect(pagesForDirectory(end, start.directory)).toBe(end)
+    for (const key of ['bucket/photos', 'other/reports']) {
+      expect(pagesForDirectory(end, key)).toEqual(initialPages(key))
+    }
+  })
+
+  it('drops cached cursors beyond a smaller total even if the first boundary is unchanged', () => {
+    const previous = recordPage(pageTwo, 2, { ...first, next_token: 'third' })
+    const updated = recordPage(previous, 1, { ...first, total_pages: 2 })
+    expect(updated.tokens).toEqual([undefined, 'second'])
+    expect(clampPage(3, updated.total)).toBe(2)
+    expect(clampPage(1, updated.total)).toBe(1)
+  })
+
+  it('recovers when the current page disappears, including an empty directory', () => {
+    const previous = recordPage(pageTwo, 2, { ...first, next_token: 'third' })
+    for (const total of [2, 1, 0]) {
+      const updated = recordPage(previous, 3, { ...last, total_pages: total })
+      expect(clampPage(3, updated.total)).toBe(Math.max(1, total))
+      expect(updated.tokens).toHaveLength(Math.max(1, total))
+    }
+    expect(clampPage(3, null)).toBe(3)
+  })
+
   it('never attributes the previous page to a slow next request or a pending walk', () => {
     expect(settledPage(first, true, false)).toBeUndefined()
     expect(settledPage(first, false, true)).toBeUndefined()

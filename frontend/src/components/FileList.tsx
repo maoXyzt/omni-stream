@@ -1229,7 +1229,7 @@ export function FileList() {
   )
   const pager = (isMultiPage || listQuery.isPlaceholderData) && (
     <DirectoryPager
-      key={pageKey}
+      key={directoryKey}
       page={currentPage}
       total={totalPages}
       count={filteredEntries.length}
