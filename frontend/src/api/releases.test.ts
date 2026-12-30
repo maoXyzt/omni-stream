@@ -86,13 +86,33 @@ describe('persistent release cache', () => {
     const controller = setup()
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
     controller.abort()
-    await expect(latestRelease(controller.signal)).rejects.toThrow()
+    await expect(latestRelease(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetch).not.toHaveBeenCalled()
     expect(cachedRelease()).toBeUndefined()
     await expect(latestRelease(new AbortController().signal)).rejects.toThrow()
     vi.advanceTimersByTime(3600_000 - 1)
     expect(cachedRelease()).toBeNull()
     vi.advanceTimersByTime(1)
     expect(cachedRelease()).toBeUndefined()
+  })
+
+  it.each(['null', '42', '[]', 'false', '"invalid"', '{', '{}'])('ignores invalid cache value %s', raw => {
+    setup()
+    localStorage.setItem('omni-stream:github-release', raw)
+    expect(cachedRelease()).toBeUndefined()
+  })
+
+  it.each(['timeout', 'cancel'])('cleans up after an in-flight %s', async reason => {
+    const controller = setup()
+    vi.stubGlobal('fetch', vi.fn((_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+    })))
+    const pending = latestRelease(controller.signal)
+    if (reason === 'timeout') vi.advanceTimersByTime(6000)
+    else controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(vi.getTimerCount()).toBe(0)
+    expect(cachedRelease()).toBe(reason === 'timeout' ? null : undefined)
   })
 
   it('ignores malformed records and tolerates blocked storage', async () => {

@@ -153,11 +153,20 @@
   field.value = link
   document.querySelector('.share').hidden = false
   field.onclick = () => field.select()
-  document.querySelector('.share button').onclick = async () => {
+  // Keep this standalone page usable without the SPA or a secure context.
+  async function copyGuideLink() {
     try {
+      if (!navigator.clipboard?.writeText) return false
       await navigator.clipboard.writeText(link)
-      label.textContent = lang === 'en' ? 'Copied' : '已复制'
+      return true
     } catch {
+      return false
+    }
+  }
+  document.querySelector('.share button').onclick = async () => {
+    if (await copyGuideLink()) {
+      label.textContent = lang === 'en' ? 'Copied' : '已复制'
+    } else {
       field.focus()
       field.select()
       label.textContent = lang === 'en' ? 'Copy manually' : '请手动复制'

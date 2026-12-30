@@ -198,7 +198,6 @@ export function FileList() {
   const storagesQuery = useStorages()
   const serverInfo = useServerInfo()
   const version = serverInfo.data?.version
-  const [checkedManually, setCheckedManually] = useState(false)
   const release = useQuery({
     queryKey: ['github', 'latest-release'],
     initialData: cachedRelease,
@@ -211,7 +210,7 @@ export function FileList() {
     networkMode: 'always',
     retry: false,
   })
-  const checkFailed = checkedManually && release.isError && !release.isFetching
+  const checkFailed = !release.isFetching && (release.isError || release.data === null)
   const update = version && release.data && hasUpdate(version, release.data) ? release.data : null
   // Proactive token entry. Reads stay public in the default gated mode, so a
   // user with no token never hits a read 401 — this lets them enter the token
@@ -1321,7 +1320,7 @@ export function FileList() {
           <TooltipTrigger asChild>
             <Button asChild variant="ghost" size="icon" className="hidden text-muted-foreground sm:inline-flex">
               <a href="/docs" target="_blank" rel="noopener noreferrer" aria-label="Documentation">
-                <BookOpen className="size-4" />
+                <BookOpen />
               </a>
             </Button>
           </TooltipTrigger>
@@ -1636,7 +1635,6 @@ export function FileList() {
                         disabled={release.isFetching}
                         onSelect={(event) => {
                           event.preventDefault()
-                          setCheckedManually(true)
                           void release.refetch()
                         }}
                       >

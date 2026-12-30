@@ -46,8 +46,12 @@ export function cachedRelease(): string | null | undefined {
   try {
     const raw = localStorage.getItem(releaseKey)
     if (!raw) return undefined
-    const { checkedAt, tag } = JSON.parse(raw)
-    if (!Number.isFinite(checkedAt)) return undefined
+    const entry: unknown = JSON.parse(raw)
+    if (!entry || typeof entry !== 'object' || !('checkedAt' in entry) || !('tag' in entry)) {
+      return undefined
+    }
+    const { checkedAt, tag } = entry
+    if (typeof checkedAt !== 'number' || !Number.isFinite(checkedAt)) return undefined
     const age = Date.now() - checkedAt
     if (age < 0 || age >= (tag === null ? hour : 24 * hour)) return undefined
     if (tag === null) return null
@@ -66,20 +70,28 @@ function saveRelease(tag: string | null) {
 }
 
 export async function latestRelease(signal: AbortSignal): Promise<string> {
+  if (signal.aborted) throw new DOMException('Release check cancelled', 'AbortError')
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  signal.addEventListener('abort', cancel, { once: true })
+  const timeout = setTimeout(cancel, 6000)
   try {
-    const tag = await fetchRelease(signal)
+    const tag = await fetchRelease(controller.signal)
     saveRelease(tag)
     return tag
   } catch (error) {
     if (!signal.aborted) saveRelease(null)
     throw error
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', cancel)
   }
 }
 
 async function fetchRelease(signal: AbortSignal): Promise<string> {
   // The same-origin API client attaches OmniStream credentials. Never use it for GitHub.
   const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+    signal,
     cache: 'no-store',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
