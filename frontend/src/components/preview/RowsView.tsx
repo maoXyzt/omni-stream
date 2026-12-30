@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Loader2, RotateCw, Settings2 } from 'lucide-react'
+import { AlertCircle, Images, Loader2, RotateCw, Settings2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -18,6 +18,9 @@ import { shouldKeepPreviousRowsPage } from '@/lib/rows-view-ux'
 import { cn } from '@/lib/utils'
 import { PageControls } from '@/components/preview/PageControls'
 import { PartialInfoNotice } from '@/components/preview/PartialInfoNotice'
+import { detectImageFields, imageBase, readImageSetup, withImageSetup } from '@/lib/image-setup'
+import { ImageSetupDialog } from './ImageSetupDialog'
+import { CardImages } from './CardImages'
 import { DefaultRowCard } from './DefaultRowCard'
 import { RowCard, RowNode } from '@/components/preview/rows-render'
 import { RulesDialog } from '@/components/preview/rows-rules-dialog'
@@ -106,6 +109,16 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
   // automatically (it's part of the URL, not a hash), so file changes
   // don't need an explicit reset.
   const [searchParams, setSearchParams] = useSearchParams()
+  const [setup, setSetup] = useState<{ field?: string; value?: string } | null>(null)
+  const rawImages = searchParams.get('images')
+  const savedImages = useMemo(() => readImageSetup(rawImages), [rawImages])
+  const repair = (field: string, value?: string) => setSetup({ field, value })
+  const target = storagesData?.storages.find((s) => s.name === savedImages?.storage)
+  const images = savedImages && target?.valid ? {
+    fields: savedImages.fields,
+    base: imageBase(savedImages.root, target, fileKey, storage),
+    onRepair: repair,
+  } : undefined
   const pageIndex = readPageIndex(searchParams)
   const setPageIndex = useCallback(
     (next: number | ((prev: number) => number)) => {
@@ -213,6 +226,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
   const page = rowsQuery.data?.page
   const renderedPageIndex = rowsQuery.data?.pageIndex ?? pageIndex
   const rows = page?.rows ?? []
+  const detected = useMemo(() => detectImageFields(page?.rows ?? []), [page])
   const totalRows = knownTotal
   const diagnostics = page?.diagnostics ?? source.diagnostics
   // First-page-in-flight is the only state that warrants the skeleton; a
@@ -288,7 +302,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="contents md:flex md:flex-wrap md:items-center md:gap-2">
           {source.totalRows !== 0 && (pageCount !== 1 || hasMore || pageIndex > 0) && (
             <PageControls
               pageIndex={pageIndex}
@@ -301,18 +315,36 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
               onJump={(p) => setPageIndex(p)}
             />
           )}
-          <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>
-            <Settings2 className="size-4" />
-            Customize
-            {rules.length > 0 && (
-              <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
-                {rules.length}
-              </span>
-            )}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setSetup({})}
+              className={savedImages ? 'border-primary/50 text-primary' : undefined}
+              title={savedImages ? savedImages.storage + ' · ' + savedImages.root : 'Set up image fields'}>
+              <Images /> Images
+              {savedImages ? <span>{savedImages.fields.length}</span> : detected.length > 0 && (
+                <span className="text-xs text-muted-foreground">{detected.length} detected</span>
+              )}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>
+              <Settings2 className="size-4" />
+              Customize
+              {rules.length > 0 && (
+                <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+                  {rules.length}
+                </span>
+              )}
+            </Button>
+          </div>
         </div>
       </div>
 
+      {rawImages !== null && (!savedImages || (!storagesIsPending && !images)) && (
+        <Alert variant="destructive">
+          <AlertTitle>{savedImages ? 'Image storage unavailable' : 'Invalid image settings in this link'}</AlertTitle>
+          <AlertDescription>
+            <Button size="sm" variant="outline" onClick={() => setSetup({})}>Configure image root</Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {decodeError && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
@@ -374,6 +406,8 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
                   <DefaultRowCard
                     key={rowCardKey(storage, fileKey, absoluteIndex)}
                     index={absoluteIndex}
+                    images={images}
+                    onRepair={repair}
                     row={row}
                     ctx={renderCtx}
                   />
@@ -381,6 +415,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
               }
               return (
                 <RowCard key={absoluteIndex} index={absoluteIndex}>
+                  {images && <CardImages row={row} settings={images} />}
                   {rules.map((node, j) => (
                     <RowNode key={j} node={node} row={row} ctx={renderCtx} />
                   ))}
@@ -414,6 +449,23 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
         </div>
       </div>
 
+      {setup && (
+        <ImageSetupDialog
+          fileKey={fileKey}
+          source={storage ?? ''}
+          storages={storagesData?.storages ?? []}
+          rows={rows}
+          columns={columns.map((c) => c.name)}
+          detected={detected}
+          saved={savedImages}
+          repair={setup}
+          onClose={() => setSetup(null)}
+          onApply={(next) => {
+            setSearchParams((params) => withImageSetup(params, next), { replace: true })
+            setSetup(null)
+          }}
+        />
+      )}
       <RulesDialog
         open={dialogOpen}
         rules={rules}

@@ -302,6 +302,16 @@ input (unknown)
 
 ## 6. URL 存储
 
+图片快速配置独立使用 `images` 参数，值为通过 `URLSearchParams` 编码的 JSON。示例为解码后的内容：
+
+```json
+{"v":1,"fields":["file_name","mask"],"storage":"media","root":"/datasets/train/"}
+```
+
+`fields` 保存 1 至 32 个顶层字段原名，按字面值读取。所有字段共用一个存储和根目录。默认卡片优先展示选中字段的图片，其他字段仍可展开。若链接同时含有 `rows`，先展示快速配置的图片，再按原规则渲染。应用或重置图片配置保留当前 `page` 和 `rows`，规则编辑器也保留 `images`。无法解析的配置或不可用的存储会提示重新配置。接收者仍须具备对应存储的访问权限。
+
+高级规则沿用原有 URL 格式：
+
 ```
 ?rows = LZString.compressToEncodedURIComponent(JSON.stringify(canonicalNodes))
 ```

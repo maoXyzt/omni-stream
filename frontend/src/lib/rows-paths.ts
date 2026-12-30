@@ -192,10 +192,17 @@ export function resolveStorageKey(
   if (relative.length === 0) {
     return { ok: false, reason: 'empty path' }
   }
-  // Parent directory of the source file: drop the last slash-segment.
-  const parts = sourceFileKey.split('/').filter((s) => s.length > 0)
-  parts.pop()
-  const stack = parts
+  const resolved = resolveStorageDirectory(sourceFileKey, relative)
+  if (!resolved.ok) return resolved
+  if (!resolved.key) return { ok: false, reason: 'path resolves to storage root with no file' }
+  return resolved
+}
+
+// Directory selection also permits the storage root (the empty key).
+export function resolveStorageDirectory(sourceFileKey: string, relative: string): KeyResolution {
+  // A trailing slash anchors directly at a directory instead of its parent.
+  const directory = sourceFileKey.slice(0, sourceFileKey.lastIndexOf('/') + 1)
+  const stack = directory.split('/').filter(Boolean)
   for (const seg of relative.split('/')) {
     if (seg === '' || seg === '.') continue
     if (seg === '..') {
@@ -206,9 +213,6 @@ export function resolveStorageKey(
       continue
     }
     stack.push(seg)
-  }
-  if (stack.length === 0) {
-    return { ok: false, reason: 'path resolves to storage root with no file' }
   }
   return { ok: true, key: stack.join('/') }
 }

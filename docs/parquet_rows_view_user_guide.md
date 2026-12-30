@@ -2,6 +2,26 @@
 
 Rows View 将 Parquet、CSV、TSV、JSONL 或 JSON 对象数组中的每一行显示为卡片。规则决定要显示的列、显示方式和布局。
 
+## 快速配置图片
+
+例如，`train.jsonl` 在 `metadata` 存储中，`file_name` 列的值为 `000123.jpg`，实际图片在 `media` 存储的 `datasets/coco/train2017/` 目录。无需编辑规则：
+
+1. 点击 **Browse as cards** → **Images**。界面根据当前页的列名和样本值建议图片字段。确认选中了 `file_name`，也可以多选共享同一目录的字段。
+2. 在 **Storage** 选择 `media`。在 **Image root** 输入 `/datasets/coco/train2017/`，或者点击 **Browse**，进入目标目录后点击 **Use this directory**。
+3. 在 **Live preview** 核对样本图片和最终路径 `media:/datasets/coco/train2017/000123.jpg`。多选时可切换预览字段。点击 **Apply** 应用到所有页。加载失败时，点击卡片的 **Configure image root**，用出错的图片重新检查路径。
+4. 点击 **Copy link** 或复制地址栏链接。拥有相应访问权限的人打开链接即可还原页码、图片配置和已有规则。链接中包含字段名、存储名和目录，分享前请确认这些信息适合接收方。**Reset** 只移除图片配置，**Cancel** 放弃本次修改。
+
+图片根目录的含义：
+
+| Image root | 解析基准 |
+|---|---|
+| 留空、`./` 或普通相对目录 | 同一存储从数据文件所在目录开始，跨存储从目标存储根目录开始 |
+| `../images/` | 从上述基准向上一级进入 images，不允许越过存储根目录 |
+| `/images/` | 目标存储根目录下的 images，包含 LocalFS 存储 |
+| `s3://bucket/images/` | 按所选 S3 存储的桶配置解析 |
+
+字段可以是路径字符串、含 `path`、`uri`、`url` 或 `src` 的对象，也可以是这些值的数组。字段中的绝对路径或 S3 URI 使用自身位置。快速配置中的外部 HTTP(S) 图片需点击 **Load external image** 才会请求。已有高级规则的路径语义不变。
+
 ## 在哪里粘贴规则
 
 1. 打开数据文件，点击 **Browse as cards**。没有自定义规则时，页面直接显示默认卡片，每行先显示前 8 个字段。点击 **Show … more fields** 展开其余字段。对于识别出的媒体或 Markdown 字段，点击对应的 **Preview** 按钮再加载内容。
