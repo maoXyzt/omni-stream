@@ -37,14 +37,9 @@ pub struct AppState {
   /// The SPA uses (auth_enabled, public_read) to decide when to prompt for a
   /// token: never under `public_read` for browsing, only when a write 401s.
   public_read: bool,
-  /// True only when all three hold: built with `--features duckdb`,
-  /// `[sql].enabled`, and `auth.enabled`. Always false in non-duckdb builds.
   sql_enabled: bool,
-  /// Caches the httpfs probe result for 30 s so repeated `/api/server`
-  /// requests (multi-tab, monitoring) pay only a mutex lock on cache hits.
-  /// Absent in non-duckdb builds.
-  #[cfg(feature = "duckdb")]
-  httpfs_probe_cache: Arc<crate::sql::probe::ProbeCache>,
+  pub(crate) lance: Option<crate::plugins::Worker>,
+  pub(crate) httpfs_ready: Arc<crate::plugins::duckdb::HttpfsStatus>,
 }
 
 impl AppState {
@@ -68,12 +63,16 @@ impl AppState {
       auth_enabled,
       public_read,
       sql_enabled,
-      #[cfg(feature = "duckdb")]
-      httpfs_probe_cache: Arc::new(crate::sql::probe::ProbeCache::new(None)),
+      lance: None,
+      httpfs_ready: Arc::default(),
     }
   }
 
-  #[cfg(feature = "duckdb")]
+  pub fn with_lance(mut self, worker: Option<crate::plugins::Worker>) -> Self {
+    self.lance = worker;
+    self
+  }
+
   pub fn sql_enabled(&self) -> bool {
     self.sql_enabled
   }
@@ -87,6 +86,11 @@ impl AppState {
       .map(str::trim)
       .filter(|s| !s.is_empty())
       .unwrap_or_else(|| self.default_name.as_str());
+    self.entry_by_name(key)
+  }
+
+  /// Look up an already resolved storage name without trimming or defaulting it.
+  pub(crate) fn entry_by_name(&self, key: &str) -> Result<&NamedBackend, AppError> {
     if let Some(nb) = self.backends.get(key) {
       return Ok(nb);
     }
@@ -224,7 +228,7 @@ pub struct ServerInfo {
   /// meaningful when `auth_enabled`. The SPA prompts for a token lazily (on a
   /// write 401) when this is true, and up-front when it's false.
   pub public_read: bool,
-  /// Whether `POST /api/query` is live (duckdb build + [sql] enabled +
+  /// Whether `POST /api/query` is live (DuckDB plugin + [sql] enabled +
   /// auth on). The SPA hides the SQL editor entry point when false.
   pub sql_enabled: bool,
   pub lance_enabled: bool,
@@ -235,46 +239,23 @@ pub struct ServerInfo {
   /// affordance (edit / new file / delete / rename) when false. Writes still
   /// require the bearer token at request time regardless of this flag.
   pub write_enabled: bool,
-  /// Whether the DuckDB `httpfs` extension can be loaded — the prerequisite
-  /// for running SQL against S3 storages. `None` when `sql_enabled` is false
-  /// (non-duckdb build or SQL disabled); `Some(true/false)` is the result of
-  /// a real-time probe (`INSTALL httpfs; LOAD httpfs;`) run on each request.
-  /// The SPA shows a warning when this is `Some(false)` and the active
-  /// storage is S3, so the user learns about the missing extension before
-  /// their first query fails.
+  /// Last S3 SQL connection's extension status. Unknown until first use.
   pub httpfs_ready: Option<bool>,
 }
 
-// Unlike pure read handlers (list, stat, proxy), server_info_handler may
-// block up to PROBE_TIMEOUT_SECS when the httpfs cache is cold, so tracing
-// the request lifecycle is worth the overhead.
+// Reporting capabilities must never launch a worker or install extensions.
 #[tracing::instrument(skip_all)]
 pub async fn server_info_handler(State(state): State<AppState>) -> Json<ServerInfo> {
-  // Probe httpfs availability when SQL is live. The probe opens a fresh
-  // in-memory DuckDB connection and executes `INSTALL httpfs; LOAD httpfs;`,
-  // which is fast (~10 ms) once the extension is cached in ~/.duckdb.
-  // A 5-second watchdog ensures offline deployments don't stall the response.
-  // Gated on the `duckdb` feature at compile time so non-duckdb builds never
-  // link against the extension machinery.
-  #[cfg(feature = "duckdb")]
-  let httpfs_ready: Option<bool> = if state.sql_enabled {
-    Some(crate::sql::probe::probe_httpfs_cached(&state.httpfs_probe_cache).await)
-  } else {
-    None
-  };
-  #[cfg(not(feature = "duckdb"))]
-  let httpfs_ready: Option<bool> = None;
-
   Json(ServerInfo {
     hostname: state.hostname.as_str().to_string(),
     version: env!("CARGO_PKG_VERSION"),
     auth_enabled: state.auth_enabled,
     public_read: state.public_read,
     sql_enabled: state.sql_enabled,
-    lance_enabled: cfg!(feature = "lance"),
+    lance_enabled: state.lance.is_some(),
     transcode_enabled: state.transcode.is_some(),
     write_enabled: state.write_enabled(),
-    httpfs_ready,
+    httpfs_ready: state.httpfs_ready.get(),
   })
 }
 
@@ -860,6 +841,9 @@ struct Asset;
 
 pub async fn static_handler(uri: Uri) -> Response {
   let raw = uri.path().trim_start_matches('/');
+  if raw == "api" || raw.starts_with("api/") {
+    return AppError::NotFound("unknown API endpoint".into()).into_response();
+  }
   let path = if raw.is_empty() { "index.html" } else { raw };
 
   if let Some(content) = Asset::get(path) {
@@ -1114,7 +1098,6 @@ mod tests {
         name: name.to_string(),
         r#type: crate::config::StorageType::Local,
         backend: Arc::new(StubBackend::new(0, 1)),
-        #[cfg(feature = "lance")]
         config: crate::config::StorageConfig {
           name: name.to_owned(),
           r#type: crate::config::StorageType::Local,

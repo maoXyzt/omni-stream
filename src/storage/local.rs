@@ -12,11 +12,46 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio_util::io::ReaderStream;
 
 use super::{
-  FileEntry, FileMeta, GetOptions, ListResult, PutOptions, StorageBackend, StorageResponse,
+  FileEntry, FileMeta, GetOptions, ListResult, PutOptions, StagedConversion, StorageBackend,
+  StorageResponse,
 };
 use crate::error::AppError;
 
 const LIST_PAGE_SIZE: usize = 1000;
+const CONVERSION_PREFIX: &str = ".omni-convert-";
+
+/// Called on the blocking pool. Set Unix permissions at creation time.
+pub(crate) fn private_tempdir(parent: &Path, prefix: &str) -> std::io::Result<tempfile::TempDir> {
+  let mut builder = tempfile::Builder::new();
+  builder.prefix(prefix);
+  #[cfg(unix)]
+  {
+    use std::os::unix::fs::PermissionsExt;
+    builder.permissions(std::fs::Permissions::from_mode(0o700));
+  }
+  builder.tempdir_in(parent)
+}
+
+fn is_staging_name(name: &OsStr) -> bool {
+  // Check case variants too on case-insensitive volumes.
+  name
+    .as_encoded_bytes()
+    .get(..CONVERSION_PREFIX.len())
+    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(CONVERSION_PREFIX.as_bytes()))
+}
+
+fn contains_staging(path: &Path) -> bool {
+  path
+    .components()
+    .any(|part| is_staging_name(part.as_os_str()))
+}
+
+fn reject_staging(path: &Path) -> Result<(), AppError> {
+  if contains_staging(path) {
+    return Err(AppError::NotFound("file not found".into()));
+  }
+  Ok(())
+}
 
 /// Safely join a storage-relative `key` onto `root`, rejecting `..` and other
 /// path components that would escape the root directory. Shared by
@@ -26,6 +61,7 @@ pub(crate) fn safe_join(root: &Path, key: &str) -> Result<PathBuf, AppError> {
   let mut full = root.to_path_buf();
   for component in Path::new(trimmed).components() {
     match component {
+      Component::Normal(c) if is_staging_name(c) => return Err(AppError::NotFound(key.into())),
       Component::Normal(c) => full.push(c),
       Component::CurDir => {}
       // Reject ParentDir / RootDir / Prefix to prevent escaping the root.
@@ -152,6 +188,7 @@ impl LocalFsBackend {
       let member_path = storage.join(member_key);
       let scope = std::fs::canonicalize(&scope_path)?;
       let member = std::fs::canonicalize(&member_path)?;
+      reject_staging(&member)?;
       if !scope.starts_with(&storage)
         || !member.starts_with(&scope)
         || (!follow && (scope_path != scope || member_path != member))
@@ -283,7 +320,7 @@ impl LocalFsBackend {
   /// directory. Pulled out because both `list_files` and `list_files_walking`
   /// need the same pre-flight check before they touch the cache or scan.
   async fn validate_dir(&self, prefix: &str) -> Result<PathBuf, AppError> {
-    let dir_path = self.resolve(prefix)?;
+    let dir_path = self.resolve(prefix).await?;
     let metadata = self.leaf_metadata(&dir_path, prefix).await?;
     if !metadata.is_dir() {
       return Err(AppError::Unsupported(format!("not a directory: {prefix}")));
@@ -306,10 +343,19 @@ impl LocalFsBackend {
     let mut read = fs::read_dir(dir_path).await?;
     while let Some(entry) = read.next_entry().await? {
       let entry_path = entry.path();
-      if self.hide_dot_entries && entry_path.file_name().is_some_and(starts_with_dot) {
+      if entry_path.file_name().is_some_and(|name| {
+        is_staging_name(name) || (self.hide_dot_entries && starts_with_dot(name))
+      }) {
         continue;
       }
       let (is_dir, is_symlink) = self.quick_is_dir(&entry, &entry_path).await?;
+      if is_symlink
+        && fs::canonicalize(&entry_path)
+          .await
+          .is_ok_and(|target| contains_staging(&target))
+      {
+        continue;
+      }
       let key = self.relative_key(&entry_path, is_dir);
       keys.push((key, is_dir, is_symlink));
     }
@@ -361,8 +407,32 @@ impl LocalFsBackend {
     Ok(out)
   }
 
-  fn resolve(&self, path: &str) -> Result<PathBuf, AppError> {
-    self.resolve_at(&self.root, path)
+  async fn resolve(&self, path: &str) -> Result<PathBuf, AppError> {
+    let full = self.resolve_at(&self.root, path)?;
+    // New files can be created below a directory symlink. Check the nearest
+    // existing ancestor even when the destination itself does not exist.
+    for ancestor in full.ancestors() {
+      match fs::canonicalize(ancestor).await {
+        Ok(target) => {
+          reject_staging(&target)?;
+          break;
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+        // A no-follow operation needs the link itself, even if its target
+        // loops. Still validate the parent and any resolvable staging alias.
+        Err(_)
+          if !self.follow_symlinks
+            && ancestor == full
+            && fs::symlink_metadata(ancestor)
+              .await
+              .is_ok_and(|m| m.is_symlink()) =>
+        {
+          continue;
+        }
+        Err(err) => return Err(err.into()),
+      }
+    }
+    Ok(full)
   }
 
   fn resolve_at(&self, root: &Path, path: &str) -> Result<PathBuf, AppError> {
@@ -481,8 +551,252 @@ fn temp_name() -> String {
   format!(".omni-tmp-{}-{}", std::process::id(), nanos)
 }
 
+struct LocalConversion {
+  dir: tempfile::TempDir,
+  path: PathBuf,
+  destination: PathBuf,
+  overwrite: bool,
+  cache: Arc<ListingCache>,
+  prefix: String,
+}
+
+fn check_destination(path: &Path) -> Result<(), AppError> {
+  match std::fs::symlink_metadata(path) {
+    Ok(meta) if meta.is_file() => Ok(()),
+    Ok(_) => Err(AppError::InvalidPath(
+      "conversion output must be a regular file".into(),
+    )),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+    Err(e) => Err(e.into()),
+  }
+}
+
+#[async_trait]
+impl StagedConversion for LocalConversion {
+  fn path(&self) -> &Path {
+    &self.path
+  }
+
+  async fn finish(self: Box<Self>, publish: bool) -> Result<(), AppError> {
+    tokio::task::spawn_blocking(move || {
+      let result = if publish { self.publish() } else { Ok(()) };
+      if let Err(e) = self.dir.close() {
+        tracing::warn!(kind = ?e.kind(), "failed to clean conversion staging directory");
+      }
+      self.cache.invalidate(&self.prefix);
+      result
+    })
+    .await
+    .map_err(|_| AppError::Backend("conversion cleanup task failed".into()))?
+  }
+}
+
+// Keep the same inode across publishers, including when directory permissions
+// change. Removing this file on unlock would split existing and new waiters.
+#[cfg(unix)]
+const PUBLICATION_LOCK: &str = ".omni-convert-lock";
+
+/// Opening a known child needs search permission, not a directory listing.
+/// Never truncate or follow a pre-existing entry. All callers use the blocking pool.
+#[cfg(unix)]
+fn open_publication_lock(destination: &Path) -> std::io::Result<std::fs::File> {
+  use rustix::fs::{Mode, OFlags, open};
+  use std::os::unix::fs::MetadataExt;
+  let parent = destination
+    .parent()
+    .ok_or(std::io::ErrorKind::InvalidInput)?;
+  let file = std::fs::File::from(open(
+    parent.join(PUBLICATION_LOCK),
+    OFlags::RDONLY
+      | OFlags::CREATE
+      | OFlags::CLOEXEC
+      | OFlags::NOFOLLOW
+      | OFlags::NONBLOCK
+      | OFlags::NOCTTY,
+    Mode::from_raw_mode(0o644),
+  )?);
+  let meta = file.metadata()?;
+  if !meta.is_file() || meta.nlink() != 1 {
+    return Err(std::io::ErrorKind::InvalidInput.into());
+  }
+  Ok(file)
+}
+
+fn publication_lock(destination: &Path) -> std::io::Result<Option<std::fs::File>> {
+  #[cfg(unix)]
+  {
+    let lock = open_publication_lock(destination)?;
+    match lock.lock_shared() {
+      Ok(()) => Ok(Some(lock)),
+      // Native atomic publication can still run without the copy fallback.
+      Err(e) if e.kind() == std::io::ErrorKind::Unsupported => Ok(None),
+      Err(e) => Err(e),
+    }
+  }
+  #[cfg(not(unix))]
+  {
+    let _ = destination;
+    Ok(None)
+  }
+}
+
+fn publish_rename(from: &Path, to: &Path) -> std::io::Result<()> {
+  let _guard = publication_lock(to)?;
+  std::fs::rename(from, to)
+}
+
+async fn publish_file(from: PathBuf, to: PathBuf) -> Result<(), AppError> {
+  tokio::task::spawn_blocking(move || publish_rename(&from, &to))
+    .await
+    .map_err(|_| AppError::Backend("file publication task failed".into()))??;
+  Ok(())
+}
+
+impl LocalConversion {
+  fn publish(&self) -> Result<(), AppError> {
+    if !std::fs::symlink_metadata(&self.path)?.is_file() {
+      return Err(AppError::InvalidPath("invalid staged output".into()));
+    }
+    if self.overwrite {
+      check_destination(&self.destination)?;
+      publish_rename(&self.path, &self.destination)?;
+    } else {
+      self.publish_noclobber().map_err(|err| {
+        if err.kind() == std::io::ErrorKind::AlreadyExists {
+          AppError::Conflict("conversion output already exists".into())
+        } else {
+          AppError::Io(err)
+        }
+      })?;
+    }
+    Ok(())
+  }
+
+  fn publish_noclobber(&self) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    // Prefer exclusive rename. tempfile also tries hard links when the
+    // kernel lacks exclusive rename, but some mounts return EOPNOTSUPP.
+    let guard = publication_lock(&self.destination)?;
+    let staged = tempfile::TempPath::try_from_path(&self.path)?;
+    let Err(err) = staged.persist_noclobber(&self.destination) else {
+      return Ok(());
+    };
+    match err.error.kind() {
+      ErrorKind::Unsupported => match std::fs::hard_link(&err.path, &self.destination) {
+        Ok(()) => return Ok(()),
+        Err(e)
+          if matches!(
+            e.kind(),
+            ErrorKind::Unsupported | ErrorKind::PermissionDenied
+          ) => {}
+        Err(e) => return Err(e),
+      },
+      // Some filesystems report EPERM when hard links are unsupported.
+      ErrorKind::PermissionDenied => {}
+      _ => return Err(err.error),
+    }
+    // exFAT can lack both primitives. Only copy after the worker succeeds.
+    // create_new arbitrates concurrent writers without a check/rename race.
+    copy_exclusive(std::fs::File::open(&err.path)?, &self.destination, guard)
+  }
+}
+
+/// Runs on the blocking pool. Readers may see the copy in progress on
+/// filesystems without atomic no-clobber publication.
+fn copy_exclusive(
+  mut input: impl std::io::Read,
+  destination: &Path,
+  guard: Option<std::fs::File>,
+) -> std::io::Result<()> {
+  let lock = guard.ok_or_else(|| {
+    std::io::Error::new(
+      std::io::ErrorKind::Unsupported,
+      "exclusive copy requires publication locking for safe cleanup",
+    )
+  })?;
+  // Some mounts allow shared locks on a read-only file descriptor
+  // but cannot grant the exclusive lock required for cleanup. Check first.
+  lock.unlock()?;
+  lock.lock()?;
+  let mut output = std::fs::File::create_new(destination)?;
+  // Do not block unrelated publications while streaming.
+  lock.unlock()?;
+  let result = std::io::copy(&mut input, &mut output).and_then(|_| output.sync_all());
+  #[cfg(unix)]
+  if result.is_err()
+    && let Err(e) = cleanup_failed_copy(&lock, &output, destination)
+  {
+    tracing::warn!(kind = ?e.kind(), "failed to clean up incomplete conversion copy");
+  }
+  result
+}
+
+#[cfg(unix)]
+fn cleanup_failed_copy(
+  lock: &std::fs::File,
+  output: &std::fs::File,
+  destination: &Path,
+) -> std::io::Result<()> {
+  use std::os::unix::fs::MetadataExt;
+  // A replacement may have won during the unlocked copy. Recheck under
+  // the same publication lock that guards rename, link and exclusive create.
+  lock.lock()?;
+  let file = output.metadata()?;
+  let current = match std::fs::symlink_metadata(destination) {
+    Ok(meta) => meta,
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+    Err(e) => return Err(e),
+  };
+  if (file.dev(), file.ino()) == (current.dev(), current.ino()) {
+    std::fs::remove_file(destination)?;
+  }
+  Ok(())
+}
+
 #[async_trait]
 impl StorageBackend for LocalFsBackend {
+  async fn stage_conversion(
+    &self,
+    key: &str,
+    overwrite: bool,
+  ) -> Result<Box<dyn StagedConversion>, AppError> {
+    // SQL has its own visibility policy, including hidden directories.
+    let root = self.root.clone();
+    let destination = safe_join(&root, key)?;
+    let cache = self.cache.clone();
+    let prefix = parent_prefix(key);
+    let stage = tokio::task::spawn_blocking(move || -> Result<_, AppError> {
+      let parent = destination
+        .parent()
+        .ok_or_else(|| AppError::InvalidPath("missing output directory".into()))?
+        .canonicalize()?;
+      reject_staging(&parent)?;
+      if !parent.starts_with(root.canonicalize()?) {
+        return Err(AppError::InvalidPath(
+          "output directory outside storage".into(),
+        ));
+      }
+      let destination = parent.join(
+        destination
+          .file_name()
+          .ok_or_else(|| AppError::InvalidPath("missing output filename".into()))?,
+      );
+      check_destination(&destination)?;
+      let dir = private_tempdir(&parent, CONVERSION_PREFIX)?;
+      Ok(LocalConversion {
+        path: dir.path().join("output.parquet"),
+        dir,
+        destination,
+        overwrite,
+        cache,
+        prefix,
+      })
+    })
+    .await
+    .map_err(|_| AppError::Backend("conversion staging task failed".into()))??;
+    Ok(Box::new(stage))
+  }
+
   #[cfg(feature = "lance")]
   async fn check_read_scope(&self, root: &str, member: &str) -> Result<(), AppError> {
     let storage_root = fs::canonicalize(&self.root).await?;
@@ -490,6 +804,7 @@ impl StorageBackend for LocalFsBackend {
     let member_key = self.resolve_at(&storage_root, member)?;
     let dataset = fs::canonicalize(&dataset_key).await?;
     let path = fs::canonicalize(&member_key).await?;
+    reject_staging(&path)?;
     if !dataset.starts_with(&storage_root)
       || !path.starts_with(&dataset)
       || (!self.follow_symlinks && (dataset != dataset_key || path != member_key))
@@ -596,7 +911,7 @@ impl StorageBackend for LocalFsBackend {
   }
 
   async fn stat(&self, path: &str) -> Result<FileMeta, AppError> {
-    let full = self.resolve(path)?;
+    let full = self.resolve(path).await?;
     let metadata = self.leaf_metadata(&full, path).await?;
 
     let is_dir = metadata.is_dir();
@@ -625,7 +940,7 @@ impl StorageBackend for LocalFsBackend {
     body: Bytes,
     opts: PutOptions,
   ) -> Result<FileMeta, AppError> {
-    let full = self.resolve(path)?;
+    let full = self.resolve(path).await?;
 
     // Inspect any existing entry with lstat (never follow): writing *through*
     // a symlink could land outside the root, so a symlink at the target is
@@ -681,9 +996,9 @@ impl StorageBackend for LocalFsBackend {
       let _ = fs::remove_file(&tmp).await;
       return Err(AppError::Io(e));
     }
-    if let Err(e) = fs::rename(&tmp, &full).await {
+    if let Err(e) = publish_file(tmp.clone(), full).await {
       let _ = fs::remove_file(&tmp).await;
-      return Err(AppError::Io(e));
+      return Err(e);
     }
 
     self.cache.invalidate(&parent_prefix(path));
@@ -691,7 +1006,7 @@ impl StorageBackend for LocalFsBackend {
   }
 
   async fn delete_file(&self, path: &str) -> Result<(), AppError> {
-    let full = self.resolve(path)?;
+    let full = self.resolve(path).await?;
     let meta = match fs::symlink_metadata(&full).await {
       Ok(m) => m,
       Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -716,8 +1031,8 @@ impl StorageBackend for LocalFsBackend {
   }
 
   async fn move_file(&self, from: &str, to: &str, opts: PutOptions) -> Result<FileMeta, AppError> {
-    let from_full = self.resolve(from)?;
-    let to_full = self.resolve(to)?;
+    let from_full = self.resolve(from).await?;
+    let to_full = self.resolve(to).await?;
 
     let from_meta = match fs::symlink_metadata(&from_full).await {
       Ok(m) => m,
@@ -763,7 +1078,7 @@ impl StorageBackend for LocalFsBackend {
     if let Some(parent) = to_full.parent() {
       fs::create_dir_all(parent).await?;
     }
-    fs::rename(&from_full, &to_full).await?;
+    publish_file(from_full, to_full).await?;
 
     self.cache.invalidate(&parent_prefix(from));
     self.cache.invalidate(&parent_prefix(to));
@@ -991,6 +1306,44 @@ mod tests {
       Err(AppError::NotFound(_))
     ));
     fs::remove_dir_all(dir).await.unwrap();
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn no_follow_stats_leaf_links_and_refuses_mutation_even_for_loops() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = LocalFsBackend::new(dir.path(), false, false);
+    seed_files(dir.path(), &["target"]);
+    for (name, target) in [("loop", "loop"), ("link", "target")] {
+      let path = dir.path().join(name);
+      fs::symlink(target, &path).await.unwrap();
+      let link = fs::symlink_metadata(&path).await.unwrap();
+      assert_eq!(backend.stat(name).await.unwrap().size, link.len());
+      assert!(matches!(
+        backend
+          .put_file(name, Bytes::new(), PutOptions::default())
+          .await,
+        Err(AppError::Forbidden(_))
+      ));
+      assert!(matches!(
+        backend.delete_file(name).await,
+        Err(AppError::Forbidden(_))
+      ));
+      assert_eq!(fs::read_link(&path).await.unwrap(), Path::new(target));
+    }
+    let stage = backend
+      .stage_conversion("data.parquet", false)
+      .await
+      .unwrap();
+    fs::write(stage.path(), b"partial").await.unwrap();
+    fs::symlink(stage.path(), dir.path().join("alias"))
+      .await
+      .unwrap();
+    assert!(matches!(
+      backend.stat("alias").await,
+      Err(AppError::NotFound(_))
+    ));
+    stage.finish(false).await.unwrap();
   }
 
   #[cfg(unix)]
@@ -1358,6 +1711,271 @@ mod tests {
       .await
       .expect_err("should reject ..");
     assert!(matches!(err, AppError::InvalidPath(_)));
+  }
+
+  #[tokio::test]
+  async fn staging_is_private_even_when_dot_entries_are_visible() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = LocalFsBackend::new(dir.path(), true, false);
+    seed_files(dir.path(), &[".notes"]);
+    let stage = backend
+      .stage_conversion("data.parquet", false)
+      .await
+      .unwrap();
+    fs::write(stage.path(), b"partial").await.unwrap();
+    let folder = stage
+      .path()
+      .parent()
+      .unwrap()
+      .file_name()
+      .unwrap()
+      .to_str()
+      .unwrap();
+    #[cfg(unix)]
+    fs::symlink(folder, dir.path().join("alias")).await.unwrap();
+
+    for page in [
+      backend.list_files("", None).await.unwrap(),
+      backend.list_files_walking("", None, 0).await.unwrap(),
+    ] {
+      assert_eq!(page.entries.len(), 1);
+      assert_eq!(page.entries[0].key, ".notes");
+    }
+    assert!(
+      backend
+        .get_file(".notes", GetOptions::default())
+        .await
+        .is_ok()
+    );
+    for prefix in [
+      folder,
+      #[cfg(unix)]
+      "alias",
+    ] {
+      let key = format!("{prefix}/output.parquet");
+      assert!(matches!(
+        backend.list_files(prefix, None).await,
+        Err(AppError::NotFound(_))
+      ));
+      assert!(matches!(
+        backend.stat(&key).await,
+        Err(AppError::NotFound(_))
+      ));
+      assert!(matches!(
+        backend.get_file(&key, GetOptions::default()).await,
+        Err(AppError::NotFound(_))
+      ));
+      assert!(matches!(
+        backend.delete_file(&key).await,
+        Err(AppError::NotFound(_))
+      ));
+      assert!(matches!(
+        backend.move_file(&key, "leak", PutOptions::default()).await,
+        Err(AppError::NotFound(_))
+      ));
+      let new_key = format!("{prefix}/sub/new");
+      assert!(matches!(
+        backend
+          .put_file(&new_key, Bytes::new(), PutOptions::default())
+          .await,
+        Err(AppError::NotFound(_))
+      ));
+    }
+    assert_eq!(fs::read(stage.path()).await.unwrap(), b"partial");
+    stage.finish(false).await.unwrap();
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn publish_into_write_only_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let uploads = root.path().join("uploads");
+    std::fs::create_dir(&uploads).unwrap();
+    std::fs::set_permissions(&uploads, std::fs::Permissions::from_mode(0o300)).unwrap();
+    let backend = LocalFsBackend::new(root.path(), true, false);
+    seed_files(root.path(), &["source"]);
+    let put = backend
+      .put_file(
+        "uploads/new",
+        Bytes::from_static(b"new"),
+        PutOptions::default(),
+      )
+      .await;
+    let moved = backend
+      .move_file("source", "uploads/moved", PutOptions::default())
+      .await;
+    let convert = async {
+      let stage = backend
+        .stage_conversion("uploads/out.parquet", false)
+        .await?;
+      fs::write(stage.path(), b"converted").await?;
+      stage.finish(true).await
+    }
+    .await;
+    // Restore directory listing before assertions so TempDir can clean up on failure.
+    std::fs::set_permissions(&uploads, std::fs::Permissions::from_mode(0o700)).unwrap();
+    put.expect("upload without read access");
+    moved.expect("move without read access");
+    convert.expect("conversion without read access");
+    assert_eq!(std::fs::read(uploads.join("new")).unwrap(), b"new");
+    assert_eq!(std::fs::read(uploads.join("moved")).unwrap(), b"x");
+    assert_eq!(
+      std::fs::read(uploads.join("out.parquet")).unwrap(),
+      b"converted"
+    );
+    assert_eq!(
+      backend
+        .list_files("uploads/", None)
+        .await
+        .unwrap()
+        .entries
+        .len(),
+      3
+    );
+  }
+
+  #[tokio::test]
+  async fn conversion_publishes_once_and_invalidates_listing() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = LocalFsBackend::new(dir.path(), true, true);
+    assert!(
+      backend
+        .list_files("", None)
+        .await
+        .unwrap()
+        .entries
+        .is_empty()
+    );
+    let key = "data.parquet";
+    let first = backend.stage_conversion(key, false).await.unwrap();
+    let second = backend.stage_conversion(key, false).await.unwrap();
+    fs::write(first.path(), b"first").await.unwrap();
+    fs::write(second.path(), b"second").await.unwrap();
+    first.finish(true).await.unwrap();
+    assert!(matches!(
+      second.finish(true).await,
+      Err(AppError::Conflict(_))
+    ));
+    assert_eq!(fs::read(dir.path().join(key)).await.unwrap(), b"first");
+    assert_eq!(backend.list_files("", None).await.unwrap().entries.len(), 1);
+    let replacement = backend.stage_conversion(key, true).await.unwrap();
+    fs::write(replacement.path(), b"new").await.unwrap();
+    replacement.finish(true).await.unwrap();
+    assert_eq!(fs::read(dir.path().join(key)).await.unwrap(), b"new");
+    // macOS may add an AppleDouble sidecar on exFAT. Check the job
+    // directories directly instead of counting unrelated directory entries.
+    assert!(!std::fs::read_dir(dir.path()).unwrap().any(|entry| {
+      let entry = entry.unwrap();
+      entry.file_type().unwrap().is_dir() && is_staging_name(&entry.file_name())
+    }));
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn publication_lock_rejects_symlinks_and_special_files() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    let output = root.path().join("output");
+    let lock = root.path().join(PUBLICATION_LOCK);
+    let target = root.path().join("other");
+    std::fs::write(&target, b"untouched").unwrap();
+    symlink(&target, &lock).unwrap();
+    assert!(publication_lock(&output).is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), b"untouched");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::hard_link(&target, &lock).unwrap();
+    assert!(publication_lock(&output).is_err());
+    std::fs::remove_file(&lock).unwrap();
+    assert!(
+      std::process::Command::new("mkfifo")
+        .arg(&lock)
+        .status()
+        .unwrap()
+        .success()
+    );
+    assert!(publication_lock(&output).is_err());
+  }
+
+  #[test]
+  fn exclusive_copy_requires_cleanup_coordination_before_creating_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("output");
+    let error = copy_exclusive(&b"data"[..], &path, None).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
+    assert!(!path.exists());
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn failed_copy_waits_for_publication_and_preserves_replacement() {
+    use std::sync::mpsc;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("output");
+    let partial = std::fs::File::create_new(&path).unwrap();
+    let replacement = dir.path().join("replacement");
+    std::fs::write(&replacement, b"complete").unwrap();
+
+    // Hold the publisher's shared lock across the rename. Without cleanup's
+    // exclusive lock the failed writer would unlink the destination here.
+    let publisher = publication_lock(&path).unwrap().unwrap();
+    let lock = open_publication_lock(&path).unwrap();
+    let (started, ready) = mpsc::channel();
+    let (done, finished) = mpsc::channel();
+    std::thread::scope(|scope| {
+      let destination = &path;
+      scope.spawn(move || {
+        started.send(()).unwrap();
+        let result = cleanup_failed_copy(&lock, &partial, destination);
+        done.send(result).unwrap();
+      });
+      ready.recv().unwrap();
+      let pending = finished.recv_timeout(Duration::from_millis(100));
+      let publish = std::fs::rename(&replacement, &path);
+      drop(publisher);
+      assert!(matches!(pending, Err(mpsc::RecvTimeoutError::Timeout)));
+      publish.unwrap();
+      finished.recv().unwrap().unwrap();
+    });
+    assert_eq!(std::fs::read(path).unwrap(), b"complete");
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn exclusive_copy_cleans_up_failures_and_preserves_competing_output() {
+    struct Broken;
+    impl std::io::Read for Broken {
+      fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("read failed"))
+      }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("data.parquet");
+    let partial = std::io::Read::chain(&b"partial"[..], Broken);
+    assert!(copy_exclusive(partial, &output, publication_lock(&output).unwrap()).is_err());
+    assert!(!output.exists());
+    copy_exclusive(&b"first"[..], &output, publication_lock(&output).unwrap()).unwrap();
+    let conflict =
+      copy_exclusive(&b"second"[..], &output, publication_lock(&output).unwrap()).unwrap_err();
+    assert_eq!(conflict.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(std::fs::read(output).unwrap(), b"first");
+  }
+
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn conversion_rejects_symlink_outputs_and_outside_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let backend = LocalFsBackend::new(dir.path(), true, true);
+    std::os::unix::fs::symlink(other.path(), dir.path().join("outside")).unwrap();
+    std::os::unix::fs::symlink(other.path().join("x"), dir.path().join("out.parquet")).unwrap();
+    for key in ["outside/out.parquet", "out.parquet", "../out.parquet"] {
+      assert!(matches!(
+        backend.stage_conversion(key, true).await,
+        Err(AppError::InvalidPath(_))
+      ));
+    }
   }
 
   #[tokio::test]

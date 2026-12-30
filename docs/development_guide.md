@@ -1,19 +1,23 @@
 # OmniStream 开发指南
 
-面向需要从源码构建、或参与前后端开发的同学。仅安装与使用请看仓库根目录的 [README.md](../README.md)；发版流程见 [how_to_release.md](how_to_release.md)。
+面向需要从源码构建、或参与前后端开发的同学。仅安装与使用请看仓库根目录的 [中文入门指南](../README-zh.md)；发版流程见 [how_to_release.md](how_to_release.md)。
 
 ## 1. 环境要求
 
 - **Rust 1.91+**（Cargo edition `2024`；MSRV 跟随依赖逐步抬升，详见 `Cargo.toml` 的 `rust-version`）
-- **Node v24.15.0**（`frontend/.node-version` 已声明，建议用 `fnm` 自动切换）
+- **Node v24.15.0**（`frontend/.node-version` 已声明，使用 `start.sh` 构建或启动前端时必须安装并初始化 `fnm`）
 - **pnpm 10.18.3**（`frontend/package.json` 的 `packageManager` 字段锁定，corepack 或 `npm i -g pnpm@10` 都行）
+
+构建 Lance 插件需要 Protocol Buffers 编译器（`protoc`），构建 DuckDB 插件需要 C++ 编译器。`./start.sh run` 会同时构建这两个插件。仅构建核心服务可按第 3.2 节手动执行。
 
 ## 2. 首次准备
 
 ```bash
 git clone https://github.com/maoXyzt/omni-stream.git
 cd omni-stream/frontend && pnpm install && cd ..
+mkdir -p data                        # 示例配置从当前工作目录读取 ./data
 cp config.example.toml config.toml   # 按需编辑
+export OMNI_CONFIG="$PWD/config.toml"  # 在当前终端使用刚复制的配置
 ```
 
 ## 3. 构建
@@ -24,11 +28,11 @@ cp config.example.toml config.toml   # 按需编辑
 
 | 命令 | 作用 |
 |------|------|
-| `./start.sh` \| `./start.sh run` | 构建当前前端与含 DuckDB 的 release 后端，然后启动后端 |
+| `./start.sh` \| `./start.sh run` | 构建当前前端与含 DuckDB 和 Lance 插件的 release 后端，然后启动后端 |
 | `./start.sh build` | 等同 `build --all` |
-| `./start.sh build --all` \| `-a` | 前端 `pnpm build` + 含 DuckDB 的后端 release 构建 |
+| `./start.sh build --all` \| `-a` | 前端 `pnpm build` + 含 DuckDB 和 Lance 插件的后端 release 构建 |
 | `./start.sh build --frontend` \| `-f` | 仅前端静态产物 |
-| `./start.sh build --backend` \| `-b` | 仅含 DuckDB 的后端 release 二进制 |
+| `./start.sh build --backend` \| `-b` | 仅含 DuckDB 和 Lance 插件的后端 release 二进制 |
 | `./start.sh -h` | 打印完整帮助 |
 
 脚本导出两个环境变量（均可在运行前覆盖）：
@@ -51,27 +55,29 @@ cargo build --bin omni-stream
 cargo build --release --bin omni-stream
 
 # 跑测试
-cargo test --bin omni-stream
+cargo test
 ```
 
-## 4. 可选 Feature：DuckDB（SQL 查询 & JSONL/TSV/CSV 转换）
+## 4. 按需插件
 
-`duckdb` feature 默认**关闭**（`Cargo.toml` 中 `default = []`），原因是 bundled DuckDB 需要编译 C++ 代码。`cargo install omni-stream` 和未显式传入 feature 的手动 Cargo 命令不会启用；本地 `start.sh` 会显式启用。
+核心默认不构建引擎。`start.sh` 会同时构建两个插件。服务先查找同目录可执行文件，再查找用户数据目录中的 `omni-stream/plugins/bin`。`OMNI_PLUGIN_DIR` 可指定唯一的可信目录。运行 `omni-stream plugin list` 查看实际路径。安装与升级后请重启服务。
+
+插件通过标准输入输出处理单次请求。主进程在传入配置前校验插件类型和协议版本，负责鉴权、查询校验和并发控制。DuckDB 查询和转换共享两个名额，Lance 有四个名额。任务超时或取消时终止对应子进程。SQL 结果最多 16 MiB 或一百万个单元格。Lance 预览沿用原有解码预算。
 
 **启用后新增的能力：**
 - `POST /api/query` — Parquet 预览内嵌 SQL tab 的后端（DuckDB 执行只读查询；COPY 及写语句被拒）
 - `POST /api/convert` — JSONL / NDJSON / TSV / CSV → Parquet 一键转换
 
-这两个端点还需满足**三重门**才会激活：`duckdb feature 编入` + `auth.enabled = true` + `[sql] enabled = true`（详见 [edit_features_guide.md](edit_features_guide.md)）。
+查询和转换要求 DuckDB 插件可用、`auth.enabled = true` 且未关闭 `sql.enabled`。文件编辑有独立的权限检查，见[编辑指南](edit_features_guide.md)。
 
 ### 本地启用 DuckDB
 
 ```bash
 # 后端 release 构建（含 duckdb）
-cargo build --release --features duckdb --bin omni-stream
+cargo build --release --features duckdb --bins
 
-# 或直接运行（含 duckdb）
-cargo run --features duckdb --bin omni-stream
+# 运行刚构建的服务
+target/release/omni-stream
 ```
 
 首次构建会从源码编译 libduckdb C++（约 5–10 分钟），后续增量编译无额外开销。`httpfs` 扩展在运行时按需安装并缓存到 `~/.duckdb`，需要网络访问。
@@ -81,7 +87,7 @@ cargo run --features duckdb --bin omni-stream
 需要改前端并使用 HMR 时，开两个终端：
 
 ```bash
-# 终端 A：构建当前前端与含 DuckDB 的 release 后端，然后启动后端
+# 终端 A：构建当前前端与含 DuckDB 和 Lance 插件的 release 后端，然后启动后端
 ./start.sh run
 
 # 终端 B：Vite dev server（默认端口 5173），/api/* 反代到后端
@@ -141,34 +147,16 @@ pnpm build          # tsc -b（类型检查）+ vite build
 
 ## 7. HTTP API 速览
 
-| 方法 | 路径 | 说明 | 鉴权组 |
-|------|------|------|--------|
-| GET | `/api/server` | 服务器信息（版本、auth_enabled、sql_enabled、transcode_enabled、public_read） | 读组 |
-| GET | `/api/storages` | 存储列表及描述符 | 读组 |
-| GET | `/api/list` | 文件目录列表（分页）| 读组 |
-| GET | `/api/stat/{*key}` | 文件元信息 | 读组 |
-| GET | `/api/proxy/{*key}` | 文件内容代理（支持 Range）| 读组 |
-| GET | `/api/transcode/{*key}` | FFmpeg 实时 H.264/AAC 兼容流（无 Range）| 读组 |
-| GET | `/api/thumb/{*key}` | 缩略图（WebP，需 `thumbnails.enabled`）| 读组 |
-| GET | `/raw/{storage}` / `/raw/{storage}/{*path}` | 可导航文件挂载（inline 服务；`?ls` 列目录）| 读组 |
-| POST | `/api/query` | DuckDB 只读 SQL ⚠️（COPY/写语句被拒）| 读组 |
-| POST | `/api/convert` | JSONL/NDJSON/TSV/CSV → Parquet 转换 ⚠️ | 写组 |
-| GET | `/*` | SPA fallback（返回嵌入的前端）| 始终开放 |
+调用示例、分页参数和错误码见 [HTTP API 速查](http_api.md)。鉴权分组见[部署与权限指南](deployment.md)。
 
-⚠️ 仅在 `duckdb` feature 编入且满足三重门时注册。
-
-**鉴权分组**：
-- **读组**：默认 `public_read = true` 时无需 token；`public_read = false`（全锁定）时每个请求都要 token。
-- **写组**：`auth.enabled = true` 时始终要 token，不受 `public_read` 影响。
-- `/api/query` 虽是只读端点，但需要 `auth.enabled = true` 才会激活，激活后归入读组（默认模式下无需 token）。
-- SPA fallback（`/`、`/assets/*`）始终开放，无 token 时前端会引导输入。
+在 `src/main.rs` 注册新路由时，检查它所在的路由组。只读 SQL 归读组，文件写入和格式转换归写组。静态页面保持开放，供尚未通过鉴权的用户输入令牌。
 
 ## 8. 项目结构
 
 ```text
 omni-stream/
 ├── start.sh                  # 本地 build / run 入口脚本
-├── Cargo.toml                # features（duckdb）、依赖、MSRV
+├── Cargo.toml                # features（duckdb、lance）、依赖、MSRV
 ├── config.example.toml       # 配置文件模板
 ├── pyproject.toml            # maturin 打包（PyPI binary wheel）
 ├── .github/
@@ -176,9 +164,12 @@ omni-stream/
 │       └── build.yml         # 唯一 CI：lint/test/多平台编译/wheel/发布
 ├── src/
 │   ├── main.rs               # 入口：CLI 分发、Config::load、路由注册、AppState
+│   ├── plugins/              # 插件发现、管理、进程通信与协议
+│   ├── duckdb_plugin.rs      # SQL 执行进程入口
+│   ├── lance_plugin.rs       # Lance 预览进程入口
 │   ├── config.rs             # Config / StorageConfig / S3Config / LocalConfig
-│   │                         #   ThumbConfig / TranscodeConfig / SqlConfig / AuthConfig
-│   ├── error.rs              # AppError + IntoResponse；duckdb 下额外变体
+│   │                         #   ThumbConfig / TranscodeConfig / SqlConfig / LanceConfig / AuthConfig
+│   ├── error.rs              # AppError + IntoResponse
 │   ├── handlers.rs           # HTTP 处理器（list/stat/proxy/transcode/thumb/server/storages/raw）
 │   │                         #   + AppState（持有 registry、thumb/transcode state、sql_enabled、public_read）
 │   ├── auth.rs               # Bearer-token 鉴权中间件
@@ -190,7 +181,7 @@ omni-stream/
 │   │   ├── factory.rs        # create_registry：从 Config 构建后端注册表
 │   │   ├── s3.rs             # S3Backend（aws-sdk-s3，path-style 自动启用）
 │   │   └── local.rs          # LocalFsBackend（safe_join 路径越权防护、Range 解析）
-│   └── sql/                  # ← 整块受 #[cfg(feature = "duckdb")] 门控
+│   └── sql/                  # ← SQL 校验与任务管理，exec.rs 仅编入插件
 │       ├── mod.rs            # SqlState / SqlTarget / query_handler（POST /api/query）
 │       ├── convert.rs        # convert_handler（POST /api/convert）JSONL/NDJSON/TSV/CSV → Parquet
 │       ├── exec.rs           # 查询执行与结果序列化（run_query）
@@ -253,7 +244,7 @@ omni-stream/
     ├── design.md                       # 项目架构与 trait 设计
     ├── development_guide.md            # 本文档
     ├── configuration_module_design.md  # 配置模块设计
-    ├── edit_features_guide.md          # 编辑功能（SQL/Convert）开启与使用指南
+    ├── edit_features_guide.md          # 文件编辑、SQL 和格式转换
     ├── how_to_release.md               # 发版流程
     ├── storage_trait_design.md         # StorageBackend trait 设计
     ├── parquet_rows_view_spec.md       # Rows view 技术规格
@@ -269,14 +260,14 @@ PR 和 `main` 推送跳过纯 Markdown 或 `docs/` 改动。其余构建都执�
 | 触发方式 | Release 二进制 | PyPI wheel | Cargo 发布预检 |
 |---|---|---|---|
 | 普通 PR | Linux GNU | 跳过 | 跳过 |
-| 涉及打包的 PR | Linux GNU | Linux GNU | 执行 |
-| 推送到 `main` | 三平台 | 涉及打包时构建三平台 | 执行 |
-| 手动运行 `build` | 三平台 | 三平台 | 执行 |
-| 推送 `v*` 标签 | 三平台 | 三平台 | 直接进入发布流程 |
+| 涉及打包的 PR | Linux GNU | Linux GNU（3 个） | 执行 |
+| 推送到 `main` | 三平台 | 涉及打包时构建三平台（7 个） | 执行 |
+| 手动运行 `build` | 三平台 | 三平台（7 个） | 执行 |
+| 推送 `v*` 标签 | 三平台 | 三平台（7 个） | 直接进入发布流程 |
 
-三平台包括 Linux GNU 和 macOS ARM64（均启用 DuckDB 和 Lance），以及 Linux musl（默认功能）。
+Linux GNU 和 macOS ARM64 各构建主包、DuckDB 插件和 Lance 插件，Linux musl 只构建主包。每次构建 wheel 后，`verify-wheels` 都会按平台验证离线安装和运行。
 
-`prepare` 检查整个 PR 或本次推送的所有改动。Cargo 清单、锁文件、Rust 工具链和构建配置、`pyproject.toml`、`packaging/`、许可证、`config.example.toml` 或工作流自身变更时执行打包检查。无法确定变更范围时也会执行。具体路径见 [build.yml](../.github/workflows/build.yml)。
+`prepare` 检查整个 PR 或本次推送的所有改动。Cargo 清单、锁文件、Rust 工具链和构建配置、`pyproject.toml`、`packaging/`、插件入口和通信协议、主程序入口、`tests/`、许可证、`config.example.toml` 或工作流自身变更时执行打包检查。无法确定变更范围时也会执行。具体路径见 [build.yml](../.github/workflows/build.yml)。
 
 需要在合并前验证所有平台时，在 **Actions → build → Run workflow** 选择目标分支。手动运行不会发布。发版工具推送到 `main` 的 `release:` 提交跳过重复构建，由对应标签触发发布。
 
@@ -284,7 +275,9 @@ PR 和 `main` 推送跳过纯 Markdown 或 `docs/` 改动。其余构建都执�
 
 ```bash
 # 需要先 `pip install maturin`
-maturin build --release --features duckdb
+# 在独立的临时工作副本中选择 core、duckdb 或 lance，会修改 pyproject.toml
+python3 packaging/pypi/prepare.py duckdb
+maturin build --release
 ```
 
-产物为 `target/wheels/omni_stream-*.whl`（平台原生 binary wheel，`bindings="bin"` 模式）。详细发版步骤见 [how_to_release.md](how_to_release.md)。
+产物为 `target/wheels/omni_stream*.whl`（平台原生 binary wheel，`bindings="bin"` 模式）。详细发版步骤见 [how_to_release.md](how_to_release.md)。

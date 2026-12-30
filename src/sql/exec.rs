@@ -34,6 +34,10 @@ pub fn run_query(conn: &Connection, sql: &str, max_rows: usize) -> Result<QueryO
   let ncols = columns.len();
 
   let mut out: Vec<Vec<Json>> = Vec::new();
+  // Bound the working set even when millions of tiny cells fit on the wire.
+  let mut remaining = omni_stream::plugins::duckdb::RESULT_LIMIT;
+  let mut cells = 1_000_000usize;
+  let too_large = || AppError::Unsupported("SQL result too large".into());
   let mut truncated = false;
   while let Some(row) = rows.next().map_err(|e| AppError::Query(e.to_string()))? {
     if out.len() >= max_rows {
@@ -41,10 +45,17 @@ pub fn run_query(conn: &Connection, sql: &str, max_rows: usize) -> Result<QueryO
       truncated = true;
       break;
     }
+    cells = cells.checked_sub(ncols).ok_or_else(too_large)?;
     let mut record = Vec::with_capacity(ncols);
     for i in 0..ncols {
       let vref = row.get_ref(i).map_err(|e| AppError::Query(e.to_string()))?;
-      record.push(value_to_json(vref));
+      let value = value_to_json(vref, remaining)?;
+      let size = match &value {
+        Json::String(s) => s.len() + 2,
+        _ => 1,
+      };
+      remaining = remaining.checked_sub(size + 1).ok_or_else(too_large)?;
+      record.push(value);
     }
     out.push(record);
   }
@@ -54,8 +65,16 @@ pub fn run_query(conn: &Connection, sql: &str, max_rows: usize) -> Result<QueryO
 /// Lossy-but-stable mapping into JSON. Numbers stay numbers where JSON can
 /// hold them exactly; everything temporal / high-precision degrades to a
 /// human-readable string rather than failing the whole response.
-fn value_to_json(v: ValueRef<'_>) -> Json {
-  match v {
+fn value_to_json(v: ValueRef<'_>, remaining: usize) -> Result<Json, AppError> {
+  let bounded_text = |bytes: &[u8]| {
+    if bytes.len().saturating_add(3) > remaining {
+      return Err(AppError::Unsupported("SQL result too large".into()));
+    }
+    let text = std::str::from_utf8(bytes)
+      .map_err(|_| AppError::Query("invalid UTF-8 in SQL result".into()))?;
+    Ok(Json::String(text.to_owned()))
+  };
+  Ok(match v {
     ValueRef::Null => Json::Null,
     ValueRef::Boolean(b) => b.into(),
     ValueRef::TinyInt(i) => i.into(),
@@ -71,7 +90,7 @@ fn value_to_json(v: ValueRef<'_>) -> Json {
     ValueRef::Float(f) => float_to_json(f64::from(f)),
     ValueRef::Double(f) => float_to_json(f),
     ValueRef::Decimal(d) => json!(d.to_string()),
-    ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
+    ValueRef::Text(t) => return bounded_text(t),
     ValueRef::Blob(b) => json!(format!("<blob {} bytes>", b.len())),
     ValueRef::Date32(days) => json!(format_date(days)),
     ValueRef::Time64(unit, v) => json!(format_time(unit.to_micros(v))),
@@ -90,17 +109,15 @@ fn value_to_json(v: ValueRef<'_>) -> Json {
       days,
       nanos,
     } => json!(format!("{months} months {days} days {nanos} ns")),
-    // Nested / exotic types: degrade to the debug rendering of the owned
-    // value. Not pretty, but lossless enough for an exploratory UI; can be
-    // upgraded to recursive JSON later without an API change.
-    other => {
-      let owned = other.to_owned();
-      match owned {
-        duckdb::types::Value::Enum(s) => json!(s),
-        v => json!(format!("{v:?}")),
-      }
-    }
-  }
+    ValueRef::Enum(..) => return bounded_text(v.as_str().unwrap_or("<invalid enum>").as_bytes()),
+    // Converting nested Arrow values to owned values can exhaust memory
+    // before JSON limits run. Users can project fields or cast to VARCHAR.
+    ValueRef::List(..)
+    | ValueRef::Struct(..)
+    | ValueRef::Map(..)
+    | ValueRef::Array(..)
+    | ValueRef::Union(..) => json!("<nested value omitted>"),
+  })
 }
 
 /// serde_json rejects non-finite floats; surface them as strings.
@@ -152,6 +169,26 @@ fn _assert_time_unit_exhaustive(u: TimeUnit) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn checks_raw_text_before_decoding_and_keeps_blobs_bounded() {
+    assert!(matches!(
+      value_to_json(ValueRef::Text(&[0xff; 128]), 32),
+      Err(AppError::Unsupported(_))
+    ));
+    assert!(matches!(
+      value_to_json(ValueRef::Text(&[0xff]), 32),
+      Err(AppError::Query(_))
+    ));
+    assert_eq!(
+      value_to_json(ValueRef::Text("中".as_bytes()), 6).unwrap(),
+      json!("中")
+    );
+    assert_eq!(
+      value_to_json(ValueRef::Blob(&[0xff; 128]), 32).unwrap(),
+      json!("<blob 128 bytes>")
+    );
+  }
 
   fn conn() -> Connection {
     Connection::open_in_memory().expect("open in-memory duckdb")
@@ -218,11 +255,15 @@ mod tests {
   }
 
   #[test]
-  fn nested_types_do_not_panic() {
+  fn nested_types_have_constant_size_previews() {
     let c = conn();
-    let (_, rows, _) = run_query(&c, "SELECT [1,2,3] AS l, {'a': 1} AS st", 10).unwrap();
-    assert!(rows[0][0].is_string());
-    assert!(rows[0][1].is_string());
+    let (_, rows, _) = run_query(
+      &c,
+      "SELECT range(100000) AS l, {'a': 1} AS st, MAP([1], [2]), [1,2]::INTEGER[2]",
+      10,
+    )
+    .unwrap();
+    assert_eq!(rows[0], vec![json!("<nested value omitted>"); 4]);
   }
 
   #[test]

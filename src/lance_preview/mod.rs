@@ -1,13 +1,11 @@
 mod budget;
-mod worker;
-pub(crate) use worker::run_worker;
 mod decimal;
 mod store;
+pub mod worker;
 
-use crate::{error::AppError, handlers::AppState, storage::StorageBackend};
+use crate::{error::AppError, storage::StorageBackend};
 use arrow_schema::DataType;
 use axum::{
-  extract::{Path, Query, State},
   http::header,
   response::{IntoResponse, Response},
 };
@@ -23,7 +21,8 @@ use lance_io::{
   scheduler::{ScanScheduler, SchedulerConfig},
   utils::CachedFileSize,
 };
-use serde::{Deserialize, Serialize};
+use omni_stream::plugins::lance::{DISPLAY_BYTES, PageQuery};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
   collections::HashSet,
@@ -31,11 +30,8 @@ use std::{
   io::{self, Write},
   sync::Arc,
 };
-use tokio::sync::Semaphore;
 
-static READERS: Semaphore = Semaphore::const_new(4);
 const PAGE_ROWS: usize = 20;
-const DISPLAY_BYTES: usize = 4 << 20;
 const DISPLAY_LIMIT: &str = "The preview exceeds the 4 MiB display limit.";
 
 // Arrow string escaping and vector formatting can expand a small binary
@@ -84,37 +80,6 @@ struct Column {
   data_type: String,
   omitted: bool,
   nullable: bool,
-}
-
-#[derive(Default, Deserialize, Serialize)]
-#[serde(default)]
-pub struct PageQuery {
-  physical: bool,
-  schema_only: bool,
-  storage: Option<String>,
-  // Top-level Lance field IDs keep the query short even for long names.
-  columns: Option<String>,
-  offset: usize,
-  limit: Option<usize>,
-  version: Option<u64>,
-}
-
-#[tracing::instrument(skip_all, fields(dataset = %key, offset = query.offset))]
-pub async fn handler(
-  State(state): State<AppState>,
-  Path(key): Path<String>,
-  Query(query): Query<PageQuery>,
-) -> Result<Response, AppError> {
-  let entry = state.resolve_entry(query.storage.as_deref())?;
-  let _permit = READERS
-    .acquire()
-    .await
-    .map_err(|_| AppError::Busy("Lance previews are busy".into()))?;
-  if query.schema_only {
-    page_response(entry.backend.clone(), &key, query).await
-  } else {
-    worker::request(&entry.config, &key, &query).await
-  }
 }
 
 async fn page_response(

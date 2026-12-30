@@ -5,19 +5,94 @@
 //! the user SQL; `lock_configuration = true` at the end makes the sandbox
 //! settings immutable for the rest of the connection's life.
 
-use std::path::Path;
+use crate::plugins::{
+  Slot,
+  duckdb::{HttpfsStatus, Operation, Reply, Request},
+};
+use std::path::{Path, PathBuf};
 
 use crate::config::{S3Config, S3Credentials, SqlConfig};
 use crate::error::AppError;
 use crate::sql::SqlTarget;
 
+pub const HTTPFS_SETUP: &str = "INSTALL httpfs;\nLOAD httpfs;\n";
+
+/// The server owns the spill directory so a killed worker cannot leak its
+/// contents. Keep the guard alive across the entire request, including COPY.
+pub(super) struct Prepared {
+  slot: Slot,
+  setup: String,
+  _spill: SpillDir,
+}
+
+struct SpillDir(PathBuf);
+
+impl Drop for SpillDir {
+  fn drop(&mut self) {
+    let path = std::mem::take(&mut self.0);
+    // Also runs on cancellation. Recursive cleanup must not block the reactor.
+    tokio::task::spawn_blocking(move || {
+      if let Err(error) = std::fs::remove_dir_all(&path)
+        && error.kind() != std::io::ErrorKind::NotFound
+      {
+        tracing::warn!(?path, %error, "cannot remove worker spill directory");
+      }
+    });
+  }
+}
+
+impl Prepared {
+  pub(super) async fn new(
+    slot: Slot,
+    cfg: &SqlConfig,
+    target: &SqlTarget,
+    root: PathBuf,
+  ) -> Result<Self, AppError> {
+    let dir = tokio::task::spawn_blocking(move || {
+      std::fs::create_dir_all(&root)?;
+      crate::storage::local::private_tempdir(&root, "omni-stream-sql-")
+    })
+    .await
+    .map_err(|_| AppError::Backend("cannot create worker spill directory".into()))??;
+    let spill = SpillDir(dir.keep());
+    let setup = setup_statements(cfg, target, &spill.0).await?;
+    Ok(Self {
+      slot,
+      setup,
+      _spill: spill,
+    })
+  }
+
+  pub(super) async fn execute(
+    self,
+    status: &HttpfsStatus,
+    operation: Operation,
+    timeout_secs: u64,
+    s3: bool,
+  ) -> Result<Reply, AppError> {
+    self
+      .slot
+      .execute_duckdb(
+        status,
+        Request {
+          setup: self.setup,
+          operation,
+        },
+        timeout_secs,
+        s3,
+      )
+      .await
+  }
+}
+
 /// Resolve the DuckDB scratch/spill directory from the optional config value.
-/// Falls back to `<system temp>/omni-stream-sql` when not configured.
+/// Create each worker directly under the system temp directory by default.
+/// A fixed intermediate directory could be owned by another service account.
 pub fn resolve_scratch_dir(configured: Option<&str>) -> std::path::PathBuf {
   if let Some(s) = configured {
     return expand_tilde(s);
   }
-  std::env::temp_dir().join("omni-stream-sql")
+  std::env::temp_dir()
 }
 
 fn expand_tilde(s: &str) -> std::path::PathBuf {
@@ -42,8 +117,7 @@ fn expand_tilde(s: &str) -> std::path::PathBuf {
 ///
 /// `scratch_dir` is the host-local directory DuckDB may use for spill-to-disk
 /// (large intermediate results, Parquet row-group buffers). It must exist
-/// before the connection is opened; `SqlState::from_config` creates it at
-/// server startup.
+/// before the connection is opened.
 pub async fn setup_statements(
   cfg: &SqlConfig,
   target: &SqlTarget,
@@ -56,7 +130,7 @@ pub async fn setup_statements(
       // httpfs is not statically bundled by duckdb-rs; INSTALL fetches it
       // from the official extension repo on first use (network required
       // once), then it's cached under ~/.duckdb and INSTALL is a no-op.
-      out.push_str("INSTALL httpfs;\nLOAD httpfs;\n");
+      out.push_str(HTTPFS_SETUP);
       if s3.static_credentials() == (None, None) {
         // No static credentials → defer to the AWS credential chain (IAM
         // role / env / profile). The credential_chain provider lives in the
@@ -188,6 +262,79 @@ pub(crate) fn sql_escape(s: &str) -> String {
 mod tests {
   use super::*;
   use std::path::PathBuf;
+
+  #[tokio::test]
+  async fn default_spill_is_private_and_needs_no_shared_parent() {
+    use crate::plugins::{Kind, Worker};
+    let worker = Worker::new(Kind::DuckDb, "unused".into());
+    let session = Prepared::new(
+      worker.reserve().unwrap(),
+      &SqlConfig::default(),
+      &SqlTarget::S3(s3_base()),
+      resolve_scratch_dir(None),
+    )
+    .await
+    .unwrap();
+    let path = &session._spill.0;
+    assert_eq!(path.parent().unwrap(), std::env::temp_dir());
+    assert_ne!(path.file_name().unwrap(), "omni-stream-sql");
+    #[cfg(unix)]
+    {
+      use std::os::unix::fs::PermissionsExt;
+      assert_eq!(
+        tokio::fs::metadata(path)
+          .await
+          .unwrap()
+          .permissions()
+          .mode()
+          & 0o777,
+        0o700
+      );
+    }
+  }
+
+  #[tokio::test]
+  async fn cancelled_worker_cleans_only_its_own_spill_files() {
+    use crate::plugins::{Kind, Worker};
+    let root = tempfile::tempdir().unwrap();
+    let worker = Worker::new(Kind::DuckDb, "unused".into());
+    let cfg = SqlConfig::default();
+    let target = SqlTarget::S3(s3_base());
+    let create = || {
+      Prepared::new(
+        worker.reserve().unwrap(),
+        &cfg,
+        &target,
+        root.path().to_owned(),
+      )
+    };
+    let (a, b) = tokio::try_join!(create(), create()).unwrap();
+    let first = a._spill.0.clone();
+    let second = b._spill.0.clone();
+    assert_ne!(first, second);
+    assert!(a.setup.contains(first.to_str().unwrap()));
+    assert!(!a.setup.contains(second.to_str().unwrap()));
+    for path in [&first, &second] {
+      tokio::fs::write(path.join("duckdb_temp_1"), b"test")
+        .await
+        .unwrap();
+    }
+    let task = tokio::spawn(async move {
+      let _session = a;
+      std::future::pending::<()>().await;
+    });
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+      while tokio::fs::try_exists(&first).await.unwrap() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+      }
+    })
+    .await
+    .unwrap();
+    assert!(second.join("duckdb_temp_1").is_file());
+    drop(b);
+  }
 
   fn s3_base() -> S3Config {
     S3Config {

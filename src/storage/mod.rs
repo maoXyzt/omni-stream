@@ -82,8 +82,26 @@ pub struct ListResult {
   pub total_pages: Option<u64>,
 }
 
+/// A private local COPY destination owned by one conversion job.
+#[async_trait]
+pub trait StagedConversion: Send {
+  fn path(&self) -> &std::path::Path;
+  /// Always clean up the staging directory, publishing only on success.
+  async fn finish(self: Box<Self>, publish: bool) -> Result<(), AppError>;
+}
+
 #[async_trait]
 pub trait StorageBackend: Send + Sync {
+  async fn stage_conversion(
+    &self,
+    _key: &str,
+    _overwrite: bool,
+  ) -> Result<Box<dyn StagedConversion>, AppError> {
+    Err(AppError::Unsupported(
+      "local conversion staging unavailable".into(),
+    ))
+  }
+
   /// Check a dataset member before opening it. Object-storage keys have no
   /// symlinks. Filesystem implementations also verify the resolved scope.
   #[cfg(feature = "lance")]

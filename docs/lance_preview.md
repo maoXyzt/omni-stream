@@ -1,6 +1,12 @@
 # Lance 数据集与数据文件预览
 
-## 范围
+## 先确认已安装 Lance
+
+运行 `omni-stream plugin list`。若没有 Lance，请按[插件指南](plugins.md)安装并重启。也可以在数据集的父目录运行 `uvx --from 'omni-stream[lance]' omni-stream serve .`。检查 `GET /api/server` 中的 `lance_enabled` 是否为 `true`。
+
+从源码构建时先安装 `protoc`，构建前端后运行 `cargo build --release --features lance --bins`。
+
+## 选择预览入口
 
 在 LocalFS 或 S3 存储中，点击 `.lance/` 目录进入文件列表，可以继续浏览 `_versions/`、`data/` 等子目录。目录工具栏的 **Browse as cards** 打开数据集预览；点击 `data/` 下的单个 Lance v2 数据文件则打开文件预览。两种入口默认打开 **Schema**，展示行数、列数、字段类型以及字段是否允许为空。目录摘要包含版本和分片数，文件摘要包含文件格式版本和大小。切换到 **Data** 时才读取记录。
 
@@ -22,8 +28,6 @@
 
 ## 接口与边界
 
-源码构建需安装 protobuf 编译器（`protoc`），构建前端后执行 `cargo build --release --features lance`。可通过 `GET /api/server` 的 `lance_enabled` 字段确认服务是否启用了预览。
-
 以下示例假设已配置名为 `local` 的存储，路径相对于该存储的根目录。
 
 ```http
@@ -35,5 +39,5 @@ GET /api/lance/example.lance/data/part.lance?storage=local&physical=true&offset=
 - 读取数据行时，`columns` 可传入经 URL 编码的字段 ID 数组，例如 `[0,3]`。请从对应快照或物理文件的摘要获取 ID。选列结果去重并按原字段顺序返回。省略参数时沿用默认预览，空数组、未知 ID 或不可预览列返回 HTTP 400。
 - `offset` 从 0 开始，`limit` 范围为 1–20。数据集响应包含 `version`，后续请求可传入该值以读取同一快照。物理文件响应包含 `file_format`，只接受无快照版本的请求。
 - 每次请求的存储读取预算为 32 MiB，展示预算为 4 MiB。超限返回 HTTP 413，由前端缩小页长重试。服务按行消费解码结果，累计 JSON 到达展示上限时停止读取后续行。
-- Data 请求在同一可执行文件的独立子进程中读取，最多 4 个请求并发。每个子进程在读取阶段同时存活的 Rust 堆分配上限为 4 MiB，包含 Arrow 解码缓冲区。下一次分配会超出预算时，子进程在分配前退出，服务返回 HTTP 413。读取同一压缩块也会占用预算，因此较短的行仍可能触发限制。JSON 展示缓冲区单独计量，进程基础开销和原生压缩库的内部工作内存另计。
+- Data 请求由独立的 Lance 插件进程读取，最多 4 个请求并发。每个子进程在读取阶段同时存活的 Rust 堆分配上限为 4 MiB，包含 Arrow 解码缓冲区。下一次分配会超出预算时，子进程在分配前退出，服务返回 HTTP 413。读取同一压缩块也会占用预算，因此较短的行仍可能触发限制。JSON 展示缓冲区单独计量，进程基础开销和原生压缩库的内部工作内存另计。
 - 预览沿用存储后端的只读权限和路径检查。引用外部数据路径的 Lance 数据集暂不支持。

@@ -73,6 +73,8 @@ pub struct Config {
   pub transcoding: TranscodeConfig,
   #[serde(default)]
   pub sql: SqlConfig,
+  #[serde(default)]
+  pub lance: LanceConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -105,16 +107,14 @@ fn default_port() -> u16 {
   28080
 }
 
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(serde::Serialize, Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum StorageType {
   S3,
   Local,
 }
 
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Debug, Clone, Deserialize)]
+#[derive(serde::Serialize, Debug, Clone, Deserialize)]
 pub struct StorageConfig {
   pub name: String,
   pub r#type: StorageType,
@@ -134,8 +134,7 @@ pub struct StorageConfig {
 }
 
 /// Explicit credential sources are scoped to a single storage.
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Clone, Deserialize)]
+#[derive(serde::Serialize, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum S3Credentials {
   AwsProfile {
@@ -166,8 +165,7 @@ impl fmt::Debug for S3Credentials {
   }
 }
 
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Clone, Deserialize)]
+#[derive(serde::Serialize, Clone, Deserialize)]
 pub struct S3Config {
   #[serde(default)]
   pub endpoint: Option<String>,
@@ -291,8 +289,7 @@ fn mask_secret(s: Option<&str>) -> &'static str {
   }
 }
 
-#[cfg_attr(feature = "lance", derive(serde::Serialize))]
-#[derive(Debug, Clone, Deserialize)]
+#[derive(serde::Serialize, Debug, Clone, Deserialize)]
 pub struct LocalConfig {
   #[serde(deserialize_with = "deser_path_expand_tilde")]
   pub root_path: PathBuf,
@@ -416,18 +413,21 @@ impl Default for TranscodeConfig {
   }
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct LanceConfig {
+  /// Omitted uses an installed plugin without requiring it.
+  pub enabled: Option<bool>,
+}
+
 /// Settings for the DuckDB-backed `/api/query` endpoint. Only effective when
-/// the binary is built with `--features duckdb` AND `auth.enabled = true` —
+/// the DuckDB plugin is installed AND `auth.enabled = true` —
 /// the endpoint executes arbitrary (read-mostly) SQL, so it never runs on an
-/// open API. Parsed unconditionally (no cfg gate) so the same config file
-/// loads under both feature variants.
+/// open API.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct SqlConfig {
-  /// Kill-switch independent of the compile-time feature. Default true:
-  /// shipping a duckdb-enabled binary means you want the endpoint;
-  /// `auth.enabled` is the real gate.
-  pub enabled: bool,
+  /// None uses the installed plugin. Explicit true warns if it is missing.
+  pub enabled: Option<bool>,
   /// DuckDB `memory_limit`, passed verbatim (e.g. "512MB", "2GB").
   pub memory_limit: String,
   /// DuckDB `threads` per query connection.
@@ -453,7 +453,7 @@ pub struct SqlConfig {
   pub max_rows: u32,
   /// DuckDB scratch / spill directory. Large queries and conversions write
   /// intermediate data here when they exceed `memory_limit`. Defaults to
-  /// `<system temp>/omni-stream-sql` when absent. Tilde-expanded; always
+  /// a private worker directory under the system temp directory. Tilde-expanded; always
   /// host-local — never a storage root or S3 path.
   pub temp_directory: Option<String>,
 }
@@ -461,7 +461,7 @@ pub struct SqlConfig {
 impl Default for SqlConfig {
   fn default() -> Self {
     Self {
-      enabled: true,
+      enabled: None,
       memory_limit: "512MB".to_string(),
       threads: 1,
       query_timeout_secs: 300,
@@ -476,7 +476,7 @@ impl Default for SqlConfig {
 /// Optional bearer-token gate. When `enabled = false` (default), the API is
 /// open to anyone who can reach the listening port. When `enabled = true`,
 /// `public_read` decides the granularity: by default reads stay public and
-/// only write/privileged endpoints (SQL queries, conversions) require the
+/// only write endpoints (file changes and conversions) require the
 /// token; set `public_read = false` to lock down reads too.
 #[derive(Clone, Deserialize)]
 pub struct AuthConfig {
@@ -558,6 +558,7 @@ impl Config {
       thumbnails: ThumbConfig::default(),
       transcoding: TranscodeConfig::default(),
       sql: SqlConfig::default(),
+      lance: Default::default(),
     };
     cfg
       .validate()
@@ -566,7 +567,25 @@ impl Config {
   }
 
   pub fn load() -> anyhow::Result<Self> {
-    let path_opt = Self::active_path();
+    // Environment splits every underscore, so PUBLIC_READ would otherwise
+    // become auth.public.read instead of the single field auth.public_read.
+    let public_read = match env::var("OMNI_AUTH_PUBLIC_READ") {
+      Ok(value) => Some(value),
+      Err(env::VarError::NotPresent) => None,
+      Err(err) => return Err(err).context("read OMNI_AUTH_PUBLIC_READ"),
+    };
+    Self::load_from(
+      Self::active_path(),
+      Environment::with_prefix(ENV_PREFIX),
+      public_read,
+    )
+  }
+
+  fn load_from(
+    path_opt: Option<PathBuf>,
+    environment: Environment,
+    public_read: Option<String>,
+  ) -> anyhow::Result<Self> {
     let shown = path_opt
       .as_ref()
       .map(|p| p.display().to_string())
@@ -589,11 +608,8 @@ impl Config {
     }
 
     let raw = builder
-      .add_source(
-        Environment::with_prefix(ENV_PREFIX)
-          .separator("_")
-          .try_parsing(true),
-      )
+      .set_override_option("auth.public_read", public_read)?
+      .add_source(environment.separator("_").try_parsing(true))
       .build()
       .with_context(|| format!("load config (file={shown})"))?;
 
@@ -840,14 +856,12 @@ mod tests {
     let cfg = parse(&raw);
     // port is commented out in the template → falls back to the code default
     assert_eq!(cfg.server.port, 28080);
-    assert!(!cfg.storages.is_empty());
+    assert_eq!(cfg.storages.len(), 1);
     let active = cfg.active_storage().expect("active");
-    assert_eq!(active.r#type, StorageType::S3);
-    let local = cfg
-      .storages
-      .iter()
-      .find_map(|storage| storage.local.as_ref())
-      .expect("example local storage");
+    assert_eq!(active.r#type, StorageType::Local);
+    assert!(!active.writeable);
+    let local = active.local.as_ref().expect("example local storage");
+    assert_eq!(local.root_path, Path::new("./data"));
     assert!(local.hide_dot_entries);
   }
 
@@ -1003,7 +1017,7 @@ active = true
 local = { root_path = "/tmp" }
 "#;
     let cfg = parse(raw);
-    assert!(cfg.sql.enabled);
+    assert_eq!(cfg.sql.enabled, None);
     assert_eq!(cfg.sql.memory_limit, "512MB");
     assert_eq!(cfg.sql.threads, 1);
     assert_eq!(cfg.sql.query_timeout_secs, 300);
@@ -1104,7 +1118,7 @@ active = true
 local = { root_path = "/tmp" }
 "#;
     let cfg = parse(raw);
-    assert!(!cfg.sql.enabled);
+    assert_eq!(cfg.sql.enabled, Some(false));
     assert_eq!(cfg.sql.max_rows, 500);
     assert_eq!(cfg.sql.memory_limit, "512MB");
   }
@@ -1520,6 +1534,22 @@ local = { root_path = "~/data/foo" }
     assert_eq!(expand_tilde("/var/data"), PathBuf::from("/var/data"));
     // Leading "~user" is not expanded (we don't resolve other users).
     assert_eq!(expand_tilde("~other/data"), PathBuf::from("~other/data"));
+  }
+
+  #[test]
+  fn public_read_override_preserves_the_field_name() {
+    let load = |value: Option<&str>| {
+      let env = Environment::with_prefix(ENV_PREFIX).source(Some(Default::default()));
+      Config::load_from(
+        Some(PathBuf::from("config.example.toml")),
+        env,
+        value.map(str::to_owned),
+      )
+    };
+    assert!(load(None).unwrap().auth.public_read);
+    assert!(!load(Some("false")).unwrap().auth.public_read);
+    assert!(load(Some("true")).unwrap().auth.public_read);
+    assert!(load(Some("invalid")).is_err());
   }
 
   #[test]
