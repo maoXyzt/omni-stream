@@ -1,0 +1,41 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { expect, it } from 'vitest'
+import { withImageSetup } from '@/lib/image-setup'
+import { RowsPage } from './RowsPage'
+
+function renderPage(client: QueryClient, search = '') {
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/r/data/train.jsonl' + search]}>
+        <Routes>
+          <Route path="/r/:storage/*" element={<RowsPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+it('keeps the visible link and file labels alongside accessible button names', () => {
+  const html = renderPage(new QueryClient())
+  expect(html).toMatch(/aria-label="Copy card link"[^>]*>.*?<span[^>]*>Copy link<\/span><\/button>/s)
+  expect(html).toContain('>train.jsonl</h1>')
+  expect(html).toContain('Files</button>')
+})
+
+it.each([true, false])('offers retry after the first storage request fails (shared setup %s)', async (shared) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
+  client.setQueryData(['rows-source', 'data', 'train.jsonl'], { kind: 'jsonl', columns: [], totalRows: 0 })
+  await client.prefetchQuery({
+    queryKey: ['storages'],
+    queryFn: async () => { throw new Error('Network unavailable') },
+    retry: false,
+  })
+  const query = withImageSetup(new URLSearchParams(), { storage: 'media', root: '/', fields: ['image'] })
+  const html = renderPage(client, shared ? '?' + query : '')
+  expect(html).toContain('Could not load storage list')
+  expect(html).toContain('Network unavailable')
+  expect(html).toContain('Retry</button>')
+  expect(html).not.toContain('Image storage unavailable')
+})

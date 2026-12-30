@@ -120,11 +120,19 @@ function shouldThumb(key: string | undefined): boolean {
   return canThumbnail(extensionOf(key))
 }
 
-export function WidgetImage({ value, src, ctx }: MediaProps) {
+export function WidgetImage({ value, src, ctx, onRepair }: MediaProps & { onRepair?: () => void }) {
   const r = useMemo(
     () => resolveSrc(src, value, ctx.fileKey, ctx.storage, ctx.storageDescriptor),
     [src, value, ctx.fileKey, ctx.storage, ctx.storageDescriptor],
   )
+  return <ResolvedImage resolution={r} storage={ctx.storage} onRepair={onRepair} />
+}
+
+export function ResolvedImage({ resolution: r, storage, onRepair }: {
+  resolution: SrcResolution
+  storage?: string
+  onRepair?: () => void
+}) {
   const url = r.ok ? r.url : ''
   const key = r.ok ? r.key : undefined
   const [failed, setFailed] = useState(false)
@@ -151,11 +159,12 @@ export function WidgetImage({ value, src, ctx }: MediaProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url])
 
-  if (!r.ok) return <MediaError icon={ImageOff} reason={r.reason} />
+  if (!r.ok) return <MediaError icon={ImageOff} reason={r.reason} onRepair={onRepair} />
   if (failed) {
     return (
       <MediaError
         icon={ImageOff}
+        onRepair={onRepair}
         reason="failed to load"
         detail={resolutionDetail(r)}
       />
@@ -168,7 +177,7 @@ export function WidgetImage({ value, src, ctx }: MediaProps) {
   const useThumb = shouldThumb(key)
   const displaySrc =
     useThumb && !usingFallback && key !== undefined
-      ? thumbUrl(key, { storage: ctx.storage, width: IMAGE_THUMB_WIDTH })
+      ? thumbUrl(key, { storage, width: IMAGE_THUMB_WIDTH })
       : r.url
   return (
     <>
@@ -234,7 +243,7 @@ export function WidgetImage({ value, src, ctx }: MediaProps) {
             <ImagePreview
               fileKey={r.key ?? ''}
               src={r.url}
-              storage={ctx.storage}
+              storage={storage}
             />
           </div>
         </DialogContent>
@@ -390,9 +399,10 @@ interface MediaErrorProps {
   icon: typeof ImageOff
   reason: string
   detail?: string
+  onRepair?: () => void
 }
 
-function MediaError({ icon: Icon, reason, detail }: MediaErrorProps) {
+function MediaError({ icon: Icon, reason, detail, onRepair }: MediaErrorProps) {
   return (
     <div className="flex items-start gap-2 rounded-md border border-dashed border-destructive/40 bg-destructive/5 px-3 py-2 text-xs italic text-destructive">
       <Icon className="mt-0.5 size-4 shrink-0" />
@@ -402,6 +412,11 @@ function MediaError({ icon: Icon, reason, detail }: MediaErrorProps) {
           <>
             : <span className="font-mono not-italic">{detail}</span>
           </>
+        )}
+        {onRepair && (
+          <button type="button" className="mt-1 block font-medium text-primary not-italic underline" onClick={onRepair}>
+            Configure image root
+          </button>
         )}
       </span>
     </div>

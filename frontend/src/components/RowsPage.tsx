@@ -1,7 +1,8 @@
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, ArrowLeft, Loader2, RotateCw } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Link2, Loader2, RotateCw } from 'lucide-react'
 
+import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { proxyUrl } from '@/api/storage'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -101,9 +102,17 @@ export function RowsPage() {
             {storageName} · {fileKey.slice(0, -fileName.length) || '/'}
           </span>
         </div>
-        <span className="shrink-0 rounded-md border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground">
-          Cards
-        </span>
+        <Button variant="outline" size="sm" aria-label="Copy card link" title="Copy card link"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(window.location.href)
+              toast.success('Card link copied')
+            } catch {
+              toast.error('Copy the link from the address bar.')
+            }
+          }}>
+          <Link2 /><span className="hidden sm:inline">Copy link</span>
+        </Button>
       </header>
 
       <main
