@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Link2, PanelRight, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { thumbUrl } from '@/api/storage'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CardImageContext } from '@/hooks/use-card-images'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 import { fieldLimits, rankFields, rowJson } from '@/lib/card-view'
 import { copyText } from '@/lib/clipboard'
@@ -128,6 +129,7 @@ function Filmstrip({ items, offset, base, select }: {
   base: ImageBase
   select: (index: number) => void
 }) {
+  const sizes = useContext(CardImageContext)?.sizes
   // Keep a small window around the current item, even for long arrays.
   const start = Math.max(0, Math.min(offset - 2, items.length - 5))
   return (
@@ -143,9 +145,9 @@ function Filmstrip({ items, offset, base, select }: {
           <button type="button" key={n} title={label} aria-label={label} aria-pressed={n === offset}
             className="relative h-12 min-w-0 max-w-20 flex-1 overflow-hidden rounded border bg-muted text-xs aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
             onClick={() => select(n)}>
-            {base.ok && key && canThumbnail(extensionOf(key)) && (
+            {sizes !== null && sizes?.length !== 0 && base.ok && key && canThumbnail(extensionOf(key)) && (
               <img key={key} className="h-full w-full object-contain" alt="" onError={(e) => { e.currentTarget.hidden = true }}
-                src={thumbUrl(key, { storage: base.target.name, width: 128 })} />
+                src={thumbUrl(key, { storage: base.target.name, width: sizes?.[0] ?? 160 })} />
             )}
             <span className="absolute inset-x-0 bottom-0 truncate bg-background/80 text-[10px]">
               <span className="hidden sm:inline">{item.field} · </span>{item.index}

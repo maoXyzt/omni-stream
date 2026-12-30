@@ -17,6 +17,7 @@ curl 'http://127.0.0.1:28080/api/proxy/hello.txt'
 可选的 `skip_pages` 只接受 0 至 4294967295 的整数（含两端），不用时省略。超出范围会返回 HTTP 400。有效值中，101 及以上均按 100 处理，即每次请求最多跳过 100 页。要继续向后翻页，请将返回的 `next_token` 作为下一次请求的 `page_token`。
 
 - `GET /api/server` / `GET /api/storages` —— 服务器信息与存储列表
+  - `GET /api/server` 的 `thumbnail_sizes` 为升序去重的缩略图宽度数组（像素）。空数组表示服务已关闭，旧版本可能没有该字段。
 - `GET /api/list` —— 浏览目录
 - `GET /api/stat/{*key}` —— 获取文件元信息
 - `GET /api/proxy/{*key}` —— 支持 `Range` 的文件流式读取

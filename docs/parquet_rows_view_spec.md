@@ -407,3 +407,9 @@ input (unknown)
 2. **schema 层**：types + `parseRules` + sugar desugar + widget tag-key 单键展开 + 形状校验。约 150 行 + 测试。
 3. **渲染层**：`RowsView.tsx` 替换为递归 `renderNode(node, row, context)`；新增 `WidgetDefault` / `WidgetHighlight` / `WidgetImage` / `WidgetVideo` / `WidgetAudio` / `WidgetLink` / `WidgetMarkdown`；container 三种；selector 求值器（输入 row + AST → value or value[]，遇遍历步返回 array）。
 4. **编辑器**：现有 textarea + JSON 校验 + selector 错误指到字符 offset。后续 YAML / 结构化编辑器单独排。
+
+## 快速配置图片的加载策略
+
+每个 Rows View 最多同时加载 6 张快速配置的卡片图片，可见项优先。缩略图在滚动区域上下各预取 240 CSS 像素，原图仅在可见时加载。离开预取范围的待加载项会退出队列。请求宽度按显示宽度乘设备像素比计算，目标上限为 640，再向上匹配服务端缓存档位，超出范围时使用最大档。布局放大时可升级档位。
+
+缩略图服务关闭或格式不支持时直接使用原图。缩略图请求失败需手动重试或打开原图。外部 HTTP(S) 地址仍需明确授权。悬停尺寸来自原图的自然尺寸或单图记录中的正整数 `width` 和 `height`，不额外请求文件元数据。队列和重试状态不写入分享链接。

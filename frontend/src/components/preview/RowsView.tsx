@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CardImageContext, useCardImages } from '@/hooks/use-card-images'
 import { useRowsPresets } from '@/hooks/use-rows-presets'
 import { useRowsViewConfig } from '@/hooks/use-rows-view-config'
 import { useStorages } from '@/hooks/use-storage'
@@ -34,7 +35,18 @@ interface RowsViewProps {
   storage?: string
 }
 
-export function RowsView({ fileKey, source, storage }: RowsViewProps) {
+export function RowsView(props: RowsViewProps) {
+  const loading = useCardImages()
+  return (
+    <CardImageContext.Provider value={loading.context}>
+      <RowsContent {...props} loading={loading} />
+    </CardImageContext.Provider>
+  )
+}
+
+function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
+  loading: ReturnType<typeof useCardImages>
+}) {
   const { rules, decodeError, setRules } = useRowsViewConfig()
 
   // Resolve the full StorageDescriptor for the active storage so that image /
@@ -390,6 +402,12 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
         </div>
       </div>
 
+      {loading.count > 1 && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span role="status">{loading.count} images failed to load</span>
+          <Button size="xs" variant="outline" onClick={loading.retryAll}><RotateCw /> Retry failed</Button>
+        </div>
+      )}
       {rawImages !== null && (!savedImages || (storageRoster.status === 'ready' && !images)) && (
         <Alert variant="destructive">
           <AlertCircle />
@@ -409,7 +427,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
 
       {!setup && storageAlert}
 
-      <div
+      <div data-rows-scroll
         aria-busy={isFetching || undefined}
         className={cn(
           'min-h-0 flex-1 overflow-auto transition-opacity',

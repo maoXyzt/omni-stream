@@ -1,0 +1,154 @@
+import { useContext, useEffect, useRef, useState } from 'react'
+import { Copy, ImageOff, RotateCw, Settings2, ZoomIn } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { CardImageContext } from '@/hooks/use-card-images'
+import { cardImageSource, defaultWidths, type Resolved } from '@/lib/card-image-loading'
+import { copyText } from '@/lib/clipboard'
+import { basenameOf, extensionOf } from '@/lib/path'
+import { cn } from '@/lib/utils'
+import { MediaFrame } from './widget-shared'
+
+interface Props {
+  image: Resolved
+  storage?: string
+  dimensions?: string
+  framed?: boolean
+  onRepair?: () => void
+  onOpen: () => void
+}
+
+type Status = { failed: true; thumbnail: boolean } | { failed: false; dimensions?: string }
+
+export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen }: Props) {
+  const context = useContext(CardImageContext)
+  const [status, setStatus] = useState<Status | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const ref = useRef<HTMLImageElement>(null)
+  const sizes = context?.sizes === undefined ? defaultWidths : context.sizes
+  const { key, url, rendered } = image
+  const queue = framed ? context?.queue : undefined
+
+  useEffect(() => {
+    const img = ref.current
+    if (!img || !sizes) return
+    const root = img.closest('[data-rows-scroll]')
+    let disposed = false
+    let resize: ResizeObserver | undefined
+    let started = false
+    let done = false
+    let release: (() => void) | undefined
+    let observer: IntersectionObserver | undefined
+
+    const visible = () => {
+      const rect = img.getBoundingClientRect()
+      const bounds = root?.getBoundingClientRect()
+      return rect.bottom > (bounds?.top ?? 0) && rect.top < (bounds?.bottom ?? window.innerHeight)
+    }
+
+    const sourceForTile = () => cardImageSource(
+      { ok: true, key, url, rendered }, storage, sizes, framed ? img.clientWidth || 320 : 640, window.devicePixelRatio || 1,
+    )
+    const start = () => {
+      started = true
+      const source = sourceForTile()
+      const finish = (failed: boolean) => {
+        if (done || disposed) return
+        done = true
+        observer?.disconnect()
+        if (!failed && source.thumbnail && framed && typeof ResizeObserver !== 'undefined') {
+          // Keep the sharper cached image when the tile shrinks. Only request
+          // another tier when the display actually outgrows the current one.
+          resize = new ResizeObserver(() => {
+            if (!disposed && sourceForTile().width > source.width) {
+              resize?.disconnect()
+              setAttempt((n) => n + 1)
+            }
+          })
+          resize.observe(img)
+        }
+        release?.()
+        const natural = !source.thumbnail && img.naturalWidth && img.naturalHeight
+          ? img.naturalWidth + ' × ' + img.naturalHeight : undefined
+        setStatus(failed ? { failed, thumbnail: source.thumbnail } : { failed, dimensions: natural })
+      }
+      img.onload = () => finish(false)
+      img.onerror = () => finish(true)
+      // Once admitted, a native lazy load deferred by a fast scroll could
+      // otherwise occupy a queue slot indefinitely.
+      if (queue && observer) img.loading = 'eager'
+      img.src = source.src
+    }
+
+    function schedule() {
+      if (queue) release = queue.add(start, visible)
+      else start()
+    }
+
+    if (framed && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver((entries) => {
+        const entry = entries[entries.length - 1]
+        if (started || disposed) return
+        if (entry.isIntersecting && !release) schedule()
+        else if (!entry.isIntersecting) {
+          release?.()
+          release = undefined
+        }
+      }, { root, rootMargin: sourceForTile().thumbnail ? '240px 0px' : '0px' })
+      observer.observe(img)
+    } else schedule()
+
+    return () => {
+      disposed = true
+      resize?.disconnect()
+      observer?.disconnect()
+      img.onload = img.onerror = null
+      if (!done) img.removeAttribute('src')
+      release?.()
+    }
+  }, [attempt, framed, key, queue, rendered, sizes, storage, url])
+
+  function retry() {
+    setStatus(null)
+    setAttempt((n) => n + 1)
+  }
+
+  useEffect(() => {
+    if (status?.failed && framed) return context?.register(retry)
+  }, [context, framed, status])
+
+  const height = framed && 'h-[var(--tile-height,var(--media-height))] w-full'
+  if (status?.failed) {
+    return (
+      <div data-image-error className={cn('flex min-w-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed bg-muted/40 p-1 text-xs',
+        framed && 'min-h-[var(--tile-height,var(--media-height))] w-full')}>
+        <span className="flex max-w-full items-center gap-1 text-muted-foreground" title={rendered}>
+          <ImageOff className="size-3 shrink-0" />
+          <span className="sr-only">{status.thumbnail ? 'Thumbnail unavailable' : 'Image unavailable'}</span>
+          <span className="truncate font-mono">{basenameOf(rendered)}</span>
+        </span>
+        <div className="flex max-w-full flex-wrap justify-center">
+          <Button size="icon-xs" variant="ghost" title="Retry image" aria-label="Retry image" onClick={retry}><RotateCw /></Button>
+          <Button size="icon-xs" variant="ghost" title="Copy image path" aria-label="Copy image path" onClick={async () => {
+            if (await copyText(rendered)) toast.success('Image path copied')
+            else toast.error('Clipboard unavailable. Copy the path from Raw JSON.')
+          }}><Copy /></Button>
+          {onRepair && <Button size="icon-xs" variant="ghost" title="Configure image root" aria-label="Configure image root" onClick={onRepair}><Settings2 /></Button>}
+          {status.thumbnail && <Button size="icon-xs" variant="ghost" title="Open original" aria-label="Open original" onClick={onOpen}><ZoomIn /></Button>}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <MediaFrame fitContent={!framed} overlayHeader path={rendered} rightSlot={status?.dimensions ?? dimensions}>
+      <button type="button" onClick={onOpen} aria-label="Open image at full size"
+        className={cn('relative block focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', height,
+          !status && 'animate-pulse bg-muted motion-reduce:animate-none')}>
+        <img ref={ref} alt={rendered} loading="lazy" decoding="async"
+          className={cn('max-h-96 max-w-full cursor-zoom-in object-contain transition-opacity',
+            framed ? 'h-full w-full' : extensionOf(key ?? url.split(/[?#]/)[0]) === 'svg' ? 'w-72' : 'w-auto',
+            !status && 'opacity-0')} />
+      </button>
+    </MediaFrame>
+  )
+}
