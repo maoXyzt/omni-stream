@@ -82,8 +82,8 @@ export function RowsPage() {
     : null
 
   return (
-    <div className="flex h-screen w-full flex-col">
-      <header className="flex shrink-0 items-center gap-3 border-b border-border bg-background px-6 py-3">
+    <div className="flex h-dvh w-full flex-col">
+      <header className="flex shrink-0 items-center gap-3 border-b border-border bg-background px-3 py-2 sm:px-5">
         <Button
           variant="outline"
           size="sm"
@@ -98,18 +98,18 @@ export function RowsPage() {
             {fileName}
           </h1>
           <span className="truncate text-[11px] text-muted-foreground" title={fileKey}>
-            {storageName} · {fileKey}
+            {storageName} · {fileKey.slice(0, -fileName.length) || '/'}
           </span>
         </div>
         <span className="shrink-0 rounded-md border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground">
-          Rows view
+          Cards
         </span>
       </header>
 
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden p-4"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2 sm:px-5"
       >
         {sourceError ? (
           <Alert variant="destructive" className="max-w-xl">

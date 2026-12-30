@@ -15,6 +15,8 @@
 //     (wrapped in backticks when the column has special chars).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Popover } from 'radix-ui'
+import { inferWidget, isListType, rowCardKey, selectorFor } from '@/lib/row-defaults'
 import JSON5 from 'json5'
 import { Editor } from '@/lib/code-editor'
 import {
@@ -39,6 +41,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useMediaQuery } from '@/hooks/use-media-query'
+import { clampEditorWidth, defaultEditorWidth, editorWidthForKey, insertSnippet } from '@/lib/rows-editor'
+import { DefaultRowCard } from './DefaultRowCard'
 import { RowNode } from '@/components/preview/rows-render'
 import { type RenderContext } from '@/components/preview/rows-widgets'
 import { buildAiPrompt } from '@/components/preview/rows-ai-prompt'
@@ -57,40 +62,6 @@ const EXAMPLE_RULES = `[
   { "image": "image" },
   { "image": "image_edit", "src": "../edits/{value}" }
 ]`
-
-// Substring hints used to map a column name to a widget. Conservative on
-// purpose — false positives are worse than no inference (a "url" column
-// rendered as a clickable link is fine; a "description" column rendered
-// as a link 404s). Order doesn't matter; the first match wins.
-const NAME_HINTS: ReadonlyArray<{ pattern: RegExp; widget: 'image' | 'video' | 'audio' | 'link' | 'markdown' }> = [
-  {
-    widget: 'image',
-    pattern: /(^|_)(image|img|thumb(?:nail)?|picture|photo|avatar|cover|poster|icon)(_|s?$)/i,
-  },
-  { widget: 'video', pattern: /(^|_)(video|clip|movie)(_|s?$)/i },
-  { widget: 'audio', pattern: /(^|_)(audio|sound|voice|music|mp3|wav)(_|s?$)/i },
-  { widget: 'link', pattern: /(^|_)(url|link|href|uri|homepage|website)(_|s?$)/i },
-  { widget: 'markdown', pattern: /(^|_)(markdown|readme)(_|s?$)/i },
-]
-
-// LIST-typed columns get a `.[*]` fan-out so every element renders. Covers
-// parquet's `LIST<…>` schema strings and the inferred `array` type that the
-// jsonl/json sources emit. Anything else (STRUCT, scalar) renders as-is.
-function isListType(type: string): boolean {
-  return /^list\b/i.test(type) || /\barray\b/i.test(type)
-}
-
-// Selector form of a column name. Plain identifiers can be inserted bare;
-// names with dots / spaces / other punctuation need backtick-wrapping so
-// the selector parser doesn't try to walk into a nested field. Names
-// containing a literal backtick are exotic enough that we punt — the
-// generated template will fail validation and the status line will tell
-// the user to wrap that one column themselves.
-function selectorFor(col: string): string {
-  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(col)) return col
-  if (!col.includes('`')) return `\`${col}\``
-  return col
-}
 
 // Widgets whose default `src` ("{value}") deserves a heads-up when the
 // auto-generated template includes them. text widget intentionally
@@ -111,7 +82,7 @@ function defaultTemplateFor(columns: ColumnInfo[]): string {
   const nodes = columns.map((c) => {
     const list = isListType(c.type)
     const selector = selectorFor(c.name) + (list ? '.[*]' : '')
-    const widget = NAME_HINTS.find((h) => h.pattern.test(c.name))?.widget
+    const widget = inferWidget(c.name)
     if (!widget) {
       // Sugar: bare string = default-widget atom on this selector.
       return selector
@@ -201,12 +172,19 @@ const TEMPLATES: Template[] = [
   { label: 'Grid', snippet: '{ "grid": [], "columns": 2 }' },
 ]
 
+const panels = [
+  { id: 'presets', label: 'Presets' },
+  { id: 'insert', label: 'Insert' },
+  { id: 'help', label: 'Help' },
+] as const
+
 interface RulesDialogProps {
   open: boolean
   rules: Node[]
   columns: ColumnInfo[]
   /// First loaded data row, used for the live-preview pane. Undefined while
   /// rows are still loading or the file is empty.
+  sampleIndex: number
   sampleRow: Record<string, unknown> | undefined
   /// Forwarded to the preview RowNodes so image / video / link widgets
   /// resolve paths the same way the real renderer does.
@@ -219,6 +197,7 @@ export function RulesDialog({
   open,
   rules,
   columns,
+  sampleIndex,
   sampleRow,
   renderCtx,
   onClose,
@@ -231,11 +210,20 @@ export function RulesDialog({
         : defaultTemplateFor(columns),
     [rules, columns],
   )
+  const [pane, setPane] = useState<'Editor' | 'Preview'>('Editor')
+  const [editorWidth, setEditorWidth] = useState(defaultEditorWidth)
+  const [panel, setPanel] = useState<(typeof panels)[number]['id'] | null>(null)
+  const wide = useMediaQuery('(min-width: 48rem)')
   const [draft, setDraft] = useState(seededDraft)
   // Reseed when the dialog reopens — the saved rules might have changed in
   // another tab, or an earlier session bailed without saving.
   useEffect(() => {
-    if (open) setDraft(seededDraft)
+    if (open) {
+      setDraft(seededDraft)
+    } else {
+      setPane('Editor')
+      setPanel(null)
+    }
   }, [open, seededDraft])
 
   // Live validation: every keystroke parses + validates. Cheap enough that
@@ -277,14 +265,14 @@ export function RulesDialog({
 
   const insertAtCursor = useCallback(
     (snippet: string, selectPlaceholder?: string) => {
+      setPanel(null)
+      setPane('Editor')
       const ta = getTextarea()
       if (!ta) {
         setDraft((prev) => prev + snippet)
         return
       }
-      const start = ta.selectionStart
-      const end = ta.selectionEnd
-      const next = draft.slice(0, start) + snippet + draft.slice(end)
+      const { value: next, start } = insertSnippet(draft, ta.selectionStart, ta.selectionEnd, snippet)
       setDraft(next)
       // Defer cursor placement until React applies the new value.
       requestAnimationFrame(() => {
@@ -346,6 +334,8 @@ export function RulesDialog({
   // dot, and Save behave exactly as if the user typed it.
   const handleLoadPreset = useCallback(
     (preset: Preset) => {
+      setPanel(null)
+      setPane('Editor')
       setDraft(JSON.stringify(preset.rules, null, 2))
     },
     [],
@@ -354,12 +344,12 @@ export function RulesDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent
-        className="flex h-[88vh] w-[95vw] max-w-7xl flex-col gap-3 sm:max-w-7xl"
+        className="flex h-[92dvh] w-[95vw] max-w-7xl flex-col gap-2 p-3 sm:max-w-7xl"
         onKeyDown={handleKeyDown}
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            Rows view rules
+          <DialogTitle className="flex min-h-7 items-center gap-2 pr-10">
+            Card layout
             {modified && (
               <span
                 className="inline-block size-2 rounded-full bg-amber-500"
@@ -370,20 +360,133 @@ export function RulesDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <p className="text-xs text-muted-foreground">
-          JSON5 array of rule nodes. Sugar accepted: <span className="font-mono">"col"</span> (text atom),{' '}
-          <span className="font-mono">{'{ "image": "col" }'}</span> (widget shortcut),{' '}
-          <span className="font-mono">{'{ "row": [...] }'}</span> (container).{' '}
-          <span className="font-medium text-foreground/80">JSON5</span> means{' '}
-          <span className="font-mono">// comments</span>, trailing commas, unquoted keys, and single-quoted
-          strings are all valid; Save canonicalises to plain JSON so comments
-          are stripped on persist.{' '}
-          See <span className="font-mono">docs/parquet_rows_view_user_guide.md</span> for the full reference.
-        </p>
+        <DialogDescription className="sr-only">Edit JSON5 rules and preview a sample record.</DialogDescription>
+        <div className="flex flex-wrap items-center gap-1 border-b pb-2">
+          {panels.map(({ id, label }) => (
+            <Popover.Root key={id} open={panel === id} onOpenChange={(show) => setPanel(show ? id : null)}>
+              <Popover.Trigger asChild>
+                <Button type="button" variant="outline" size="sm" className="px-2">{label}</Button>
+              </Popover.Trigger>
+              <Popover.Content
+                aria-label={label}
+                align="start"
+                sideOffset={6}
+                collisionPadding={12}
+                className="z-50 flex max-h-[min(60dvh,var(--radix-popover-content-available-height))] w-[min(20rem,85vw)] flex-col gap-3 overflow-auto rounded-lg border bg-popover p-3 shadow-md"
+              >
+                {id === 'presets' ? (
+                  <PresetsSection
+                    presets={presets}
+                    currentRules={validation.ok ? validation.rules : null}
+                    columns={columns}
+                    onLoad={handleLoadPreset}
+                  />
+                ) : id === 'insert' ? (
+                  <>
+                    <Section title="Insert">
+                      <div className="flex flex-wrap gap-1">
+                        {TEMPLATES.map((t) => (
+                          <Button
+                            key={t.label}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => insertAtCursor(t.snippet, t.placeholder)}
+                          >
+                            {t.label}
+                          </Button>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        Click to insert at cursor.
+                      </p>
+                    </Section>
 
-        <div className="flex min-h-0 flex-1 gap-3">
-          {/* Editor pane */}
-          <div className="flex min-h-0 flex-1 flex-col gap-2">
+                    <Section title={`Columns · ${columns.length}`}>
+                      {columns.length === 0 ? (
+                        <p className="text-xs italic text-muted-foreground">
+                          No columns detected.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {columns.map((c) => (
+                            <button
+                              key={c.name}
+                              type="button"
+                              onClick={() => insertAtCursor(JSON.stringify(selectorFor(c.name)))}
+                              title={c.type}
+                              className="inline-block max-w-full truncate rounded-md border bg-muted/40 px-2 py-0.5 pointer-coarse:min-h-11 font-mono text-[11px] text-foreground hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              {c.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {columns.length > 0 && (
+                        <p className="mt-1 text-[10px] text-muted-foreground">
+                          Click to insert as <span className="font-mono">"col"</span>.
+                        </p>
+                      )}
+                    </Section>
+                  </>
+                ) : (
+                  <div className="space-y-2 text-xs text-muted-foreground">
+                    <p>Write a JSON5 array. Each entry displays a column or groups fields together.</p>
+                    <pre className="overflow-auto rounded bg-muted p-2 text-foreground">{`[
+  "title",
+  { image: "photo" },
+  { row: ["city", "country"] }
+]`}</pre>
+                    <p>Saving converts JSON5 to JSON and removes comments.</p>
+                    <a className="text-primary underline" target="_blank" rel="noopener noreferrer"
+                      href="https://github.com/maoXyzt/omni-stream/blob/main/docs/parquet_rows_view_user_guide.md">
+                      View rules reference
+                    </a>
+                  </div>
+                )}
+              </Popover.Content>
+            </Popover.Root>
+          ))}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label="Format"
+            title="Format"
+            onClick={handleFormat}
+            disabled={!formattable}
+            className="px-2"
+          >
+            <Wand2 className="size-4" />
+            <span className="hidden sm:inline">Format</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="AI prompt"
+            title="AI prompt"
+            onClick={() => setAiPromptOpen(true)}
+          >
+            <Sparkles className="size-4" />
+            <span className="hidden sm:inline">AI prompt</span>
+          </Button>
+        </div>
+        <div className="flex gap-1 md:hidden" role="group" aria-label="Layout pane">
+          {(['Editor', 'Preview'] as const).map((name) => (
+            <Button key={name} size="sm" variant="ghost" aria-pressed={pane === name}
+              className="flex-1 aria-pressed:bg-selection aria-pressed:text-primary" onClick={() => setPane(name)}>
+              {name}
+            </Button>
+          ))}
+        </div>
+        <div className="flex min-h-0 flex-1">
+          <div
+            className={cn('min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex md:flex-none', pane === 'Editor' ? 'flex' : 'hidden')}
+            style={{ width: editorWidth + '%' }}
+          >
+            <label className="sr-only" htmlFor="rows-rule-editor">JSON5 layout rules</label>
             <div
               ref={editorWrapperRef}
               className={cn(
@@ -402,6 +505,7 @@ export function RulesDialog({
                 tabSize={2}
                 insertSpaces
                 textareaClassName="outline-none"
+                textareaId="rows-rule-editor"
                 className="min-h-full"
                 style={{ fontFamily: 'inherit' }}
               />
@@ -409,95 +513,45 @@ export function RulesDialog({
             <StatusLine validation={validation} />
           </div>
 
-          {/* Side panel */}
-          <aside className="flex w-56 shrink-0 flex-col gap-3 overflow-auto">
-            <PresetsSection
-              presets={presets}
-              currentRules={validation.ok ? validation.rules : null}
-              columns={columns}
-              onLoad={handleLoadPreset}
-            />
-
-            <Section title="Insert">
-              <div className="flex flex-wrap gap-1">
-                {TEMPLATES.map((t) => (
-                  <Button
-                    key={t.label}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 px-2 text-xs"
-                    onClick={() => insertAtCursor(t.snippet, t.placeholder)}
-                  >
-                    {t.label}
-                  </Button>
-                ))}
-              </div>
-              <p className="mt-1 text-[10px] text-muted-foreground">
-                Click to insert at cursor.
-              </p>
-            </Section>
-
-            <Section title={`Columns · ${columns.length}`}>
-              {columns.length === 0 ? (
-                <p className="text-xs italic text-muted-foreground">
-                  No columns detected.
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-1">
-                  {columns.map((c) => (
-                    <button
-                      key={c.name}
-                      type="button"
-                      onClick={() => insertAtCursor(asJsonString(c.name))}
-                      title={c.type}
-                      className="inline-flex items-center rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-[11px] text-foreground hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {c.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {columns.length > 0 && (
-                <p className="mt-1 text-[10px] text-muted-foreground">
-                  Click to insert as <span className="font-mono">"col"</span>.
-                </p>
-              )}
-            </Section>
-          </aside>
-
-          {/* Preview pane */}
+          <div
+            role="separator"
+            aria-label="Resize editor"
+            aria-orientation="vertical"
+            aria-valuenow={editorWidth}
+            aria-valuemin={30}
+            aria-valuemax={70}
+            tabIndex={0}
+            title="Drag to resize or double-click to reset"
+            className="hidden w-3 shrink-0 cursor-col-resize touch-none items-center justify-center md:flex before:h-10 before:w-1 before:rounded-full before:bg-border hover:before:bg-primary"
+            onDoubleClick={() => setEditorWidth(defaultEditorWidth)}
+            onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+            onPointerMove={(event) => {
+              const bar = event.currentTarget
+              if (!bar.hasPointerCapture(event.pointerId)) return
+              const bounds = bar.parentElement?.getBoundingClientRect()
+              if (!bounds?.width) return
+              setEditorWidth(clampEditorWidth(100 * (event.clientX - bounds.left) / bounds.width))
+            }}
+            onKeyDown={(event) => {
+              const next = editorWidthForKey(editorWidth, event.key)
+              if (next === null) return
+              setEditorWidth(next)
+              event.preventDefault()
+            }}
+          />
           <PreviewPane
+            visible={open && (wide || pane === 'Preview')}
             validation={validation}
+            sampleIndex={sampleIndex}
             sampleRow={sampleRow}
             renderCtx={renderCtx}
           />
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleFormat}
-            disabled={!formattable}
-            className="mr-auto"
-          >
-            <Wand2 className="size-4" />
-            Format
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setAiPromptOpen(true)}
-          >
-            <Sparkles className="size-4" />
-            AI prompt
-          </Button>
+        <DialogFooter className="mx-0 mb-0 flex-row flex-wrap justify-end bg-transparent p-0 pt-2">
           {rules.length > 0 && (
-            <Button variant="ghost" onClick={handleClear}>
-              Clear rules
+            <Button variant="ghost" className="mr-auto px-1" onClick={handleClear}>
+              Reset
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>
@@ -505,7 +559,7 @@ export function RulesDialog({
           </Button>
           <Button onClick={handleSave} disabled={!validation.ok}>
             Save{' '}
-            <kbd className="ml-1 inline-flex h-4 items-center rounded border border-primary-foreground/30 bg-primary-foreground/15 px-1 font-mono text-[10px] leading-none">
+            <kbd className="ml-1 hidden sm:inline-flex h-4 items-center rounded border border-primary-foreground/30 bg-primary-foreground/15 px-1 font-mono text-[10px] leading-none">
               ⌘S
             </kbd>
           </Button>
@@ -611,28 +665,35 @@ type Validation =
 // Live preview pane — renders the first loaded row using the current draft
 // (when valid). Mirrors the body layout of the real RowCard so the user
 // sees something close to the production rendering.
-function PreviewPane({
+export function PreviewPane({
+  visible,
   validation,
+  sampleIndex,
   sampleRow,
   renderCtx,
 }: {
+  visible: boolean
   validation: Validation
+  sampleIndex: number
   sampleRow: Record<string, unknown> | undefined
   renderCtx: RenderContext
 }) {
+  // CSS alone would leave audio and video loading or playing in the background.
+  if (!visible) return null
   return (
-    <aside className="flex w-[28rem] shrink-0 min-w-0 flex-col gap-2">
+    <aside className="flex min-w-0 flex-1 flex-col gap-2">
       <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <Eye className="size-3.5" />
         Live preview
       </div>
       <div className="min-h-0 flex-1 overflow-auto rounded-md border bg-card">
         <div className="border-b bg-muted/40 px-3 py-1.5 font-mono text-xs text-muted-foreground">
-          {sampleRow ? 'row 1' : '—'}
+          {sampleRow ? 'First row on this page' : '—'}
         </div>
         <div className="flex flex-wrap items-start gap-3 p-3">
           <PreviewBody
             validation={validation}
+            sampleIndex={sampleIndex}
             sampleRow={sampleRow}
             renderCtx={renderCtx}
           />
@@ -644,10 +705,12 @@ function PreviewPane({
 
 function PreviewBody({
   validation,
+  sampleIndex,
   sampleRow,
   renderCtx,
 }: {
   validation: Validation
+  sampleIndex: number
   sampleRow: Record<string, unknown> | undefined
   renderCtx: RenderContext
 }) {
@@ -667,8 +730,13 @@ function PreviewBody({
   }
   if (validation.rules.length === 0) {
     return (
-      <div className="w-full rounded-md border border-dashed bg-muted/20 px-3 py-6 text-center text-xs italic text-muted-foreground">
-        Empty rule set — nothing to render.
+      <div className="w-full min-w-0">
+        <DefaultRowCard
+          key={rowCardKey(renderCtx.storage, renderCtx.fileKey, sampleIndex)}
+          index={sampleIndex}
+          row={sampleRow}
+          ctx={renderCtx}
+        />
       </div>
     )
   }
@@ -904,21 +972,4 @@ function isFormattableJson(text: string): boolean {
   } catch {
     return false
   }
-}
-
-// Encode a column name as a JSON string holding a valid selector. Three
-// branches, in order of preference:
-//   * Plain identifier — emit bare, no quoting needed.
-//   * Backtick-quoted (raw) — preferred for special chars (dots, spaces, …)
-//     since it avoids double escaping inside the JSON layer.
-//   * Double-quoted (JSON escapes) — required when the name itself contains
-//     a backtick, since backtick-quoted selectors are raw and end at the
-//     first inner backtick. `JSON.stringify(col)` already produces exactly
-//     the double-quoted selector form (JSON escapes are a superset of what
-//     the selector accepts), so the outer `JSON.stringify` just escapes it
-//     for the embedded JSON layer.
-function asJsonString(col: string): string {
-  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(col)) return JSON.stringify(col)
-  if (col.includes('`')) return JSON.stringify(JSON.stringify(col))
-  return JSON.stringify(`\`${col}\``)
 }

@@ -361,7 +361,9 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
   const gutterChars = Math.max(2, String(lines.length).length)
 
   const statusLine = (() => {
-    const bytes = `${formatBytes(state.bytesLoaded)} / ${formatBytes(state.totalBytes)}`
+    const bytes = state.done
+      ? formatBytes(state.bytesLoaded)
+      : `${formatBytes(state.bytesLoaded)} / ${formatBytes(state.totalBytes)}`
     const lineLabel = `${lines.length} line${lines.length === 1 ? '' : 's'}`
     return `${lineLabel} · ${bytes}`
   })()
@@ -662,7 +664,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
 
   return (
     <div className="@container/text-preview flex h-full w-full flex-col overflow-hidden rounded-md bg-muted/30">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/50 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-border bg-background/50 px-2 py-1.5">
         <div className="flex w-full min-w-0 items-center gap-2 @4xl/text-preview:w-auto @4xl/text-preview:flex-1">
           {isPartial && (
             <span
@@ -674,8 +676,20 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
             </span>
           )}
           <span className="truncate text-xs text-muted-foreground">{statusLine}</span>
+          <select
+            value={lang}
+            onChange={(e) => setLang(e.target.value)}
+            className="ml-auto h-7 max-w-[45%] rounded-md pointer-coarse:min-h-11 border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+            aria-label="Syntax highlighting language"
+          >
+            {SUPPORTED_LANGUAGES.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </div>
-        <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-2 @4xl/text-preview:w-auto @4xl/text-preview:flex-nowrap @4xl/text-preview:justify-end">
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-1 @4xl/text-preview:w-auto @4xl/text-preview:flex-nowrap @4xl/text-preview:justify-end">
           {showSpinner && (
             <Loader2 className="size-4 animate-spin text-muted-foreground" />
           )}
@@ -709,17 +723,13 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
             </>
           ) : (
             <>
-          {/* Persistent across modal opens via localStorage. Variant swap
-              (`default` filled when pressed, `outline` bordered when off)
-              gives the toggle a louder visual state than a colour change
-              alone; the radix Tooltip provides a real hover hint with a 200ms
-              delay so it's discoverable but not intrusive. */}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 size="icon-sm"
-                variant={showLineNumbers ? 'default' : 'outline'}
+                variant="outline"
+                className="aria-pressed:bg-selection aria-pressed:text-primary"
                 aria-pressed={showLineNumbers}
                 aria-label="Toggle line numbers"
                 onClick={() => setShowLineNumbers(!showLineNumbers)}
@@ -863,18 +873,6 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
               )}
             </>
           )}
-          <select
-            value={lang}
-            onChange={(e) => setLang(e.target.value)}
-            className="h-7 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-            aria-label="Syntax highlighting language"
-          >
-            {SUPPORTED_LANGUAGES.map(({ value, label }) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
         </div>
       </div>
 
@@ -1004,7 +1002,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
           // `hljs` class still picks up the theme's background and palette.
           <div
             ref={scrollRef}
-            className="hljs h-full w-full overflow-auto p-4 font-mono text-xs leading-relaxed"
+            className="hljs h-full w-full overflow-auto p-2 font-mono text-xs leading-relaxed sm:p-3"
           >
             {/* Find bar — floats top-right of scroll container */}
             {findOpen && (

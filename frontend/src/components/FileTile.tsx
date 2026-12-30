@@ -29,6 +29,7 @@ interface FileTileProps {
   /// True when the current listing is the root of an S3 multi-bucket
   /// storage. Directory tiles flip to the bucket visual at that depth.
   inBucketRoot: boolean
+  gallery: boolean
   fit: GridFit
   onSelect: (entry: FileEntry) => void
   rovingTabIndex: 0 | -1
@@ -49,6 +50,7 @@ export const FileTile = memo(function FileTile({
   storageName,
   showInvisible,
   inBucketRoot,
+  gallery,
   fit,
   onSelect,
   rovingTabIndex,
@@ -101,20 +103,28 @@ export const FileTile = memo(function FileTile({
           data-roving-key={entry.key}
           className={cn(
             'flex min-w-0 overflow-hidden rounded-lg border text-left transition-colors hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            isImage ? 'flex-col' : 'min-h-16 items-center gap-2 bg-muted/20 px-3 py-2',
-            selectable && !isImage && 'pl-8 pointer-coarse:pl-11',
+            gallery ? 'flex-col' : 'h-16 items-center gap-2 bg-muted/20 px-2 py-2',
+            selectable && !gallery && 'pl-8 pointer-coarse:pl-11',
             selectionChecked && 'border-primary bg-selection hover:border-primary hover:bg-selection-hover',
           )}
         >
-          {isImage ? (
-            <div className="aspect-square w-full overflow-hidden bg-muted/40">
-              <ImageContent entry={entry} storageName={storageName} alt={name} fit={fit} />
-            </div>
-          ) : (
-            <Icon className={cn('size-5 shrink-0', !entry.is_dir && 'hidden @min-[12rem]/tile:block', entry.is_dir ? dir.color : colorForKey(entry.key))} />
-          )}
-          <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5 text-sm', isImage && 'w-full px-3 py-2')}>
+          <div className={cn(
+            'flex shrink-0 items-center justify-center overflow-hidden',
+            gallery ? 'aspect-square w-full bg-muted/40' : 'size-8 rounded',
+            !gallery && selectable && !isImage && 'hidden size-5 @min-[10.5rem]/tile:flex pointer-coarse:@max-[12rem]/tile:hidden',
+            !gallery && isImage && 'size-6 @min-[12rem]/tile:size-9',
+          )}>
+            {isImage ? (
+              <ImageContent entry={entry} storageName={storageName} alt="" fit={fit} />
+            ) : (
+              <Icon className={cn(gallery ? 'size-10' : 'size-5', entry.is_dir ? dir.color : colorForKey(entry.key))} />
+            )}
+          </div>
+          <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5 text-sm', gallery && 'w-full px-3 py-2')}>
             <InvisiblePathLabel value={name} showInvisible={showInvisible} />
+            {entry.is_dir && gallery && (
+              <span className="text-xs text-muted-foreground">{typeLabelForEntry(entry.key, true, inBucketRoot)}</span>
+            )}
             {!entry.is_dir && (
               <span className="flex gap-1 text-xs text-muted-foreground">
                 <span className="truncate">{typeLabelForEntry(entry.key, false)}</span>
@@ -133,7 +143,7 @@ export const FileTile = memo(function FileTile({
           <div
             className={cn(
               'absolute z-10 flex transition-opacity duration-150',
-              isImage ? 'left-1.5 top-1.5' : 'left-2 top-1/2 -translate-y-1/2 pointer-coarse:left-0',
+              gallery ? 'left-1.5 top-1.5' : 'left-2 top-1/2 -translate-y-1/2 pointer-coarse:left-0',
               selectionChecked
                 ? 'opacity-100'
                 : 'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',

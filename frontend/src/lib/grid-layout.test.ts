@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveViewMode, validateGridSize, validateTypeViews } from './grid-layout'
+import { resolveViewMode, showGalleryTiles, validateGridLayout, validateGridSize, validateTypeViews } from './grid-layout'
 
 describe('grid preferences', () => {
+  it('keeps mixed rows compact unless gallery is explicitly selected', () => {
+    expect(showGalleryTiles('auto', false)).toBe(false)
+    expect(showGalleryTiles('auto', true)).toBe(true)
+    expect(showGalleryTiles('gallery', false)).toBe(true)
+    expect(showGalleryTiles('compact', true)).toBe(false)
+    expect(validateGridLayout('unknown')).toBeNull()
+  })
+
   it('uses the selected type only until the filter is cleared', () => {
     const views = { Image: 'grid', Text: 'list' } as const
     expect(resolveViewMode('list', 'Image', views)).toBe('grid')

@@ -31,10 +31,6 @@ import {
   ChevronsUpDown,
   Copy,
   Keyboard,
-  Maximize2,
-  Minimize2,
-  Download,
-  ExternalLink,
   Eye,
   EyeOff,
   FilePlus,
@@ -54,10 +50,7 @@ import {
 
 import { ApiError, getStoredToken, setStoredToken } from '@/api/client'
 import {
-  confirmRawOpen,
   listFiles,
-  proxyUrl,
-  rawUrl,
   statFile,
 } from '@/api/storage'
 import {
@@ -96,8 +89,9 @@ import { useGridFit } from '@/hooks/use-grid-fit'
 import { useLocalStorage } from '@/hooks/use-local-storage'
 import { useViewMode, type ViewMode } from '@/hooks/use-view-mode'
 import { cn } from '@/lib/utils'
-import { gridColumns, gridSizes, resolveViewMode, validateGridSize, validateTypeViews, type GridSize } from '@/lib/grid-layout'
+import { gridSizes, resolveViewMode, validateGridLayout, type GridLayout, validateGridSize, validateTypeViews, type GridSize } from '@/lib/grid-layout'
 import { formatBytes, formatTime } from '@/lib/format'
+import { headerSortDirection } from '@/lib/sort-field'
 import { sortEntriesBy } from '@/lib/sort'
 import { BatchActionBar } from '@/components/BatchActionBar'
 import { ShortcutHelpDialog } from '@/components/ShortcutHelpDialog'
@@ -106,22 +100,20 @@ import { EntryIcon } from '@/components/EntryIcon'
 import { NewFileDialog } from '@/components/NewFileDialog'
 import { NewFolderDialog } from '@/components/NewFolderDialog'
 import { UploadDialog } from '@/components/UploadDialog'
-import { FileGrid } from '@/components/FileGrid'
+import { FileGrid, GridSkeleton } from '@/components/FileGrid'
 import { PathBreadcrumb } from '@/components/PathBreadcrumb'
 import { PathNavigator } from '@/components/PathNavigator'
 import { PreviewModal } from '@/components/PreviewModal'
 import { BrowseAsCardsButton } from '@/components/preview/BrowseAsCardsButton'
-import { LargePreviewGate } from '@/components/preview/LargePreviewGate'
+import { PreviewFrame } from './PreviewFrame'
 import { Sidebar } from '@/components/Sidebar'
 import {
   colorForKey,
   dirVisual,
-  getPreviewType,
   iconForKey,
   previewableKind,
   typeLabelForEntry,
 } from '@/components/preview/registry'
-import type { PreviewKind } from '@/components/preview/types'
 import { StorageSwitcher } from '@/components/StorageSwitcher'
 import { TokenPrompt } from '@/components/TokenPrompt'
 import { ViewToggle } from '@/components/ViewToggle'
@@ -248,6 +240,13 @@ export function FileList() {
     version: 1,
     defaultValue: {},
     validate: validateTypeViews,
+    keepOnWriteError: true,
+  })
+  const gridLayout = useLocalStorage<GridLayout>({
+    key: 'omni-stream:grid-layout',
+    version: 1,
+    defaultValue: 'auto',
+    validate: validateGridLayout,
     keepOnWriteError: true,
   })
   const gridSize = useLocalStorage<GridSize>({
@@ -993,7 +992,7 @@ export function FileList() {
       }
       // Every file is previewable — known types via their dedicated previewer,
       // unknown types via GenericPreview (icon + metadata + iframe fallback
-      // for PDFs). The preview modal's footer still exposes Open/Download for
+      // for PDFs). The preview toolbar still exposes Open/Download for
       // formats the user'd rather just grab.
       openPreview(entry)
     },
@@ -1372,6 +1371,17 @@ export function FileList() {
     )
   }
 
+  const previewProps = previewState && {
+    fileKey: previewState.key,
+    kind: previewState.kind,
+    storage: storageName || undefined,
+    size: previewState.size,
+    version: previewVersion,
+    position: previewIndex >= 0 ? `${previewIndex + 1} / ${previewableEntries.length}` : undefined,
+    showInvisible: showInvisiblePathChars,
+    onClose: closePreview,
+  }
+
   const hasToken = getStoredToken() !== null
 
   const emptyActions = {
@@ -1393,22 +1403,62 @@ export function FileList() {
     gotoPage(currentPage - 1)
   }
 
+  const filterBar = sortedEntries.length > 0 && (
+    <FilterBar
+      inline={!splitView}
+      nameValue={nameFilter}
+      onNameChange={setNameFilter}
+      typeValue={typeFilter}
+      onTypeChange={setTypeFilter}
+      availableTypes={availableTypes}
+      filtersActive={filtersActive}
+      onClear={clearFilters}
+      shownCount={filteredEntries.length}
+      totalCount={sortedEntries.length}
+    />
+  )
+  // Keep the first file in place when users select several entries.
+  const listFooter = (
+    <>
+      {selection.size > 0 && storageName && (
+        <BatchActionBar
+          selectedKeys={selection.selectedKeys}
+          filteredEntries={filteredEntries}
+          storage={storageName}
+          prefix={prefix}
+          canWrite={canWrite}
+          onSelectAll={handleSelectAll}
+          onClear={selection.clear}
+        />
+      )}
+      {(currentPage > 1 || listQuery.data?.next_token) && (
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t pt-2">
+          <span className="mr-auto text-xs text-muted-foreground tabular-nums">
+            {filteredEntries.length.toLocaleString()} items on this page
+          </span>
+          <Pager
+            currentPage={currentPage}
+            totalPages={totalPages}
+            hasPrev={currentPage > 1}
+            hasNext={Boolean(listQuery.data?.next_token)}
+            isFetching={listQuery.isFetching}
+            walking={walking}
+            onPrev={prevPage}
+            onNext={nextPage}
+            onGoto={gotoPage}
+          />
+        </div>
+      )}
+    </>
+  )
+
   return (
     <div className="flex h-dvh w-full flex-col">
-      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
-        <h1 className="shrink-0 text-lg font-semibold sm:text-2xl">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-2 sm:gap-3 sm:px-5">
+        <h1 className="shrink-0 text-lg font-semibold tracking-tight">
           OmniStream
-          {serverInfo.data?.version && (
-            <span
-              className="ml-2 hidden rounded bg-muted sm:inline px-1.5 py-0.5 align-middle font-mono text-xs font-normal text-muted-foreground"
-              aria-label={`Backend version ${serverInfo.data.version}`}
-              title="Backend version"
-            >
-              v{serverInfo.data.version}
-            </span>
-          )}
           {serverInfo.data?.hostname && (
-            <span className="ml-2 hidden max-w-[40vw] truncate align-middle text-base font-normal text-muted-foreground md:inline-block">
+            <span className="ml-2 hidden max-w-[16vw] truncate align-middle text-sm font-normal tracking-normal text-muted-foreground lg:inline-block">
               {serverInfo.data.hostname}
             </span>
           )}
@@ -1427,39 +1477,22 @@ export function FileList() {
             <Button
               variant="outline"
               size="sm"
-              className="ml-auto gap-2 text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              className="ml-auto h-8 gap-2 text-muted-foreground md:w-[min(32vw,24rem)] md:justify-start"
               aria-label="Open quick open and commands"
               aria-keyshortcuts="Meta+K Control+K"
               onClick={() => setShowCommandPalette(true)}
             >
               <Search className="size-4" />
-              <span className="hidden md:inline">Quick open &amp; commands…</span>
+              <span className="hidden md:inline">Quick open…</span>
               <Kbd
                 variant="default"
-                className="ml-1 hidden md:inline-flex"
+                className="ml-auto hidden md:inline-flex"
               >
                 ⌘/Ctrl K
               </Kbd>
             </Button>
           </TooltipTrigger>
           <TooltipContent>Quick open &amp; commands</TooltipContent>
-        </Tooltip>
-        {/* `asChild` keeps the official GitHub link semantics while applying
-            the shared icon-button styling. */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" asChild>
-              <a
-                href={REPO_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="View source on GitHub"
-              >
-                <GithubIcon className="size-4" />
-              </a>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>View source on GitHub</TooltipContent>
         </Tooltip>
       </header>
 
@@ -1495,13 +1528,13 @@ export function FileList() {
           id="main-content"
           ref={mainRef}
           tabIndex={-1}
-          className="@container/file-list flex w-full min-w-0 flex-col gap-2 overflow-hidden px-3 py-2 sm:gap-4 sm:px-6 sm:py-4"
+          className="@container/file-list flex w-full min-w-0 flex-col gap-2 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5"
         >
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
             Opened {prefix || '/'} in {storageName}
           </span>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-1">
+            <div className="flex min-w-0 flex-1 items-center gap-1 @4xl/file-list:min-w-44">
               {storageName && !focusPreview && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -1541,7 +1574,15 @@ export function FileList() {
                 />
               )}
             </div>
-            <div className="flex w-full shrink-0 flex-wrap items-center gap-1 @sm/file-list:gap-2 @3xl/file-list:w-auto">
+            {!splitView && filterBar && (
+              <div className="order-last w-full @4xl/file-list:order-none @4xl/file-list:w-auto">
+                {filterBar}
+              </div>
+            )}
+            <div className={cn(
+              'flex w-full shrink-0 flex-wrap items-center gap-1 @sm/file-list:gap-2 @2xl/file-list:w-auto',
+              !prefix && !canWrite && '@min-[22rem]/file-list:w-auto',
+            )}>
               {/* Sort dropdown — field selector (name/size/mtime/type) and
                   direction toggle. The dropdown is compact so it doesn't
                   crowd the toolbar on narrow viewports. */}
@@ -1553,10 +1594,10 @@ export function FileList() {
                         variant="outline"
                         size="sm"
                         aria-label={`Sort by ${sortField}, ${sortDir === 'asc' ? 'ascending' : 'descending'}`}
-                        className="h-8 gap-1"
+                        className={cn('h-8 gap-1', viewMode === 'list' && !splitView && sortedEntries.length > 0 && '@3xl/file-list:hidden')}
                       >
-                        <ChevronsUpDown className="size-3.5 text-muted-foreground @min-[22rem]/file-list:hidden" />
-                        <span className="hidden text-xs capitalize @min-[22rem]/file-list:inline">{sortField}</span>
+                        <ChevronsUpDown className="size-3.5 text-muted-foreground @sm/file-list:hidden" />
+                        <span className="hidden text-xs capitalize @sm/file-list:inline">{sortField}</span>
                         {sortDir === 'asc' ? (
                           <ArrowUp className="size-3 text-muted-foreground" aria-hidden />
                         ) : (
@@ -1573,10 +1614,9 @@ export function FileList() {
                     value={sortField}
                     onValueChange={(v) => setSortField(v as typeof sortField)}
                   >
-                    <DropdownMenuRadioItem value="name">Name</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="size">Size</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="mtime">Modified</DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="type">Type</DropdownMenuRadioItem>
+                    {fileColumns.map(({ field, label }) => (
+                      <DropdownMenuRadioItem key={field} value={field}>{label}</DropdownMenuRadioItem>
+                    ))}
                   </DropdownMenuRadioGroup>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -1640,7 +1680,7 @@ export function FileList() {
                     <Ellipsis className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto overscroll-contain">
                   {canWrite && (
                     <>
                       <DropdownMenuItem onSelect={() => setShowNewFolder(true)}>
@@ -1656,6 +1696,17 @@ export function FileList() {
                   )}
                   {viewMode === 'grid' && (
                     <>
+                      <DropdownMenuLabel className="text-xs">
+                        Grid layout
+                      </DropdownMenuLabel>
+                      <DropdownMenuRadioGroup value={gridLayout.value} onValueChange={(value) => {
+                        const next = validateGridLayout(value)
+                        if (next) gridLayout.set(next)
+                      }}>
+                        <DropdownMenuRadioItem value="auto">Automatic</DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="compact">Compact</DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="gallery">Gallery</DropdownMenuRadioItem>
+                      </DropdownMenuRadioGroup>
                       <DropdownMenuLabel className="text-xs">
                         Thumbnail size
                       </DropdownMenuLabel>
@@ -1720,15 +1771,15 @@ export function FileList() {
                       Sign out
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuSeparator className="sm:hidden" />
-                  <DropdownMenuItem asChild className="sm:hidden">
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
                     <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
                       <GithubIcon className="size-4" />
                       View source on GitHub
                     </a>
                   </DropdownMenuItem>
                   {serverInfo.data?.version && (
-                    <DropdownMenuLabel className="text-xs text-muted-foreground sm:hidden">
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">
                       OmniStream v{serverInfo.data.version}
                     </DropdownMenuLabel>
                   )}
@@ -1807,7 +1858,7 @@ export function FileList() {
           className="min-h-0 flex-1 overflow-auto"
         >
           {viewMode === 'grid' ? (
-            <GridSkeleton size={gridSize.value} />
+            <GridSkeleton size={gridSize.value} layout={gridLayout.value} />
           ) : splitView ? (
             <GallerySkeleton />
           ) : (
@@ -1821,55 +1872,7 @@ export function FileList() {
               style={{ width: inlineListWidth }}
               className={focusPreview ? 'hidden' : 'flex shrink-0 flex-col gap-2 overflow-hidden pr-3'}
             >
-              {/* Batch action bar — appears above the filter/pager row when
-                  one or more entries are selected. */}
-              {selection.size > 0 && storageName && (
-                <BatchActionBar
-                  selectedKeys={selection.selectedKeys}
-                  filteredEntries={filteredEntries}
-                  storage={storageName}
-                  prefix={prefix}
-                  canWrite={canWrite}
-                  onSelectAll={handleSelectAll}
-                  onClear={selection.clear}
-                />
-              )}
-              {/* Filter + pager share a row when they fit, then wrap to two
-                  lines when the column is too narrow. `ml-auto` on the pager
-                  keeps it right-aligned both when alone on a line and when
-                  the FilterBar sits to its left. */}
-              <div className="@container/filters flex flex-wrap items-center gap-x-3 gap-y-2">
-                {sortedEntries.length > 0 && (
-                  <FilterBar
-                    nameValue={nameFilter}
-                    onNameChange={setNameFilter}
-                    typeValue={typeFilter}
-                    onTypeChange={setTypeFilter}
-                    availableTypes={availableTypes}
-                    filtersActive={filtersActive}
-                    onClear={clearFilters}
-                    shownCount={filteredEntries.length}
-                    totalCount={sortedEntries.length}
-                  />
-                )}
-                <div className="ml-auto">
-                  <Pager
-                    currentPage={currentPage}
-                    totalPages={totalPages}
-                    hasPrev={currentPage > 1}
-                    hasNext={Boolean(listQuery.data.next_token)}
-                    isFetching={listQuery.isFetching}
-                    walking={walking}
-                    onPrev={prevPage}
-                    onNext={nextPage}
-                    onGoto={gotoPage}
-                  />
-                </div>
-              </div>
-              {/* Clicking the column's empty area (below the rows or in the
-                  gap between Pager and rows) closes the preview. Row clicks
-                  bubble up but `e.target !== currentTarget` so they don't
-                  trigger the close. */}
+              {filterBar}
               <div
                 ref={browseViewportRef}
                 onScroll={handleBrowseScroll}
@@ -1897,6 +1900,7 @@ export function FileList() {
                   ))
                 )}
               </div>
+              {listFooter}
             </div>
             <ResizeHandle
               onPointerDown={(event) =>
@@ -1910,141 +1914,14 @@ export function FileList() {
               className={focusPreview ? 'hidden' : undefined}
               ariaLabel="Resize file list"
             />
-            <div className={cn('flex min-w-0 flex-1 flex-col', !focusPreview && 'pl-3')}>
-              <div className="mb-2 flex items-center gap-2 border-b pb-2">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Close preview"
-                      onClick={closePreview}
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{focusPreview ? 'Close preview' : 'Close preview (Esc)'}</TooltipContent>
-                </Tooltip>
-                <span
-                  className="min-w-0 flex-1 truncate text-sm font-medium"
-                  title={previewState!.key}
-                >
-                  <InvisiblePathLabel
-                    value={previewState!.key}
-                    showInvisible={showInvisiblePathChars}
-                  />
-                </span>
-                {previewIndex >= 0 && (
-                  <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground tabular-nums" title="File position on this filtered page">
-                    {previewIndex + 1} / {previewableEntries.length}
-                  </span>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Focus preview"
-                  aria-pressed={focusPreview}
-                  className="aria-pressed:bg-selection aria-pressed:text-primary aria-pressed:hover:bg-selection-hover"
-                  title={focusPreview ? 'Restore panes (Esc)' : 'Focus preview'}
-                  onClick={() => setFocusPreview(!focusPreview)}
-                >
-                  {focusPreview ? <Minimize2 /> : <Maximize2 />}
-                </Button>
-                {(previewState!.kind !== 'lance' || !previewState!.key.endsWith('/')) && <div className="flex shrink-0 items-center gap-1">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Open in new tab"
-                        onClick={() => {
-                          if (!confirmRawOpen(previewState!.key, storageName)) {
-                            return
-                          }
-                          window.open(
-                            storageName
-                              ? rawUrl(previewState!.key, storageName)
-                              : proxyUrl(previewState!.key),
-                            '_blank',
-                            'noreferrer',
-                          )
-                        }}
-                      >
-                        <ExternalLink className="size-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Open in new tab</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <a
-                        href={proxyUrl(
-                          previewState!.key,
-                          storageName || undefined,
-                        )}
-                        download={basenameOf(previewState!.key)}
-                        className="inline-flex size-7 items-center justify-center rounded-[min(var(--radius-md),12px)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        aria-label="Download"
-                      >
-                        <Download className="size-4" />
-                      </a>
-                    </TooltipTrigger>
-                    <TooltipContent>Download</TooltipContent>
-                  </Tooltip>
-                </div>}
-              </div>
-              <InlinePreview
-                fileKey={previewState!.key}
-                kind={previewState!.kind}
-                storage={storageName || undefined}
-                size={previewState!.size}
-                version={previewVersion}
-              />
+            <div className={cn('flex min-w-0 flex-1 flex-col gap-2', !focusPreview && 'pl-3')}>
+              {previewProps && (
+                <PreviewFrame {...previewProps} focus={{ active: focusPreview, toggle: () => setFocusPreview(!focusPreview) }} />
+              )}
             </div>
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-4">
-            {/* Batch action bar — appears above the filter/pager row. */}
-            {selection.size > 0 && storageName && (
-              <BatchActionBar
-                selectedKeys={selection.selectedKeys}
-                filteredEntries={filteredEntries}
-                storage={storageName}
-                prefix={prefix}
-                canWrite={canWrite}
-                onSelectAll={handleSelectAll}
-                onClear={selection.clear}
-              />
-            )}
-            <div className="@container/filters flex flex-wrap items-center gap-x-3 gap-y-2">
-              {sortedEntries.length > 0 && (
-                <FilterBar
-                  nameValue={nameFilter}
-                  onNameChange={setNameFilter}
-                  typeValue={typeFilter}
-                  onTypeChange={setTypeFilter}
-                  availableTypes={availableTypes}
-                  filtersActive={filtersActive}
-                  onClear={clearFilters}
-                  shownCount={filteredEntries.length}
-                  totalCount={sortedEntries.length}
-                />
-              )}
-              <div className="ml-auto">
-                <Pager
-                  currentPage={currentPage}
-                  totalPages={totalPages}
-                  hasPrev={currentPage > 1}
-                  hasNext={Boolean(listQuery.data.next_token)}
-                  isFetching={listQuery.isFetching}
-                  walking={walking}
-                  onPrev={prevPage}
-                  onNext={nextPage}
-                  onGoto={gotoPage}
-                />
-              </div>
-            </div>
-
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
             <div
               ref={browseViewportRef}
               onScroll={handleBrowseScroll}
@@ -2059,6 +1936,7 @@ export function FileList() {
                   storageName={storageName}
                   inBucketRoot={inBucketRoot}
                   showInvisible={showInvisiblePathChars}
+                  layout={gridLayout.value}
                   size={gridSize.value}
                   fit={gridFit}
                   onSelect={handleEntry}
@@ -2081,10 +1959,33 @@ export function FileList() {
                           }}
                         />
                       </TableHead>
-                      <TableHead>Name</TableHead>
-                      <TableHead className="hidden w-24 @3xl/file-list:table-cell">Type</TableHead>
-                      <TableHead className="hidden w-24 text-right @3xl/file-list:table-cell">Size</TableHead>
-                      <TableHead className="hidden w-56 @3xl/file-list:table-cell">Modified</TableHead>
+                      {fileColumns.map(({ field, label, width }) => {
+                        const active = sortField === field
+                        return (
+                          <TableHead
+                            key={field}
+                            className={width}
+                            aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                          >
+                            <button
+                              type="button"
+                              className={cn(
+                                'inline-flex h-full w-full items-center gap-1 rounded-sm hover:text-foreground browser-focus',
+                                field === 'size' && 'justify-end',
+                                active && 'text-primary',
+                              )}
+                              onClick={() => {
+                                const direction = headerSortDirection(sortField, sortDir, field)
+                                if (field !== sortField) setSortField(field)
+                                if (direction !== sortDir) setSortDir(direction)
+                              }}
+                            >
+                              {label}
+                              {active && (sortDir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+                            </button>
+                          </TableHead>
+                        )
+                      })}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -2119,6 +2020,7 @@ export function FileList() {
                 </Suspense>
               )}
             </div>
+            {listFooter}
           </div>
         )
       ) : null}
@@ -2126,27 +2028,22 @@ export function FileList() {
         </main>
       </div>
 
-      {scrolled && (
+      {scrolled && !previewState && !selection.size && (
         <Button
           variant="default"
           size="icon"
           aria-label="Back to top"
           title="Back to top"
           onClick={scrollToTop}
-          className="fixed bottom-6 right-6 z-50 size-12 rounded-full shadow-xl"
+          className="fixed bottom-14 right-5 z-40 size-9 rounded-full shadow-sm"
         >
           <ArrowUp className="size-5" />
         </Button>
       )}
 
-      {previewState && mainContentWidth !== null && !splitView && (
+      {previewProps && mainContentWidth !== null && !splitView && (
         <PreviewModal
-          fileKey={previewState.key}
-          kind={previewState.kind}
-          storage={storageName || undefined}
-          size={previewState.size}
-          version={previewVersion}
-          onClose={closePreview}
+          {...previewProps}
           onNavigate={navigatePreview}
           fallbackFocusRef={mainRef}
         />
@@ -2167,6 +2064,13 @@ async function copyValue(value: string, label: 'Path' | 'Link') {
   }
   window.prompt(`Copy this ${label.toLowerCase()}`, value)
 }
+
+const fileColumns = [
+  { field: 'name', label: 'Name', width: '' },
+  { field: 'type', label: 'Type', width: 'hidden w-24 @3xl/file-list:table-cell' },
+  { field: 'size', label: 'Size', width: 'hidden w-24 @3xl/file-list:table-cell' },
+  { field: 'mtime', label: 'Modified', width: 'hidden w-56 @3xl/file-list:table-cell' },
+] as const
 
 interface FileRowProps {
   entry: FileEntry
@@ -2468,45 +2372,8 @@ function GalleryRow({
   )
 }
 
-interface InlinePreviewProps {
-  fileKey: string
-  kind: PreviewKind
-  storage?: string
-  size?: number
-  /// See PreviewModal — same cache-busting role for the inline split view.
-  version?: string | null
-}
-
-function InlinePreview({ fileKey, kind, storage, size, version }: InlinePreviewProps) {
-  const src = proxyUrl(fileKey, storage, version)
-  const Previewer = getPreviewType(kind)?.Component
-  if (!Previewer) {
-    return (
-      <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
-        No previewer registered for this file.
-      </div>
-    )
-  }
-  return (
-    <div className="flex h-full w-full min-h-0">
-      {kind === 'model3d' || kind === 'numpy' ? (
-        <LargePreviewGate
-          key={`${kind}:${fileKey}:${src}`}
-          fileKey={fileKey}
-          src={src}
-          storage={storage}
-          size={size}
-          kind={kind}
-          previewer={Previewer}
-        />
-      ) : (
-        <Previewer fileKey={fileKey} src={src} storage={storage} />
-      )}
-    </div>
-  )
-}
-
 interface FilterBarProps {
+  inline: boolean
   nameValue: string
   onNameChange: (next: string) => void
   typeValue: string
@@ -2523,6 +2390,7 @@ interface FilterBarProps {
 // instant. The type select pulls from the page's actual types (not the
 // whole VISUAL_GROUPS roster) so the user only sees options that resolve.
 function FilterBar({
+  inline,
   nameValue,
   onNameChange,
   typeValue,
@@ -2534,8 +2402,11 @@ function FilterBar({
   totalCount,
 }: FilterBarProps) {
   return (
-    <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @2xl/filters:flex @2xl/filters:w-auto @2xl/filters:flex-wrap">
-      <div className="relative min-w-0 flex-1 @2xl/filters:min-w-[180px] @2xl/filters:max-w-xs">
+    <div className={cn(
+      'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2',
+      inline && '@4xl/file-list:flex',
+    )}>
+      <div className={cn('relative min-w-0 flex-1', inline && '@4xl/file-list:w-48 @4xl/file-list:flex-none')}>
         <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           type="search"
@@ -2550,7 +2421,7 @@ function FilterBar({
         value={typeValue}
         onChange={(e) => onTypeChange(e.target.value)}
         aria-label="Filter this page by type"
-        className="h-8 rounded-lg border border-input bg-background px-2 text-sm transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:bg-input/30"
+        className="h-8 max-w-28 rounded-lg border border-input bg-background px-2 text-sm transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:bg-input/30"
       >
         <option value="">All types</option>
         {availableTypes.map((t) => (
@@ -2560,13 +2431,13 @@ function FilterBar({
         ))}
       </select>
       {filtersActive && (
-        <div className="col-span-2 flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={onClear}>
+        <div className={cn('col-span-2 flex items-center gap-1', inline && '@4xl/file-list:order-first')}>
+          <Button variant="ghost" size="sm" aria-label="Clear filters on this page" onClick={onClear}>
             <X className="size-4" />
-            Clear
+            <span className={inline ? '@4xl/file-list:hidden' : undefined}>Clear</span>
           </Button>
           <span className="text-xs text-muted-foreground tabular-nums">
-            {shownCount} of {totalCount} on this page
+            {shownCount} / {totalCount}<span className="@4xl/file-list:hidden"> on this page</span>
           </span>
         </div>
       )}
@@ -2836,16 +2707,6 @@ function GallerySkeleton() {
       <div className="flex min-w-0 flex-1">
         <Skeleton className="h-full w-full" />
       </div>
-    </div>
-  )
-}
-
-function GridSkeleton({ size }: { size: GridSize }) {
-  return (
-    <div className="grid gap-3" style={{ gridTemplateColumns: gridColumns(size) }}>
-      {Array.from({ length: 20 }).map((_, i) => (
-        <Skeleton key={i} className="aspect-square w-full rounded-md" />
-      ))}
     </div>
   )
 }

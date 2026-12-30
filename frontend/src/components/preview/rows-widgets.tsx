@@ -204,7 +204,9 @@ export function WidgetImage({ value, src, ctx }: MediaProps) {
             }}
             loading="lazy"
             className={cn(
-              'max-h-96 w-auto max-w-full cursor-zoom-in object-contain transition-opacity duration-150',
+              'max-h-96 max-w-full cursor-zoom-in object-contain transition-opacity duration-150',
+              // An SVG with only a viewBox collapses in a shrink-to-fit frame.
+              extensionOf(key ?? url.split(/[?#]/)[0]) === 'svg' ? 'w-72' : 'w-auto',
               loading && 'opacity-40',
             )}
           />

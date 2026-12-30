@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Check, Loader2, RotateCw, Settings2 } from 'lucide-react'
+import { AlertCircle, Loader2, RotateCw, Settings2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useRowsPresets } from '@/hooks/use-rows-presets'
 import { useRowsViewConfig } from '@/hooks/use-rows-view-config'
 import { useStorages } from '@/hooks/use-storage'
+import { rowCardKey } from '@/lib/row-defaults'
 import { presetMatch } from '@/lib/rows-applicability'
 import { type Node } from '@/lib/rows-schema'
 import { type ColumnInfo, type RowsSource } from '@/lib/rows-source'
@@ -17,6 +18,7 @@ import { shouldKeepPreviousRowsPage } from '@/lib/rows-view-ux'
 import { cn } from '@/lib/utils'
 import { PageControls } from '@/components/preview/PageControls'
 import { PartialInfoNotice } from '@/components/preview/PartialInfoNotice'
+import { DefaultRowCard } from './DefaultRowCard'
 import { RowCard, RowNode } from '@/components/preview/rows-render'
 import { RulesDialog } from '@/components/preview/rows-rules-dialog'
 
@@ -99,28 +101,6 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
   const columns = source.columns
   const [dialogOpen, setDialogOpen] = useState(false)
 
-  // Drop users straight into the rules editor the first time they land on
-  // an unconfigured file — the empty cards-view is a dead-end for someone
-  // who hasn't seen the feature before. Guarded per-fileKey via a ref so
-  // it doesn't re-trigger after the user cancels, clears the rules, or
-  // navigates back to the same file. A decode error means the URL had a
-  // `rows=` param that failed validation; in that case we surface the
-  // banner instead of opening the editor, since auto-opening would
-  // suggest the error is dismissed. Note: the decode-error visit *also*
-  // burns the one-shot — if the user later fixes the URL while still on
-  // the same fileKey, the editor won't auto-open again. That's
-  // intentional (the user has already engaged with the page) and not a
-  // real problem in practice because a successful fix-up populates
-  // `rules`, which then blocks auto-open via the `rules.length === 0`
-  // guard anyway.
-  const autoOpenedForFile = useRef<string | null>(null)
-  useEffect(() => {
-    if (autoOpenedForFile.current === fileKey) return
-    autoOpenedForFile.current = fileKey
-    if (rules.length === 0 && !decodeError) {
-      setDialogOpen(true)
-    }
-  }, [fileKey, rules.length, decodeError])
   // pageIndex lives in `?page=N` so reloads + shared links land on the
   // same page. Navigating to a different file path drops the param
   // automatically (it's part of the URL, not a hash), so file changes
@@ -291,9 +271,9 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-2">
       {source.kind !== 'parquet' && <PartialInfoNotice format={source.kind} />}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
           <span>
             {formatRowRange(renderedPageIndex, ROWS_PAGE, rows.length, totalRows)}
@@ -308,8 +288,8 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3">
-          {source.totalRows !== 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {source.totalRows !== 0 && (pageCount !== 1 || hasMore || pageIndex > 0) && (
             <PageControls
               pageIndex={pageIndex}
               pageCount={pageCount}
@@ -323,7 +303,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
           )}
           <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>
             <Settings2 className="size-4" />
-            Rules
+            Customize
             {rules.length > 0 && (
               <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
                 {rules.length}
@@ -375,60 +355,63 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
           rowsQuery.isPlaceholderData && 'opacity-60',
         )}
       >
-        {rules.length === 0 ? (
-          <EmptyState
-            columns={columns}
-            onOpenRules={() => setDialogOpen(true)}
-            onApplyPreset={setRules}
-          />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {firstLoading ? (
-              <RowSkeletons count={3} ruleCount={rules.length} />
-            ) : source.totalRows === 0 ? (
-              <div className="rounded-md border border-dashed bg-muted/30 p-8 text-center text-sm text-muted-foreground">
-                Empty file
-              </div>
-            ) : (
-              rows.map((row, i) => {
-                // Absolute index keeps the row header label consistent
-                // across pages ("row 41" on page 2 rather than restarting
-                // at "row 1") and gives stable React keys per-row.
-                const absoluteIndex = renderedPageIndex * ROWS_PAGE + i
+        <div className="flex flex-col gap-2">
+          {rules.length === 0 && <MatchingPresets columns={columns} onApplyPreset={setRules} />}
+          {firstLoading ? (
+            <RowSkeletons count={3} ruleCount={rules.length || 1} />
+          ) : totalRows === 0 && !errorMessage ? (
+            <div className="rounded-md border border-dashed bg-muted/30 p-8 text-center text-sm text-muted-foreground">
+              Empty file
+            </div>
+          ) : (
+            rows.map((row, i) => {
+              // Absolute index keeps the row header label consistent
+              // across pages ("row 41" on page 2 rather than restarting
+              // at "row 1") and gives stable React keys per-row.
+              const absoluteIndex = renderedPageIndex * ROWS_PAGE + i
+              if (!rules.length) {
                 return (
-                  <RowCard key={absoluteIndex} index={absoluteIndex}>
-                    {rules.map((node, j) => (
-                      <RowNode key={j} node={node} row={row} ctx={renderCtx} />
-                    ))}
-                  </RowCard>
+                  <DefaultRowCard
+                    key={rowCardKey(storage, fileKey, absoluteIndex)}
+                    index={absoluteIndex}
+                    row={row}
+                    ctx={renderCtx}
+                  />
                 )
-              })
-            )}
-            {errorMessage && (
-              <Alert variant="destructive">
-                <AlertCircle className="size-4" />
-                <AlertTitle>Failed to load rows</AlertTitle>
-                <AlertDescription className="flex flex-col gap-3">
-                  <span>{errorMessage}</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={retry}
-                    disabled={isFetching}
-                    className="self-start"
-                  >
-                    {isFetching ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <RotateCw className="size-4" />
-                    )}
-                    Retry
-                  </Button>
-                </AlertDescription>
-              </Alert>
-            )}
-          </div>
-        )}
+              }
+              return (
+                <RowCard key={absoluteIndex} index={absoluteIndex}>
+                  {rules.map((node, j) => (
+                    <RowNode key={j} node={node} row={row} ctx={renderCtx} />
+                  ))}
+                </RowCard>
+              )
+            })
+          )}
+          {errorMessage && (
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertTitle>Failed to load rows</AlertTitle>
+              <AlertDescription className="flex flex-col gap-3">
+                <span>{errorMessage}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={retry}
+                  disabled={isFetching}
+                  className="self-start"
+                >
+                  {isFetching ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <RotateCw className="size-4" />
+                  )}
+                  Retry
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
       </div>
 
       <RulesDialog
@@ -439,6 +422,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
         // page the user is currently on — matches the rows they're seeing
         // behind the dialog rather than always anchoring to row 1.
         sampleRow={rows[0]}
+        sampleIndex={renderedPageIndex * ROWS_PAGE}
         renderCtx={renderCtx}
         onClose={() => setDialogOpen(false)}
         onSave={(next) => {
@@ -450,17 +434,13 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
   )
 }
 
-interface EmptyStateProps {
+interface MatchingPresetsProps {
   columns: ColumnInfo[]
-  onOpenRules: () => void
   onApplyPreset: (rules: Node[]) => void
 }
 
-function EmptyState({ columns, onOpenRules, onApplyPreset }: EmptyStateProps) {
-  // Read presets at render — useRowsPresets is cheap (localStorage read on
-  // mount + cross-tab sync subscription). We only need the cohort that
-  // actually fits the file's columns, capped so the empty state stays a
-  // single readable card instead of a wall of buttons.
+function MatchingPresets({ columns, onApplyPreset }: MatchingPresetsProps) {
+  // Limit suggestions so saved presets do not crowd out the records.
   const presets = useRowsPresets()
   const fittingPresets = useMemo(() => {
     const colNames = columns.map((c) => c.name)
@@ -470,47 +450,16 @@ function EmptyState({ columns, onOpenRules, onApplyPreset }: EmptyStateProps) {
       .slice(0, 6)
   }, [presets.presets, columns])
 
+  if (!fittingPresets.length) return null
   return (
-    <div className="flex h-full items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-md border bg-muted/30 p-6 text-center">
-        <h3 className="text-base font-medium">No rules configured</h3>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Describe how each row should be laid out using the rules editor.
-          Rules live in the URL — share the link to share the view.
-        </p>
-        {fittingPresets.length > 0 && (
-          <div className="mt-4 rounded-md border bg-card p-3 text-left">
-            <p className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              <Check className="size-3" />
-              {fittingPresets.length} saved preset
-              {fittingPresets.length === 1 ? '' : 's'} fit
-              {fittingPresets.length === 1 ? 's' : ''} this file
-            </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Click to apply, or open the editor to tweak first.
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {fittingPresets.map(({ preset }) => (
-                <Button
-                  key={preset.id}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-7 max-w-full truncate"
-                  title={`Apply preset "${preset.name}"`}
-                  onClick={() => onApplyPreset(preset.rules)}
-                >
-                  <span className="truncate">{preset.name}</span>
-                </Button>
-              ))}
-            </div>
-          </div>
-        )}
-        <Button className="mt-4" onClick={onOpenRules}>
-          <Settings2 className="size-4" />
-          Set up rules
+    <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+      Compatible presets
+      {fittingPresets.map(({ preset }) => (
+        <Button key={preset.id} size="sm" variant="outline" className="max-w-full"
+          onClick={() => onApplyPreset(preset.rules)}>
+          <span className="truncate">{preset.name}</span>
         </Button>
-      </div>
+      ))}
     </div>
   )
 }

@@ -90,7 +90,7 @@ export function RowCard({
 // Atom
 // -----------------------------------------------------------------------
 
-function RowAtom({
+export function RowAtom({
   node,
   row,
   ctx,

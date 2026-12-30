@@ -5,7 +5,6 @@ import {
   Breadcrumb,
   BreadcrumbEllipsis,
   BreadcrumbItem,
-  BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
@@ -39,8 +38,8 @@ export function PathBreadcrumb({ prefix, showInvisible, onNavigate }: Props) {
   const shouldCollapse = crumbs.length > COLLAPSE_THRESHOLD
 
   return (
-    <Breadcrumb>
-      <BreadcrumbList>
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="flex-nowrap [&_li]:min-w-0 [&_button]:flex [&_button]:min-w-0 [&_[aria-current]]:flex [&_[aria-current]]:min-w-0">
         <BreadcrumbItem>
           {crumbs.length === 0 ? (
             <BreadcrumbPage className="flex items-center gap-1">
@@ -48,12 +47,13 @@ export function PathBreadcrumb({ prefix, showInvisible, onNavigate }: Props) {
               <span>Root</span>
             </BreadcrumbPage>
           ) : (
-            <BreadcrumbLink
+            <button type="button"
+              aria-label="Root"
               onClick={() => onNavigate('')}
               className="flex cursor-pointer items-center gap-1"
             >
               <Home className="size-4" />
-            </BreadcrumbLink>
+            </button>
           )}
         </BreadcrumbItem>
 
@@ -76,15 +76,15 @@ export function PathBreadcrumb({ prefix, showInvisible, onNavigate }: Props) {
                     />
                   </BreadcrumbPage>
                 ) : (
-                  <BreadcrumbLink
+                  <button type="button"
                     onClick={() => onNavigate(c.path)}
-                    className="cursor-pointer"
+                    className="cursor-pointer hover:text-foreground"
                   >
                     <InvisiblePathLabel
                       value={c.label}
                       showInvisible={showInvisible}
                     />
-                  </BreadcrumbLink>
+                  </button>
                 )}
               </BreadcrumbItem>
             </Fragment>
@@ -125,15 +125,15 @@ function CollapsedCrumbs({
       {/* First crumb — always visible */}
       <BreadcrumbSeparator />
       <BreadcrumbItem>
-        <BreadcrumbLink
+        <button type="button"
           onClick={() => onNavigate(first.path)}
-          className="cursor-pointer"
+          className="cursor-pointer hover:text-foreground"
         >
           <InvisiblePathLabel
             value={first.label}
             showInvisible={showInvisible}
           />
-        </BreadcrumbLink>
+        </button>
       </BreadcrumbItem>
 
       {/* Ellipsis dropdown for hidden ancestors */}
@@ -153,7 +153,7 @@ function CollapsedCrumbs({
                   <DropdownMenuItem
                     key={c.path}
                     onClick={() => onNavigate(c.path)}
-                    className="cursor-pointer"
+                    className="cursor-pointer hover:text-foreground"
                   >
                     <InvisiblePathLabel
                       value={c.label}
