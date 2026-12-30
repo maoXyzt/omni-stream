@@ -11,7 +11,7 @@ Rows View 将 Parquet、CSV、TSV、JSONL 或 JSON 对象数组中的每一行�
 3. 在 **Live preview** 核对样本图片和最终路径 `media:/datasets/coco/train2017/000123.jpg`。多选时可切换预览字段。点击 **Apply** 应用到所有页。加载失败时，点击卡片的 **Configure image root**，用出错的图片重新检查路径。
 4. 点击 **Copy link** 或复制地址栏链接。拥有相应访问权限的人打开链接即可还原页码、图片配置和已有规则。链接中包含字段名、存储名和目录，分享前请确认这些信息适合接收方。**Reset** 只移除图片配置，**Cancel** 放弃本次修改。
 
-图片加载失败时，可点击 **Retry image** 重试单张，或用 **Copy image path** 核对路径。当前页有多张加载失败时，**Retry failed** 只重试失败项。缩略图请求失败后不会自动下载大图，点击 **Open original** 可单独查看原图。
+图片加载失败时，可点击 **Retry image** 重试单张，或用 **Copy image path** 核对路径。卡片图片开始加载后若超过 60 秒仍未完成，会释放加载名额并显示重试入口。当前页有图片加载失败时，**Retry failed** 只重试失败项。缩略图请求失败后不会自动下载大图，点击 **Open original** 可单独查看原图。
 
 如果通过 S3 浏览大量大图，建议管理员在配置文件的 `[thumbnails]` 下设置 `enabled = true`。默认关闭时，卡片进入可视区域后直接请求原图。启用后，卡片按显示大小选择缩略图，滚动时提前加载附近的图片。
 

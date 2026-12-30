@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Copy, ImageOff, RotateCw, Settings2, ZoomIn } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -33,6 +33,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
     const img = ref.current
     if (!img || !sizes) return
     const root = img.closest('[data-rows-scroll]')
+    let deadline: number | undefined
     let disposed = false
     let resize: ResizeObserver | undefined
     let started = false
@@ -55,6 +56,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
       const finish = (failed: boolean) => {
         if (done || disposed) return
         done = true
+        window.clearTimeout(deadline)
         observer?.disconnect()
         if (!failed && source.thumbnail && framed && typeof ResizeObserver !== 'undefined') {
           // Keep the sharper cached image when the tile shrinks. Only request
@@ -76,7 +78,15 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
       img.onerror = () => finish(true)
       // Once admitted, a native lazy load deferred by a fast scroll could
       // otherwise occupy a queue slot indefinitely.
-      if (queue && observer) img.loading = 'eager'
+      if (queue) {
+        img.loading = 'eager'
+        // Native images expose no byte progress. Bound time in a slot from
+        // admission, including stalled response bodies, but leave the viewer alone.
+        deadline = window.setTimeout(() => {
+          img.removeAttribute('src')
+          finish(true)
+        }, 60_000)
+      }
       img.src = source.src
     }
 
@@ -100,6 +110,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
 
     return () => {
       disposed = true
+      window.clearTimeout(deadline)
       resize?.disconnect()
       observer?.disconnect()
       img.onload = img.onerror = null
@@ -108,14 +119,14 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
     }
   }, [attempt, framed, key, queue, rendered, sizes, storage, url])
 
-  function retry() {
+  const retry = useCallback(() => {
     setStatus(null)
     setAttempt((n) => n + 1)
-  }
+  }, [])
 
   useEffect(() => {
     if (status?.failed && framed) return context?.register(retry)
-  }, [context, framed, status])
+  }, [context, framed, retry, status])
 
   const height = framed && 'h-[var(--tile-height,var(--media-height))] w-full'
   if (status?.failed) {

@@ -402,12 +402,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         </div>
       </div>
 
-      {loading.count > 1 && (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span role="status">{loading.count} images failed to load</span>
-          <Button size="xs" variant="outline" onClick={loading.retryAll}><RotateCw /> Retry failed</Button>
-        </div>
-      )}
+      <ImageRetryBanner count={loading.count} retryAll={loading.retryAll} />
       {rawImages !== null && (!savedImages || (storageRoster.status === 'ready' && !images)) && (
         <Alert variant="destructive">
           <AlertCircle />
@@ -607,4 +602,14 @@ function formatRowRange(
     return `Rows ${firstRow.toLocaleString()}–${lastRow.toLocaleString()}, still streaming…`
   }
   return `Rows ${firstRow.toLocaleString()}–${lastRow.toLocaleString()} of ${totalRows.toLocaleString()}`
+}
+
+export function ImageRetryBanner({ count, retryAll }: { count: number; retryAll: () => void }) {
+  if (!count) return null
+  return (
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span role="status">{count} {count === 1 ? 'image' : 'images'} failed to load</span>
+      <Button size="xs" variant="outline" onClick={retryAll}><RotateCw /> Retry failed</Button>
+    </div>
+  )
 }
