@@ -1,35 +1,34 @@
-# OmniStream 编辑功能指南
+# 文件编辑、格式转换和 SQL 查询
 
-本文介绍如何启用 DuckDB 插件进行格式转换和 SQL 查询。普通文件编辑需单独配置存储的 `writeable = true` 并开启鉴权，无需 DuckDB。
+## 1. 选择需要的权限
 
----
+先按[配置指南](configuration.md)启动服务。临时命令 `serve` 只用于浏览。以下示例假设已按[部署指南](deployment.md)启用鉴权并设置令牌。
 
-## 1. 前置条件：三重门
+| 操作 | 所需设置 | 令牌 |
+| --- | --- | --- |
+| 新建、保存、删除、重命名文件 | 目标存储 `writeable = true`，不需要 DuckDB | 始终需要 |
+| CSV 等格式转换为 Parquet | [DuckDB 插件](plugins.md)已启用，后端账号可写入目标路径 | 始终需要 |
+| 只读 SQL 查询 | DuckDB 插件已启用，后端账号可读取数据 | `public_read = false` 时需要 |
 
-格式转换和 SQL 查询需要同时满足以下条件。
+### 普通文件操作
 
-| 条件 | 说明 |
-|------|------|
-| **DuckDB 插件** | 执行 `omni-stream plugin install duckdb` 后重启，或用 `uvx --from 'omni-stream[duckdb]' omni-stream`。 |
-| **`auth.enabled = true`** | API 必须开启 Bearer Token 鉴权。写入功能绝不在无鉴权的开放 API 上激活。 |
-| **`[sql] enabled = true`** | 省略时自动使用已安装插件。显式开启但缺少插件时，启动日志会提示安装方法。 |
-
-只要三项同时成立，前端就会显示格式转换和 SQL 查询入口；否则控件不可见。通过鉴权后请求未启用的功能，API 会返回 HTTP 403 和 JSON 错误信息。
-
-**查询结果与临时文件**　每个 DuckDB 任务使用独立的临时子目录，由服务端在任务结束或取消后清理。查询结果最多 16 MiB 或一百万个单元格。列表、结构体等嵌套值显示为 `<nested value omitted>`，需要查看内容时可在 SQL 中选择具体字段或用 `CAST(column_name AS VARCHAR)` 转成文本。
-
-**关于鉴权粒度**：开启 `auth.enabled = true` 后，**默认行为是读写分离**（`public_read = true`）——浏览/预览保持开放，**`/api/convert` 写操作始终需要 token**。`/api/query` SQL 查询同属读组（`public_read = true` 时默认无需 token），但端点本身需要 `auth.enabled = true` 才激活。如果工具栏的 **Auth Token** 按钮变为可用（有鉴权但尚未输入 token），可点击提前输入 token，便于后续写操作。
-
-### 最简配置示例
+在需要编辑的 `[[storages]]` 中添加 `writeable = true`。保留配置中的 `[auth]` 段和令牌，重启后选择该存储。
 
 ```toml
-[auth]
-enabled = true
-token = "your-long-random-token"   # 也可用环境变量 OMNI_AUTH_TOKEN
-
-[sql]
-# enabled = true   # 省略时自动使用已安装的 DuckDB 插件
+[[storages]]
+name = "drafts"
+type = "local"
+writeable = true
+local = { root_path = "./data" }
 ```
+
+先在测试目录中新建文本文件，修改后保存。右键点击文件可选择 **Rename** 或 **Delete**。这些操作直接修改存储内容。文件写入请求体上限为 16 MiB，目录不提供上述重命名和删除操作。
+
+如果看不到编辑入口，先通过 `GET /api/storages` 核对目标存储的 `writeable`，再检查服务账号的文件系统或 S3 权限。未启用鉴权却设置 `writeable = true` 时，服务会拒绝启动。
+
+### DuckDB 功能
+
+安装 DuckDB 插件并开启鉴权后，省略 `[sql]` 下的 `enabled` 即自动使用插件。
 
 重启后查看启动日志中的 `on-demand plugin capabilities`。例如，仅启用 DuckDB 时会看到以下信息。
 
@@ -39,9 +38,18 @@ INFO omni_stream: on-demand plugin capabilities sql_enabled=true lance_enabled=f
 
 也可以查看 `GET /api/server` 返回的 `sql_enabled`。若为 `false`，请检查 DuckDB 插件是否已安装、鉴权是否已开启，以及是否设置了 `[sql] enabled = false`。显式设置 `enabled = true` 时，缺少插件或未开启鉴权会触发启动警告。
 
----
+未启用 DuckDB 时，前端隐藏格式转换和 SQL 查询入口。通过鉴权后请求未启用的功能，API 会返回 HTTP 403 和 JSON 错误信息。
 
-## 2. 当前可用的写入功能
+转换功能不检查普通文件 API 的 `writeable` 开关。若要同时关闭转换和查询，请设置：
+
+```toml
+[sql]
+enabled = false
+```
+
+每个 DuckDB 任务使用独立的临时子目录，任务结束或取消后清理。查询结果最多 16 MiB 或一百万个单元格。嵌套值显示为 `<nested value omitted>`，需要查看时可选择具体字段或使用 `CAST(column_name AS VARCHAR)`。
+
+## 2. 格式转换
 
 ### 2.1 JSONL / NDJSON / TSV / CSV → Parquet 一键转换
 
@@ -91,7 +99,7 @@ convert_timeout_secs = 3600 # 超大文件转换可延长至 1 小时
 
 ## 3. SQL 查询（内嵌在 Parquet 预览，只读）
 
-三重门满足后，打开任意 **Parquet 文件**，预览界面会出现 **SQL** 标签页（`?tab=sql`）。这是由 `POST /api/query` 驱动的内嵌 DuckDB SQL 编辑器。
+启用 DuckDB 功能后，打开任意 **Parquet 文件**，预览界面会出现 **SQL** 标签页（`?tab=sql`）。这是由 `POST /api/query` 驱动的内嵌 DuckDB SQL 编辑器。
 
 **用法：**
 
@@ -110,8 +118,6 @@ SELECT * FROM 's3://my-bucket/data/other.parquet' LIMIT 10
 **严格只读**：`/api/query` 仅接受 SELECT / WITH / DESCRIBE / SHOW / SUMMARIZE / EXPLAIN / PIVOT
 等只读语句。`COPY` 及所有写语句均被拒绝（返回 400）。**如需写入 Parquet，请使用 §2.1 的转换按钮**（`/api/convert`），而非 SQL 编辑器。
 
-配置上无需额外设置——开启三重门即同时激活 SQL 查询与格式转换两项功能。
-
 ---
 
 ## 4. 本地 FS 的特殊注意事项
@@ -127,17 +133,6 @@ local = { root_path = "/data", follow_symlinks = true }  # DuckDB 功能要求�
 
 ---
 
-## 5. 从源码构建（含 DuckDB 特性）
+## 5. 从源码构建
 
-如需自行构建服务和 DuckDB 插件，执行以下命令。
-
-```bash
-# 仅后端（含 duckdb feature）
-cargo build --release --features duckdb --bins
-
-# 含前端静态资源的完整产物（先构建前端，再构建后端）
-cd frontend && pnpm build && cd ..
-cargo build --release --features duckdb --bins
-```
-
-构建时 DuckDB 会以源码方式编译（首次较慢，约数分钟），后续增量构建无额外开销。
+见[开发指南](development_guide.md)。先构建前端，再运行 `cargo build --release --features duckdb --bins`，将生成的 DuckDB 插件与主程序放在同一目录。

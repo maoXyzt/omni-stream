@@ -476,7 +476,7 @@ impl Default for SqlConfig {
 /// Optional bearer-token gate. When `enabled = false` (default), the API is
 /// open to anyone who can reach the listening port. When `enabled = true`,
 /// `public_read` decides the granularity: by default reads stay public and
-/// only write/privileged endpoints (SQL queries, conversions) require the
+/// only write endpoints (file changes and conversions) require the
 /// token; set `public_read = false` to lock down reads too.
 #[derive(Clone, Deserialize)]
 pub struct AuthConfig {
@@ -567,7 +567,25 @@ impl Config {
   }
 
   pub fn load() -> anyhow::Result<Self> {
-    let path_opt = Self::active_path();
+    // Environment splits every underscore, so PUBLIC_READ would otherwise
+    // become auth.public.read instead of the single field auth.public_read.
+    let public_read = match env::var("OMNI_AUTH_PUBLIC_READ") {
+      Ok(value) => Some(value),
+      Err(env::VarError::NotPresent) => None,
+      Err(err) => return Err(err).context("read OMNI_AUTH_PUBLIC_READ"),
+    };
+    Self::load_from(
+      Self::active_path(),
+      Environment::with_prefix(ENV_PREFIX),
+      public_read,
+    )
+  }
+
+  fn load_from(
+    path_opt: Option<PathBuf>,
+    environment: Environment,
+    public_read: Option<String>,
+  ) -> anyhow::Result<Self> {
     let shown = path_opt
       .as_ref()
       .map(|p| p.display().to_string())
@@ -590,11 +608,8 @@ impl Config {
     }
 
     let raw = builder
-      .add_source(
-        Environment::with_prefix(ENV_PREFIX)
-          .separator("_")
-          .try_parsing(true),
-      )
+      .set_override_option("auth.public_read", public_read)?
+      .add_source(environment.separator("_").try_parsing(true))
       .build()
       .with_context(|| format!("load config (file={shown})"))?;
 
@@ -841,14 +856,12 @@ mod tests {
     let cfg = parse(&raw);
     // port is commented out in the template → falls back to the code default
     assert_eq!(cfg.server.port, 28080);
-    assert!(!cfg.storages.is_empty());
+    assert_eq!(cfg.storages.len(), 1);
     let active = cfg.active_storage().expect("active");
-    assert_eq!(active.r#type, StorageType::S3);
-    let local = cfg
-      .storages
-      .iter()
-      .find_map(|storage| storage.local.as_ref())
-      .expect("example local storage");
+    assert_eq!(active.r#type, StorageType::Local);
+    assert!(!active.writeable);
+    let local = active.local.as_ref().expect("example local storage");
+    assert_eq!(local.root_path, Path::new("./data"));
     assert!(local.hide_dot_entries);
   }
 
@@ -1521,6 +1534,22 @@ local = { root_path = "~/data/foo" }
     assert_eq!(expand_tilde("/var/data"), PathBuf::from("/var/data"));
     // Leading "~user" is not expanded (we don't resolve other users).
     assert_eq!(expand_tilde("~other/data"), PathBuf::from("~other/data"));
+  }
+
+  #[test]
+  fn public_read_override_preserves_the_field_name() {
+    let load = |value: Option<&str>| {
+      let env = Environment::with_prefix(ENV_PREFIX).source(Some(Default::default()));
+      Config::load_from(
+        Some(PathBuf::from("config.example.toml")),
+        env,
+        value.map(str::to_owned),
+      )
+    };
+    assert!(load(None).unwrap().auth.public_read);
+    assert!(!load(Some("false")).unwrap().auth.public_read);
+    assert!(load(Some("true")).unwrap().auth.public_read);
+    assert!(load(Some("invalid")).is_err());
   }
 
   #[test]
