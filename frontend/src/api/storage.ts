@@ -27,13 +27,14 @@ export async function listFiles(
   /// come back in `walked_tokens` so the client cache fills in one round
   /// trip. Server caps the value; the backend constant is documented as 100.
   skipPages?: number,
+  signal?: AbortSignal,
 ): Promise<ListResult> {
   const params: Record<string, string> = {}
   if (prefix) params.prefix = prefix
   if (pageToken) params.page_token = pageToken
   if (storage) params.storage = storage
   if (skipPages && skipPages > 0) params.skip_pages = String(skipPages)
-  const { data } = await apiClient.get<ListResult>('/api/list', { params })
+  const { data } = await apiClient.get<ListResult>('/api/list', { params, signal })
   return data
 }
 
