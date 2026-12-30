@@ -26,8 +26,6 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
-  ChevronLeft,
-  ChevronRight,
   ChevronsUpDown,
   Copy,
   Keyboard,
@@ -49,10 +47,8 @@ import {
 } from 'lucide-react'
 
 import { ApiError, getStoredToken, setStoredToken } from '@/api/client'
-import {
-  listFiles,
-  statFile,
-} from '@/api/storage'
+import { statFile } from '@/api/storage'
+import { useDirectoryPages } from '@/hooks/use-directory-pages'
 import {
   canShowInlinePreview,
   getBrowseScrollTarget,
@@ -74,8 +70,6 @@ import { isMultiBucketS3 } from '@/lib/storage-display'
 import { resolveStorageUri } from '@/lib/resolve-uri'
 import { encodePathSegments, getSidebarEntryRoute } from '@/lib/route-path'
 import {
-  useListFiles,
-  usePrefetchListFiles,
   useServerInfo,
   useStorages,
 } from '@/hooks/use-storage'
@@ -100,6 +94,7 @@ import { EntryIcon } from '@/components/EntryIcon'
 import { NewFileDialog } from '@/components/NewFileDialog'
 import { NewFolderDialog } from '@/components/NewFolderDialog'
 import { UploadDialog } from '@/components/UploadDialog'
+import { DirectoryPager, FilterPageActions } from './DirectoryPager'
 import { FileGrid, GridSkeleton } from '@/components/FileGrid'
 import { PathBreadcrumb } from '@/components/PathBreadcrumb'
 import { PathNavigator } from '@/components/PathNavigator'
@@ -312,24 +307,25 @@ export function FileList() {
     minPx: 180,
     maxPx: 480,
   })
-  // Cache of `page_token`s for the current prefix. Index `i` is the token
-  // that fetches page (i + 1); `tokenStack[0]` is always `undefined`. Grows
-  // as the user (or a server-side walk) discovers new pages. Reset on prefix
-  // or storage change.
-  const [tokenStack, setTokenStack] = useState<Array<string | undefined>>([
-    undefined,
-  ])
-  // Current page is URL-driven so reload and shareable links work. 1-indexed
-  // in the URL to match the UX.
-  const pageParam = searchParams.get(PAGE_PARAM)
-  const currentPage = Math.max(1, Math.floor(Number(pageParam)) || 1)
-  // `undefined` in two cases: the URL points beyond what we've discovered
-  // (triggers a walk below) OR currentPage is 1 (no token = page 1, the
-  // existing behavior). useListFiles handles both: it keys on the token, so
-  // walking and direct fetches share the same cache.
-  const currentToken = tokenStack[currentPage - 1]
-  const listQuery = useListFiles(prefix, currentToken, storageName || undefined)
-  const prefetchListFiles = usePrefetchListFiles()
+  const pageParam = Number(searchParams.get(PAGE_PARAM))
+  const currentPage = Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1
+  const gotoPage = useCallback(
+    (target: number) => {
+      const safe = Math.max(1, Math.floor(target))
+      setSearchParams(
+        (sp) => {
+          if (safe === 1) sp.delete(PAGE_PARAM)
+          else sp.set(PAGE_PARAM, String(safe))
+          return sp
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
+
+  const { directoryKey, listQuery, walking, totalPages, hasNext, refresh } =
+    useDirectoryPages(storageName, prefix, currentPage, gotoPage)
   const isAuthError =
     (listQuery.isError &&
       listQuery.error instanceof ApiError &&
@@ -453,152 +449,6 @@ export function FileList() {
     searchParams,
     navigate,
   ])
-  // `walking` is the UI signal (Pager spinner + skeleton). `walkingRef`
-  // mirrors it as a ref so the walk effect can guard re-entry without
-  // listing `walking` in its dep array.
-  const [walking, setWalking] = useState(false)
-  const walkingRef = useRef(false)
-
-  // Reset the token cache when (storage, prefix) changes — covers browser
-  // back/forward and manual URL edits. The updater returns `prev` when the
-  // stack is already `[undefined]` so the reference stays stable; otherwise
-  // the mount-time reset would bump `tokenStack`'s identity and cancel any
-  // in-flight walk via the walk effect's cleanup.
-  useEffect(() => {
-    setTokenStack((prev) =>
-      prev.length === 1 && prev[0] === undefined ? prev : [undefined],
-    )
-  }, [prefix, storageName])
-
-  const gotoPage = useCallback(
-    (target: number) => {
-      const safe = Math.max(1, Math.floor(target))
-      setSearchParams(
-        (sp) => {
-          if (safe === 1) sp.delete(PAGE_PARAM)
-          else sp.set(PAGE_PARAM, String(safe))
-          return sp
-        },
-        { replace: true },
-      )
-    },
-    [setSearchParams],
-  )
-
-  // When a page lands via direct fetch (Next click or first paint), record
-  // its `next_token` at the right index so `tokenStack` grows one page at
-  // a time. Skipped while a walk is in flight (walk owns the stack and
-  // seeds it atomically) or while the URL points past the known range
-  // (`listQuery.data` is then for page 1, not for `currentPage`).
-  useEffect(() => {
-    if (walkingRef.current) return
-    if (!listQuery.data) return
-    if (currentPage > tokenStack.length) return
-    const nt = listQuery.data.next_token
-    if (!nt) return
-    setTokenStack((prev) => {
-      // currentPage is 1-indexed; the next page's token lives at index N.
-      if (prev[currentPage] === nt) return prev
-      const next = prev.slice()
-      next[currentPage] = nt
-      return next
-    })
-  }, [listQuery.data, currentPage, tokenStack.length])
-
-  // Prefetch the next page once the current one resolves so Next-click
-  // navigation lands instantly. Skipped during a walk (the walker drives
-  // its own multi-page fetch) and when the URL points past the known
-  // range (`listQuery.data` is then page 1, not the user's target — the
-  // walk effect below will catch up first). Same staleTime as
-  // `useListFiles` so the prefetched entry survives until the consumer
-  // mounts.
-  const nextToken = listQuery.data?.next_token ?? null
-  const knownPages = tokenStack.length
-  useEffect(() => {
-    if (walkingRef.current) return
-    if (!storageName) return
-    if (!nextToken) return
-    if (currentPage > knownPages) return
-    prefetchListFiles(prefix, nextToken, storageName || undefined)
-  }, [nextToken, currentPage, knownPages, prefix, storageName, prefetchListFiles])
-
-  // Walk-on-cold-cache: URL says page N but tokenStack only knows up to
-  // page K (< N). One request with `skip_pages = N - K` returns the landed
-  // page plus every intermediate token; seeding React Query's cache lets
-  // the renderer below pick it up without a second round-trip. Larger
-  // jumps re-enter this effect once the stack grows (server caps at
-  // `MAX_SKIP_PAGES = 100`). `walkingRef` is the re-entry guard — see the
-  // `[walking, walkingRef]` declaration above for why a ref, not state.
-  useEffect(() => {
-    if (!storageName) return
-    if (walkingRef.current) return
-    if (currentPage <= tokenStack.length) return
-    const startIdx = tokenStack.length - 1
-    const startToken = tokenStack[startIdx]
-    const skip = currentPage - tokenStack.length
-    walkingRef.current = true
-    setWalking(true)
-    let cancelled = false
-    ;(async () => {
-      try {
-        const res = await listFiles(prefix, startToken, storageName, skip)
-        if (cancelled) return
-        const walked = res.walked_tokens ?? []
-        const newStack = [...tokenStack, ...walked]
-        // Seed React Query's cache for the landed page so the existing
-        // useListFiles consumer renders immediately without an extra fetch.
-        // `landedToken` is the token that fetches the landed page itself —
-        // the last element of newStack after appending walked tokens.
-        const landedToken = newStack[newStack.length - 1]
-        queryClient.setQueryData(
-          ['list', storageName, prefix, landedToken ?? null],
-          { entries: res.entries, next_token: res.next_token },
-        )
-        if (res.next_token) newStack.push(res.next_token)
-        setTokenStack(newStack)
-        // If the listing ran out before we reached the URL's page, snap the
-        // URL back to whatever the actual last page turned out to be — and
-        // surface a toast so the user knows their input was clamped rather
-        // than wondering why the page number "snapped" silently.
-        const actualLastPage = newStack.length - (res.next_token ? 1 : 0)
-        if (actualLastPage < currentPage) {
-          gotoPage(actualLastPage)
-          toast.info(
-            `Page ${currentPage.toLocaleString()} doesn't exist — showing last page (${actualLastPage.toLocaleString()}).`,
-          )
-        }
-      } catch (err) {
-        if (cancelled) return
-        // 408 comes from the server-side TimeoutLayer on `/api/list`. Tell
-        // the user concretely, then snap the URL back to the last page we
-        // already know how to fetch so they're not stuck on a number that
-        // never resolves. Other errors (network drop, 5xx) surface as a
-        // generic toast — the React Query consumer below will retry on
-        // its own when conditions change.
-        const stuckPage = currentPage
-        const fallbackPage = Math.max(1, tokenStack.length)
-        if (err instanceof ApiError && err.status === 408) {
-          toast.error(
-            `Couldn't load page ${stuckPage.toLocaleString()} — the directory listing timed out. Try a smaller jump or open a narrower folder.`,
-          )
-        } else {
-          const msg = err instanceof Error ? err.message : 'unknown error'
-          toast.error(`Failed to load page ${stuckPage.toLocaleString()}: ${msg}`)
-        }
-        if (fallbackPage < currentPage) gotoPage(fallbackPage)
-      } finally {
-        // `cancelled` gates state writes in the body, but the UI flag
-        // always releases — otherwise a cancelled walk would leave the
-        // skeleton stuck on.
-        walkingRef.current = false
-        setWalking(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [currentPage, tokenStack, prefix, storageName, queryClient, gotoPage])
-
   // Client-side filters, scoped to the current page only. Filters reset on
   // prefix change (entering a new directory wants a fresh view); they
   // persist across pagination within the same prefix.
@@ -633,24 +483,7 @@ export function FileList() {
     )
   }, [previewState, listQuery.data])
 
-  // During a server-side walk we haven't populated `tokenStack[currentPage-1]`
-  // yet, so `useListFiles` is reading page 1's listing under the hood — render
-  // the skeleton until the walk seeds the cache + updates the stack.
   const showListSkeleton = listQuery.isPending || walking
-
-  // Two sources of truth for the total: (1) the backend hint (local-fs has
-  // it cheap, S3 doesn't ship it), and (2) frontend-discovered EOF — when
-  // the current page's listing has `next_token === null`, `currentPage` IS
-  // the last page. We prefer the backend hint when present because it's
-  // available on page 1 already; we fall back to the EOF derivation so S3
-  // users still see "Page X / Y" once they've walked or paged to the end.
-  const totalPages = useMemo<number | null>(() => {
-    if (showListSkeleton) return null
-    const fromBackend = listQuery.data?.total_pages
-    if (typeof fromBackend === 'number') return fromBackend
-    if (listQuery.data && listQuery.data.next_token === null) return currentPage
-    return null
-  }, [listQuery.data, currentPage, showListSkeleton])
 
   // Ignore directory jumps fired within this window after a previous one.
   // Cached + `keepPreviousData` listings can re-render the row layout almost
@@ -664,9 +497,6 @@ export function FileList() {
       const now = performance.now()
       if (now - lastDirNavRef.current < 300) return
       lastDirNavRef.current = now
-      // Clearing page state when switching directories is intentional: the
-      // page_token cursor returned by S3 is scoped to a specific prefix.
-      setTokenStack([undefined])
       const clean = normalizePrefix(nextPrefix)
       const trail = clean ? encodePathSegments(clean) : ''
       navigate({
@@ -738,7 +568,6 @@ export function FileList() {
       if (isValidViewMode(urlViewParamRef.current)) {
         sp.set(VIEW_PARAM, urlViewParamRef.current)
       }
-      setTokenStack([undefined])
       navigate({
         pathname: `/s/${encodeURIComponent(storageName)}/${encodePathSegments(parent)}`,
         search: `?${sp.toString()}`,
@@ -755,7 +584,6 @@ export function FileList() {
         : undefined
       const target = getSidebarEntryRoute(entry, view)
 
-      setTokenStack([undefined])
       navigate({ pathname: target.pathname, search: target.search })
       recordRecent(entry.storage, target.cleanKey, entry.type)
     },
@@ -765,7 +593,6 @@ export function FileList() {
   const switchStorage = useCallback(
     (name: string) => {
       if (name === storageName) return
-      setTokenStack([undefined])
       const vp = urlViewParamRef.current
       navigate({
         pathname: `/s/${encodeURIComponent(name)}/`,
@@ -921,8 +748,7 @@ export function FileList() {
   // Slow path: when the directory spans multiple pages and README isn't on
   // the current page, probe via a single stat call so we still show it.
   // `isMultiPage` is true when more pages exist or we're already past page 1.
-  const isMultiPage =
-    Boolean(listQuery.data?.next_token) || currentPage > 1
+  const isMultiPage = hasNext || currentPage > 1
 
   const readmeProbe = useQuery({
     queryKey: ['readme-probe', storageName, prefix],
@@ -1103,7 +929,6 @@ export function FileList() {
   // Only the file viewport scrolls, so location and listing controls remain
   // available in both the regular and split layouts.
   const browseViewportRef = useRef<HTMLDivElement>(null)
-  const directoryKey = `${storageName}\0${prefix}`
   const pageKey = `${directoryKey}\0${currentPage}`
   const previousBrowseStateRef = useRef({
     directoryKey,
@@ -1277,13 +1102,6 @@ export function FileList() {
     { active: previewState === null },
   )
 
-  // Shared refresh callback — used by the toolbar button and the command palette.
-  const refresh = useCallback(() => {
-    void queryClient.invalidateQueries({
-      queryKey: ['list', storageName, prefix],
-    })
-  }, [queryClient, storageName, prefix])
-
   // Cross-storage jump — used by the command palette for recents/favorites that
   // may belong to a different storage. Same-storage folders go via goToPath;
   // cross-storage targets construct the full route URL.
@@ -1311,7 +1129,6 @@ export function FileList() {
         if (isValidViewMode(urlViewParamRef.current)) {
           sp.set(VIEW_PARAM, urlViewParamRef.current)
         }
-        setTokenStack([undefined])
         navigate({
           pathname: `/s/${encodeURIComponent(storage)}/${encodePathSegments(parent)}`,
           search: `?${sp.toString()}`,
@@ -1387,20 +1204,13 @@ export function FileList() {
   const emptyActions = {
     canWrite,
     onClearFilters: clearFilters,
+    onNext: hasNext ? () => gotoPage(currentPage + 1) : undefined,
     onNewFolder: () => setShowNewFolder(true),
     onNewFile: () => setShowNewFile(true),
     onUpload: () => setShowUpload(true),
     onParent: parentInfo ? () => goToPath(parentInfo.parent) : undefined,
     onRefresh: refresh,
     refreshing: listQuery.isFetching,
-  }
-
-  function nextPage() {
-    gotoPage(currentPage + 1)
-  }
-
-  function prevPage() {
-    gotoPage(currentPage - 1)
   }
 
   const filterBar = sortedEntries.length > 0 && (
@@ -1417,6 +1227,18 @@ export function FileList() {
       totalCount={sortedEntries.length}
     />
   )
+  const pager = (isMultiPage || listQuery.isPlaceholderData) && (
+    <DirectoryPager
+      key={pageKey}
+      page={currentPage}
+      total={totalPages}
+      count={filteredEntries.length}
+      hasNext={hasNext}
+      loading={listQuery.isFetching || walking}
+      failed={listQuery.isError && !listQuery.data}
+      onGoto={gotoPage}
+    />
+  )
   // Keep the first file in place when users select several entries.
   const listFooter = (
     <>
@@ -1431,24 +1253,7 @@ export function FileList() {
           onClear={selection.clear}
         />
       )}
-      {(currentPage > 1 || listQuery.data?.next_token) && (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t pt-2">
-          <span className="mr-auto text-xs text-muted-foreground tabular-nums">
-            {filteredEntries.length.toLocaleString()} items on this page
-          </span>
-          <Pager
-            currentPage={currentPage}
-            totalPages={totalPages}
-            hasPrev={currentPage > 1}
-            hasNext={Boolean(listQuery.data?.next_token)}
-            isFetching={listQuery.isFetching}
-            walking={walking}
-            onPrev={prevPage}
-            onNext={nextPage}
-            onGoto={gotoPage}
-          />
-        </div>
-      )}
+      {pager}
     </>
   )
 
@@ -1639,7 +1444,7 @@ export function FileList() {
                     size="icon"
                     aria-label="Refresh listing"
                     onClick={refresh}
-                    disabled={listQuery.isFetching}
+                    disabled={listQuery.isFetching || walking}
                   >
                     <RotateCw
                       className={cn(
@@ -1857,6 +1662,11 @@ export function FileList() {
           onScroll={handleBrowseScroll}
           className="min-h-0 flex-1 overflow-auto"
         >
+          {walking && (
+            <p role="status" className="pb-2 text-sm text-muted-foreground">
+              Loading page {currentPage.toLocaleString()}…
+            </p>
+          )}
           {viewMode === 'grid' ? (
             <GridSkeleton size={gridSize.value} layout={gridLayout.value} />
           ) : splitView ? (
@@ -2023,7 +1833,9 @@ export function FileList() {
             {listFooter}
           </div>
         )
-      ) : null}
+      ) : (
+        <div className="mt-auto">{pager}</div>
+      )}
 
         </main>
       </div>
@@ -2452,6 +2264,7 @@ interface FileListEmptyStateProps {
   onRefresh: () => void
   refreshing: boolean
   canWrite: boolean
+  onNext?: () => void
   onClearFilters: () => void
   onNewFolder: () => void
   onUpload: () => void
@@ -2464,6 +2277,7 @@ function FileListEmptyState({
   onRefresh,
   refreshing,
   canWrite,
+  onNext,
   onClearFilters,
   onNewFolder,
   onUpload,
@@ -2487,10 +2301,7 @@ function FileListEmptyState({
           : 'This directory is empty.'}
       </p>
       {noMatches ? (
-        <Button variant="outline" size="sm" onClick={onClearFilters}>
-          <X className="size-4" />
-          Clear filters
-        </Button>
+        <FilterPageActions onClear={onClearFilters} onNext={onNext} loading={refreshing} />
       ) : canWrite ? (
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" size="sm" onClick={onNewFolder}>
@@ -2520,168 +2331,6 @@ function FileListEmptyState({
           </Button>
         </div>
       )}
-    </div>
-  )
-}
-
-interface PagerProps {
-  currentPage: number
-  /// Known total pages, or null when the backend didn't ship it and the
-  /// frontend hasn't yet seen an EOF response. When present, renders as
-  /// `Page X / Y`.
-  totalPages: number | null
-  hasPrev: boolean
-  hasNext: boolean
-  isFetching: boolean
-  walking: boolean
-  onPrev: () => void
-  onNext: () => void
-  onGoto: (page: number) => void
-}
-
-function Pager({
-  currentPage,
-  totalPages,
-  hasPrev,
-  hasNext,
-  isFetching,
-  walking,
-  onPrev,
-  onNext,
-  onGoto,
-}: PagerProps) {
-  // Local string state so the user can type a multi-digit number without
-  // each keystroke firing a navigation. Synced down from `currentPage`
-  // whenever the actual page changes (Prev/Next/Goto/back-forward).
-  const [input, setInput] = useState(String(currentPage))
-  const [pendingAction, setPendingAction] = useState<
-    'prev' | 'next' | 'goto' | null
-  >(null)
-  useEffect(() => {
-    setInput(String(currentPage))
-  }, [currentPage])
-  const busy = isFetching || walking
-  useEffect(() => {
-    if (!busy) setPendingAction(null)
-  }, [busy])
-
-  if (!hasPrev && !hasNext && currentPage === 1) return null
-
-  const prevBusy = busy && pendingAction === 'prev'
-  const nextBusy = busy && pendingAction === 'next'
-  const centerBusy = busy && !prevBusy && !nextBusy
-  const loadingMessage = prevBusy
-    ? 'Loading previous page'
-    : nextBusy
-      ? 'Loading next page'
-      : centerBusy
-        ? 'Loading page'
-        : ''
-  const commit = () => {
-    const n = Number(input)
-    if (!Number.isFinite(n) || n < 1) {
-      setInput(String(currentPage))
-      return
-    }
-    let target = Math.floor(n)
-    // When we know the total (local-fs has it on every response, S3 only
-    // after we've seen an EOF), clamp client-side and tell the user so
-    // their input isn't silently rewritten. The walk-EOF branch in
-    // FileList covers the case where we don't know the total yet.
-    if (totalPages !== null && target > totalPages) {
-      toast.info(
-        `Page ${target.toLocaleString()} doesn't exist — only ${totalPages.toLocaleString()} page${totalPages === 1 ? '' : 's'} available.`,
-      )
-      target = totalPages
-    }
-    if (target === currentPage) {
-      setInput(String(currentPage))
-      return
-    }
-    setPendingAction('goto')
-    onGoto(target)
-  }
-
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <span className="sr-only" role="status" aria-live="polite">
-        {loadingMessage}
-      </span>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-label={prevBusy ? loadingMessage : 'Previous page'}
-        aria-busy={prevBusy || undefined}
-        disabled={!hasPrev || busy}
-        onClick={() => {
-          setPendingAction('prev')
-          onPrev()
-        }}
-      >
-        {prevBusy ? (
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <ChevronLeft className="size-4" />
-        )}
-        <span className={cn(!prevBusy && 'hidden sm:inline')}>
-          {prevBusy ? 'Loading…' : 'Prev'}
-        </span>
-      </Button>
-      <div className="flex items-center gap-1.5">
-        <span className="hidden text-xs text-muted-foreground sm:inline">Page</span>
-        <Input
-          type="number"
-          min={1}
-          max={totalPages ?? undefined}
-          inputMode="numeric"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          // Enter commits; blur also commits so users who tab away aren't
-          // surprised by a silently-discarded value.
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              commit()
-              ;(e.target as HTMLInputElement).blur()
-            }
-          }}
-          onBlur={commit}
-          disabled={busy}
-          aria-label="Jump to page"
-          className="h-8 w-16 text-center tabular-nums"
-        />
-        {totalPages !== null && (
-          <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
-            / {totalPages.toLocaleString()}
-          </span>
-        )}
-        {centerBusy && (
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            <span>Loading…</span>
-          </span>
-        )}
-      </div>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-label={nextBusy ? loadingMessage : 'Next page'}
-        aria-busy={nextBusy || undefined}
-        disabled={!hasNext || busy}
-        onClick={() => {
-          setPendingAction('next')
-          onNext()
-        }}
-      >
-        <span className={cn(!nextBusy && 'hidden sm:inline')}>
-          {nextBusy ? 'Loading…' : 'Next'}
-        </span>
-        {nextBusy ? (
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <ChevronRight className="size-4" />
-        )}
-      </Button>
     </div>
   )
 }
