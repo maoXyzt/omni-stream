@@ -1,4 +1,4 @@
 interface:
   display_name: "OmniStream 发版前检查"
-  short_description: "核对本次变更、升级说明和已有 CI 结果，判断能否发版"
+  short_description: "核对发布范围、版本建议、更新日志和升级影响，判断能否发版"
   default_prompt: "请用 $release-readiness 检查 OmniStream 下一版的发布准备情况，给出结论和待处理项。"

@@ -66,7 +66,7 @@ token 只在第一次配置和需要轮换时操作，日常发版无需关心�
 
 ### 3.1 检查候选版本
 
-按[发版前检查清单](release_checklist.md)核对本次范围和现有 CI 结果。可直接请 agent 执行 `$release-readiness`。发版前确保本次用户可见的改动已写入 [CHANGELOG.md](../CHANGELOG.md) 的 `## [Unreleased]` 下并合入 `main`。按需使用 `### 新增`、`### 修复`、`### 升级提示` 等小标题，每条用 `- ` 开头。
+按[发版前检查清单](release_checklist.md)核对发布范围与版本、更新日志和升级影响。可直接请 agent 执行 `$release-readiness`。发版前确保本次用户可见的改动已写入 [CHANGELOG.md](../CHANGELOG.md) 的 `## [Unreleased]` 下并合入 `main`。按需使用 `### 新增`、`### 修复`、`### 升级提示` 等小标题，每条用 `- ` 开头。
 
 从干净的工作区执行：
 
