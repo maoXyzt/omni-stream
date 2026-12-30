@@ -185,8 +185,10 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
   // page — same UX as parquet's ParquetPreview but lazy: text-preview-able
   // formats default to the text view, this is the opt-in.
   const rowsFormat = useMemo(() => detectFormat(fileKey), [fileKey])
+  const { dismissed, dismiss } = useRowsViewHint()
   const openRowsPage = useCallback(() => {
     if (!storage || !rowsFormat) return
+    dismiss()
     const rules = searchParams.get(ROWS_PARAM)
     const trail = fileKey
       .split('/')
@@ -195,7 +197,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
       .join('/')
     const query = rules ? `?${ROWS_PARAM}=${encodeURIComponent(rules)}` : ''
     navigate(`/r/${encodeURIComponent(storage)}/${trail}${query}`)
-  }, [storage, rowsFormat, searchParams, fileKey, navigate])
+  }, [storage, rowsFormat, searchParams, fileKey, navigate, dismiss])
   // --- Convert to Parquet ---------------------------------------------------
 
   const queryClient = useQueryClient()
@@ -267,12 +269,6 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
     },
     [storage, fileKey],
   )
-
-  // Gate the hint banner wrapper so dismissing it doesn't leave a phantom
-  // padding strip — RowsViewHint itself returns null when dismissed, but
-  // the surrounding spacing div would still take space without this check.
-  const { dismissed: rowsHintDismissed } = useRowsViewHint()
-  const showRowsHint = Boolean(rowsFormat) && !rowsHintDismissed
 
   // --- Chunked fetch -----------------------------------------------------
 
@@ -900,9 +896,9 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
         </div>
       )}
 
-      {showRowsHint && (
-        <div className="px-3 pt-3">
-          <RowsViewHint onOpen={openRowsPage} disabled={!storage} />
+      {rowsFormat && storage && !dismissed && (
+        <div className="px-3">
+          <RowsViewHint onDismiss={dismiss} />
         </div>
       )}
 

@@ -13,37 +13,31 @@ interface ViewToggleProps {
   onChange: (mode: ViewMode) => void
 }
 
+const views = [
+  { mode: 'list', label: 'List view', Icon: List },
+  { mode: 'grid', label: 'Grid view', Icon: LayoutGrid },
+] as const
+
 export function ViewToggle({ mode, onChange }: ViewToggleProps) {
   return (
-    <div className="flex items-center gap-1">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant={mode === 'list' ? 'default' : 'outline'}
-            size="sm"
-            aria-pressed={mode === 'list'}
-            aria-label="List view"
-            onClick={() => onChange('list')}
-          >
-            <List className="size-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>List view</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant={mode === 'grid' ? 'default' : 'outline'}
-            size="sm"
-            aria-pressed={mode === 'grid'}
-            aria-label="Grid view"
-            onClick={() => onChange('grid')}
-          >
-            <LayoutGrid className="size-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Grid view</TooltipContent>
-      </Tooltip>
+    <div role="group" aria-label="File view" className="flex rounded-lg bg-muted p-0.5">
+      {views.map(({ mode: value, label, Icon }) => (
+        <Tooltip key={value}>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="w-8 text-muted-foreground hover:text-foreground aria-pressed:border-primary/40 aria-pressed:bg-selection aria-pressed:text-primary aria-pressed:hover:bg-selection-hover"
+              aria-pressed={mode === value}
+              aria-label={label}
+              onClick={() => onChange(value)}
+            >
+              <Icon className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      ))}
     </div>
   )
 }

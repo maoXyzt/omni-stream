@@ -102,12 +102,12 @@ export function PreviewModal({
           e.preventDefault()
           focusTarget.focus({ preventScroll: true })
         }}
-        className="flex h-[95vh] w-[95vw] max-w-[95vw] flex-col sm:max-w-[95vw]"
+        className="flex h-[95dvh] w-[95vw] max-w-[95vw] flex-col gap-2 p-3 sm:max-w-[95vw] sm:gap-4 sm:p-6"
       >
         <DialogHeader>
-          <DialogTitle className="break-all pr-8">{fileKey}</DialogTitle>
-          <DialogDescription>
-            {kind === 'lance' ? 'Lance preview' : <>Streamed via <code>/api/proxy</code>.</>}
+          <DialogTitle className="max-h-[15dvh] overflow-auto break-all pr-8 text-left text-base sm:text-lg">{fileKey}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {kind === 'lance' ? 'Lance preview' : 'File preview'}
           </DialogDescription>
         </DialogHeader>
 
@@ -133,7 +133,7 @@ export function PreviewModal({
           )}
         </div>
 
-        {(kind !== 'lance' || !fileKey.endsWith('/')) && <DialogFooter className="gap-2 sm:justify-end">
+        {(kind !== 'lance' || !fileKey.endsWith('/')) && <DialogFooter className="flex-row flex-wrap justify-end gap-2">
           <Button variant="outline" asChild>
             <button
               type="button"
@@ -143,7 +143,8 @@ export function PreviewModal({
               }}
             >
               <ExternalLink className="size-4" />
-              Open in new tab
+              <span className="hidden sm:inline">Open in new tab</span>
+              <span className="sm:hidden">New tab</span>
             </button>
           </Button>
           <Button asChild>

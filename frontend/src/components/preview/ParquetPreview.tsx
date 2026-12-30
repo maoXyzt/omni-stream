@@ -32,6 +32,7 @@ import {
 import { DataTable } from './DataTable'
 import { ParquetSqlTab } from './ParquetSqlTab'
 import { BrowseAsCardsButton } from './BrowseAsCardsButton'
+import { useRowsViewHint } from '@/hooks/use-rows-view-hint'
 import { RowsViewHint } from './RowsViewHint'
 import type { PreviewerProps } from './types'
 
@@ -113,7 +114,9 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
   // user already has in the URL so the destination opens with the same
   // ruleset and the modal-to-page transition stays seamless. The file key
   // is encoded segment-by-segment so slashes stay literal in the path.
+  const { dismissed, dismiss } = useRowsViewHint()
   const openRowsPage = () => {
+    dismiss()
     if (!storage) return
     const rules = searchParams.get(ROWS_PARAM)
     const trail = fileKey
@@ -196,7 +199,7 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
           <Skeleton className="h-4 w-28" />
           <Skeleton className="h-4 w-32" />
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Skeleton className="h-9 w-44" />
           <Skeleton className="h-8 w-36" />
         </div>
@@ -220,8 +223,8 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
   const groupCount = rowGroupCount(source.metadata)
 
   return (
-    <div className="flex h-full w-full flex-col gap-3 overflow-hidden p-4">
-      <RowsViewHint onOpen={openRowsPage} disabled={!storage} />
+    <div className="flex h-full w-full min-w-0 flex-col gap-2 overflow-auto p-1 sm:p-3">
+      {storage && !dismissed && <RowsViewHint onDismiss={dismiss} />}
       <InfoBar
         rows={numRows}
         cols={columns.length}
@@ -237,7 +240,7 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
         }}
         className="flex flex-1 flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <TabsList>
             <TabsTrigger value="schema">Schema</TabsTrigger>
             <TabsTrigger value="data">Data</TabsTrigger>
@@ -331,7 +334,7 @@ interface InfoBarProps {
 
 function InfoBar({ rows, cols, groups, codec, size }: InfoBarProps) {
   return (
-    <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+    <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
       <Stat label="Rows" value={rows.toLocaleString()} />
       <Stat label="Columns" value={cols.toLocaleString()} />
       <Stat label="Row groups" value={groups.toLocaleString()} />
@@ -365,7 +368,7 @@ function PaginationBar({
   const firstRow = totalRows === 0 ? 0 : pageIndex * pageSize + 1
   const lastRow = Math.min((pageIndex + 1) * pageSize, totalRows)
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="text-sm text-muted-foreground">
         {totalRows === 0
           ? 'Empty file'

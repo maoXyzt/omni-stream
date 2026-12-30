@@ -1,3 +1,4 @@
+import { gridColumns, type GridSize } from '@/lib/grid-layout'
 import { FileTile } from '@/components/FileTile'
 import type { GridFit } from '@/hooks/use-grid-fit'
 import type { FileEntry } from '@/types/storage'
@@ -11,6 +12,7 @@ interface FileGridProps {
   /// storage; tile renders use the bucket icon for directory entries
   /// instead of the regular folder one.
   inBucketRoot: boolean
+  size: GridSize
   fit: GridFit
   onSelect: (entry: FileEntry) => void
   selectedKeys?: ReadonlySet<string>
@@ -23,6 +25,7 @@ export function FileGrid({
   storageName,
   showInvisible,
   inBucketRoot,
+  size,
   fit,
   onSelect,
   selectedKeys,
@@ -37,17 +40,9 @@ export function FileGrid({
   }
 
   return (
-    // `minmax(min(180px, 100%), 1fr)` is the canonical "min size N, but shrink
-    // to fit when N > viewport" pattern. The inner `min()` resolves to 180px
-    // on any container at least that wide, and to 100% on a narrower one —
-    // collapsing the grid to a single full-width column so we never trigger
-    // horizontal scroll. No breakpoints needed.
-    //
-    // `auto-fill` (vs `auto-fit`) keeps empty tracks reserved at their min
-    // size, so a folder containing two files renders two ~180px tiles with
-    // empty space to their right instead of stretching each to half the row.
     <div
-      className="grid grid-cols-[repeat(auto-fill,minmax(min(180px,100%),1fr))] gap-3"
+      className="grid items-start gap-3"
+      style={{ gridTemplateColumns: gridColumns(size) }}
       // Marker for the roving arrow-key navigation in FileList: used to read
       // the computed column count at runtime via getComputedStyle.
       data-roving-grid

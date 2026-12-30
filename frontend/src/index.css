@@ -21,6 +21,8 @@
     --color-chart-3: var(--chart-3);
     --color-chart-2: var(--chart-2);
     --color-chart-1: var(--chart-1);
+    --color-selection: var(--selection);
+    --color-selection-hover: var(--selection-hover);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -55,7 +57,9 @@
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
+    --primary: oklch(0.49 0.18 256);
+    --selection: oklch(0.94 0.035 254);
+    --selection-hover: oklch(0.90 0.055 254);
     --primary-foreground: oklch(0.985 0 0);
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
@@ -66,7 +70,7 @@
     --destructive: oklch(0.577 0.245 27.325);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --ring: var(--primary);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -75,12 +79,12 @@
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--selection);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
 }
 
 .dark {
@@ -90,7 +94,9 @@
     --card-foreground: oklch(0.955 0.005 250);
     --popover: oklch(0.245 0.013 250);
     --popover-foreground: oklch(0.955 0.005 250);
-    --primary: oklch(0.92 0.006 250);
+    --primary: oklch(0.78 0.12 250);
+    --selection: oklch(0.315 0.06 253);
+    --selection-hover: oklch(0.36 0.07 253);
     --primary-foreground: oklch(0.22 0.012 250);
     --secondary: oklch(0.295 0.014 250);
     --secondary-foreground: oklch(0.955 0.005 250);
@@ -99,9 +105,9 @@
     --accent: oklch(0.32 0.018 250);
     --accent-foreground: oklch(0.955 0.005 250);
     --destructive: oklch(0.66 0.19 22);
-    --border: oklch(1 0 0 / 8%);
-    --input: oklch(1 0 0 / 12%);
-    --ring: oklch(0.62 0.04 250);
+    --border: oklch(0.77 0.04 250 / 17%);
+    --input: oklch(0.77 0.04 250 / 26%);
+    --ring: var(--primary);
     --chart-1: oklch(0.7 0.16 250);
     --chart-2: oklch(0.65 0.15 190);
     --chart-3: oklch(0.7 0.16 145);
@@ -109,12 +115,23 @@
     --chart-5: oklch(0.7 0.18 30);
     --sidebar: oklch(0.225 0.013 250);
     --sidebar-foreground: oklch(0.955 0.005 250);
-    --sidebar-primary: oklch(0.6 0.18 264);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.3 0.016 250);
-    --sidebar-accent-foreground: oklch(0.955 0.005 250);
-    --sidebar-border: oklch(1 0 0 / 8%);
-    --sidebar-ring: oklch(0.62 0.04 250);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--selection);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+}
+
+/* The current location has a leading marker. Checked items use the same
+   surface plus their checkmark. Keyboard focus stays independent of both. */
+@utility browser-current {
+  @apply bg-selection font-medium text-foreground hover:bg-selection-hover;
+  box-shadow: inset 3px 0 var(--primary);
+}
+
+@utility browser-focus {
+  @apply focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring;
 }
 
 @layer base {

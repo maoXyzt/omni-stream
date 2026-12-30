@@ -26,10 +26,13 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
-  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
+  Copy,
+  Keyboard,
+  Maximize2,
+  Minimize2,
   Download,
   ExternalLink,
   Eye,
@@ -93,6 +96,7 @@ import { useGridFit } from '@/hooks/use-grid-fit'
 import { useLocalStorage } from '@/hooks/use-local-storage'
 import { useViewMode, type ViewMode } from '@/hooks/use-view-mode'
 import { cn } from '@/lib/utils'
+import { gridColumns, gridSizes, resolveViewMode, validateGridSize, validateTypeViews, type GridSize } from '@/lib/grid-layout'
 import { formatBytes, formatTime } from '@/lib/format'
 import { sortEntriesBy } from '@/lib/sort'
 import { BatchActionBar } from '@/components/BatchActionBar'
@@ -120,7 +124,6 @@ import {
 import type { PreviewKind } from '@/components/preview/types'
 import { StorageSwitcher } from '@/components/StorageSwitcher'
 import { TokenPrompt } from '@/components/TokenPrompt'
-import { GridFitToggle } from '@/components/GridFitToggle'
 import { ViewToggle } from '@/components/ViewToggle'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -239,6 +242,21 @@ export function FileList() {
     const first = prefix.split('/')[0]
     return first || null
   }, [multiBucket, prefix])
+  const [typeFilter, setTypeFilter] = useState('')
+  const { value: views, set: setTypeViews } = useLocalStorage<Record<string, ViewMode>>({
+    key: 'omni-stream:type-views',
+    version: 1,
+    defaultValue: {},
+    validate: validateTypeViews,
+    keepOnWriteError: true,
+  })
+  const gridSize = useLocalStorage<GridSize>({
+    key: 'omni-stream:grid-size',
+    version: 1,
+    defaultValue: 'Medium',
+    validate: validateGridSize,
+    keepOnWriteError: true,
+  })
   const [storedViewMode, setStoredViewMode] = useViewMode()
   const invisiblePathPreference = useLocalStorage<boolean>({
     key: 'omni-stream:show-invisible-path-chars',
@@ -254,9 +272,15 @@ export function FileList() {
   useEffect(() => {
     urlViewParamRef.current = urlViewParam
   }, [urlViewParam])
-  const viewMode: ViewMode = isValidViewMode(urlViewParam) ? urlViewParam : storedViewMode
+  const baseView = isValidViewMode(urlViewParam) ? urlViewParam : storedViewMode
+  // Type filters are local to this page. Clearing one restores the shared URL's view.
+  const viewMode = resolveViewMode(baseView, typeFilter, views)
   const setViewMode = useCallback(
     (next: ViewMode) => {
+      if (typeFilter) {
+        setTypeViews({ ...views, [typeFilter]: next })
+        return
+      }
       setStoredViewMode(next)
       setSearchParams(
         (prev) => {
@@ -267,7 +291,7 @@ export function FileList() {
         { replace: true },
       )
     },
-    [setStoredViewMode, setSearchParams],
+    [setStoredViewMode, setSearchParams, typeFilter, views, setTypeViews],
   )
   // When a shared URL carries ?view=, sync that preference back to localStorage
   // so subsequent visits without the param remember the user's choice.
@@ -281,21 +305,6 @@ export function FileList() {
   const [sortField, setSortField] = useSortField()
   const { record: recordRecent } = useRecents()
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed()
-  // Left-column width for the split layout — draggable, persisted per-user.
-  // Bounds tuned so the filter+pager row sits comfortably:
-  //  - min ~360 px → the Pager (Prev / Page input / "/ N" / Next) renders
-  //    fully on one line even when it has to wrap below the FilterBar; below
-  //    this the Pager's own children start to wrap, which reads as broken.
-  //  - default ~420 px → on a typical 1440-wide viewport this fits an idle
-  //    FilterBar + Pager on a single row without overflow, and only wraps
-  //    to two rows when active-filter chips push the FilterBar wider.
-  //  - max 600 px → preserves room for the right-hand preview column.
-  const splitResize = useResizableWidth({
-    key: 'gallery-file-list',
-    defaultPx: 420,
-    minPx: 360,
-    maxPx: 600,
-  })
   // Folder-tree sidebar. Min keeps short folder names readable; max prevents
   // it from eating the main pane on narrower viewports.
   const sidebarResize = useResizableWidth({
@@ -595,7 +604,6 @@ export function FileList() {
   // prefix change (entering a new directory wants a fresh view); they
   // persist across pagination within the same prefix.
   const [nameFilter, setNameFilter] = useState('')
-  const [typeFilter, setTypeFilter] = useState('')
   useEffect(() => {
     setNameFilter('')
     setTypeFilter('')
@@ -919,7 +927,7 @@ export function FileList() {
 
   const readmeProbe = useQuery({
     queryKey: ['readme-probe', storageName, prefix],
-    enabled: previewState === null && !readmeFromPage && isMultiPage && !showListSkeleton,
+    enabled: previewState === null && !filtersActive && !readmeFromPage && isMultiPage && !showListSkeleton,
     retry: false,
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<FileEntry | null> => {
@@ -960,18 +968,18 @@ export function FileList() {
     [filteredEntries],
   )
 
+  const previewIndex = useMemo(
+    () => previewState ? previewableEntries.findIndex((entry) => entry.key === previewState.key) : -1,
+    [previewState, previewableEntries],
+  )
   const navigatePreview = useCallback(
     (dir: 'prev' | 'next') => {
-      if (!previewState || previewableEntries.length === 0) return
-      const idx = previewableEntries.findIndex(
-        (e) => e.key === previewState.key,
-      )
-      if (idx < 0) return
-      const nextIdx = dir === 'next' ? idx + 1 : idx - 1
+      if (previewIndex < 0) return
+      const nextIdx = dir === 'next' ? previewIndex + 1 : previewIndex - 1
       if (nextIdx < 0 || nextIdx >= previewableEntries.length) return
       openPreview(previewableEntries[nextIdx])
     },
-    [previewState, previewableEntries, openPreview],
+    [previewIndex, previewableEntries, openPreview],
   )
 
   // Stable across re-renders so memoized `FileTile`s in the grid don't
@@ -992,6 +1000,13 @@ export function FileList() {
     [goToPath, openPreview],
   )
 
+  const splitResize = useResizableWidth({
+    key: `gallery-file-list:${previewState?.kind ?? 'default'}`,
+    fallbackKey: 'gallery-file-list',
+    defaultPx: 420,
+    minPx: 360,
+    maxPx: 600,
+  })
   // Split layout = list view with enough room for both panes. Measuring the
   // main content box accounts for the resizable folder sidebar; viewport
   // breakpoints do not.
@@ -1010,6 +1025,9 @@ export function FileList() {
     viewMode === 'list' &&
     previewState !== null &&
     canShowInlinePreview(mainContentWidth, splitResize.minWidth)
+
+  const [focusPreview, setFocusPreview] = useState(false)
+  if (focusPreview && !splitView) setFocusPreview(false)
 
   // `?` help dialog state — mounted here so the shortcut is always active
   // while FileList is rendered.
@@ -1058,10 +1076,14 @@ export function FileList() {
     { active: splitView, includeMedia: true },
   )
 
-  // Esc — close split preview.
+  // Escape restores the panes before closing the preview.
   useGlobalShortcut(
     'escape',
-    (e) => { e.preventDefault(); closePreview() },
+    (e) => {
+      e.preventDefault()
+      if (focusPreview) setFocusPreview(false)
+      else closePreview()
+    },
     { active: splitView },
   )
 
@@ -1352,6 +1374,17 @@ export function FileList() {
 
   const hasToken = getStoredToken() !== null
 
+  const emptyActions = {
+    canWrite,
+    onClearFilters: clearFilters,
+    onNewFolder: () => setShowNewFolder(true),
+    onNewFile: () => setShowNewFile(true),
+    onUpload: () => setShowUpload(true),
+    onParent: parentInfo ? () => goToPath(parentInfo.parent) : undefined,
+    onRefresh: refresh,
+    refreshing: listQuery.isFetching,
+  }
+
   function nextPage() {
     gotoPage(currentPage + 1)
   }
@@ -1362,12 +1395,12 @@ export function FileList() {
 
   return (
     <div className="flex h-dvh w-full flex-col">
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-background px-3 py-3 sm:px-6">
-        <h1 className="min-w-0 text-2xl font-semibold">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
+        <h1 className="shrink-0 text-lg font-semibold sm:text-2xl">
           OmniStream
           {serverInfo.data?.version && (
             <span
-              className="ml-2 rounded bg-muted px-1.5 py-0.5 align-middle font-mono text-xs font-normal text-muted-foreground"
+              className="ml-2 hidden rounded bg-muted sm:inline px-1.5 py-0.5 align-middle font-mono text-xs font-normal text-muted-foreground"
               aria-label={`Backend version ${serverInfo.data.version}`}
               title="Backend version"
             >
@@ -1382,6 +1415,7 @@ export function FileList() {
         </h1>
         {storagesQuery.data && (
           <StorageSwitcher
+            className="min-w-0 max-sm:flex-1"
             storages={storagesQuery.data.storages}
             active={storageName}
             onChange={switchStorage}
@@ -1414,7 +1448,7 @@ export function FileList() {
             the shared icon-button styling. */}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" asChild>
+            <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" asChild>
               <a
                 href={REPO_URL}
                 target="_blank"
@@ -1430,11 +1464,11 @@ export function FileList() {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        {storageName && !sidebarCollapsed && (
+        {storageName && !sidebarCollapsed && !focusPreview && (
           <>
             <aside
               style={{ width: sidebarResize.width }}
-              className="hidden shrink-0 md:flex md:flex-col md:overflow-hidden md:border-r md:border-border"
+              className="hidden shrink-0 md:flex md:flex-col md:overflow-hidden md:bg-sidebar"
             >
               <Sidebar
                 prefix={prefix}
@@ -1451,6 +1485,7 @@ export function FileList() {
               min={sidebarResize.minWidth}
               max={sidebarResize.maxWidth}
               onResize={sidebarResize.resizeTo}
+              onReset={() => sidebarResize.resizeTo(256)}
               ariaLabel="Resize folder sidebar"
               className="hidden md:block"
             />
@@ -1460,14 +1495,14 @@ export function FileList() {
           id="main-content"
           ref={mainRef}
           tabIndex={-1}
-          className="@container/file-list flex w-full min-w-0 flex-col gap-4 overflow-hidden px-3 py-4 sm:px-6"
+          className="@container/file-list flex w-full min-w-0 flex-col gap-2 overflow-hidden px-3 py-2 sm:gap-4 sm:px-6 sm:py-4"
         >
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
             Opened {prefix || '/'} in {storageName}
           </span>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              {storageName && (
+              {storageName && !focusPreview && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -1496,8 +1531,6 @@ export function FileList() {
                 onNavigate={goToPath}
               />
               <PathNavigator prefix={prefix} activeStorage={activeStorage} onNavigate={goToPathOrFile} />
-            </div>
-            <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 @5xl/file-list:w-auto @5xl/file-list:justify-start">
               {inLanceDataset && previewState?.key !== prefix && (
                 <BrowseAsCardsButton
                   onClick={() => setSearchParams((prev) => {
@@ -1507,6 +1540,8 @@ export function FileList() {
                   })}
                 />
               )}
+            </div>
+            <div className="flex w-full shrink-0 flex-wrap items-center gap-1 @sm/file-list:gap-2 @3xl/file-list:w-auto">
               {/* Sort dropdown — field selector (name/size/mtime/type) and
                   direction toggle. The dropdown is compact so it doesn't
                   crowd the toolbar on narrow viewports. */}
@@ -1518,14 +1553,14 @@ export function FileList() {
                         variant="outline"
                         size="sm"
                         aria-label={`Sort by ${sortField}, ${sortDir === 'asc' ? 'ascending' : 'descending'}`}
-                        className="gap-1"
+                        className="h-8 gap-1"
                       >
-                        <ChevronsUpDown className="size-3.5 text-muted-foreground" />
-                        <span className="hidden sm:inline text-xs capitalize">{sortField}</span>
+                        <ChevronsUpDown className="size-3.5 text-muted-foreground @min-[22rem]/file-list:hidden" />
+                        <span className="hidden text-xs capitalize @min-[22rem]/file-list:inline">{sortField}</span>
                         {sortDir === 'asc' ? (
-                          <ArrowDown className="size-3 text-muted-foreground" aria-hidden />
-                        ) : (
                           <ArrowUp className="size-3 text-muted-foreground" aria-hidden />
+                        ) : (
+                          <ArrowDown className="size-3 text-muted-foreground" aria-hidden />
                         )}
                       </Button>
                     </DropdownMenuTrigger>
@@ -1549,9 +1584,9 @@ export function FileList() {
                     className="gap-2"
                   >
                     {sortDir === 'asc' ? (
-                      <ArrowDown className="size-3.5" />
-                    ) : (
                       <ArrowUp className="size-3.5" />
+                    ) : (
+                      <ArrowDown className="size-3.5" />
                     )}
                     {sortDir === 'asc' ? 'Ascending' : 'Descending'}
                   </DropdownMenuItem>
@@ -1561,7 +1596,7 @@ export function FileList() {
                 <TooltipTrigger asChild>
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="icon"
                     aria-label="Refresh listing"
                     onClick={refresh}
                     disabled={listQuery.isFetching}
@@ -1577,138 +1612,35 @@ export function FileList() {
                 <TooltipContent>Refresh listing</TooltipContent>
               </Tooltip>
               {canWrite && (
-                <div className="hidden items-center gap-2 @5xl/file-list:flex">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="New folder"
-                        onClick={() => setShowNewFolder(true)}
-                      >
-                        <FolderPlus className="size-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Create a new folder here</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="New file"
-                        onClick={() => setShowNewFile(true)}
-                      >
-                        <FilePlus className="size-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Create a new file here</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="Upload files"
-                        onClick={() => setShowUpload(true)}
-                      >
-                        <Upload className="size-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Upload files here</TooltipContent>
-                  </Tooltip>
-                </div>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="sm"
+                      className="h-8"
+                      aria-label="Upload files"
+                      onClick={() => setShowUpload(true)}
+                    >
+                      <Upload className="size-4" />
+                      <span className="hidden @sm/file-list:inline">Upload</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Upload files here</TooltipContent>
+                </Tooltip>
               )}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={
-                      showInvisiblePathChars
-                        ? 'Hide invisible path characters'
-                        : 'Show invisible path characters'
-                    }
-                    aria-pressed={showInvisiblePathChars}
-                    onClick={() =>
-                      invisiblePathPreference.set(!showInvisiblePathChars)
-                    }
-                    className="gap-1"
-                  >
-                    {showInvisiblePathChars ? (
-                      <EyeOff className="size-3.5" />
-                    ) : (
-                      <Eye className="size-3.5" />
-                    )}
-                    <span className="hidden sm:inline text-xs">
-                      Invisible chars
-                    </span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {showInvisiblePathChars
-                    ? 'Hide invisible path characters'
-                    : 'Show invisible path characters'}
-                </TooltipContent>
-              </Tooltip>
-              <ViewToggle mode={viewMode} onChange={setViewMode} />
-              {viewMode === 'grid' && (
-                <div className="hidden @5xl/file-list:block">
-                  <GridFitToggle fit={gridFit} onChange={setGridFit} />
-                </div>
-              )}
-              <div className="hidden items-center gap-2 @5xl/file-list:flex">
-                <ShareLinkButton />
-                {serverInfo.data?.auth_enabled && !hasToken && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="Auth Token"
-                        onClick={() => setShowTokenPrompt(true)}
-                      >
-                        <KeyRound className="size-4" />
-                        Auth Token
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      Enter the bearer token (needed for write operations, e.g. convert)
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-                {hasToken && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="Sign out"
-                        onClick={() => {
-                          setStoredToken(null)
-                          queryClient.invalidateQueries()
-                        }}
-                      >
-                        <LogOut className="size-4" />
-                        Sign out
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Clear the stored bearer token</TooltipContent>
-                  </Tooltip>
-                )}
+              <div className="ml-auto">
+                <ViewToggle mode={viewMode} onChange={setViewMode} />
               </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="outline"
-                    size="sm"
-                    className="@5xl/file-list:hidden"
+                    size="icon"
                     aria-label="More actions"
                   >
                     <Ellipsis className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuContent align="end" className="w-64">
                   {canWrite && (
                     <>
                       <DropdownMenuItem onSelect={() => setShowNewFolder(true)}>
@@ -1719,15 +1651,25 @@ export function FileList() {
                         <FilePlus className="size-4" />
                         New file
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setShowUpload(true)}>
-                        <Upload className="size-4" />
-                        Upload files
-                      </DropdownMenuItem>
                       <DropdownMenuSeparator />
                     </>
                   )}
                   {viewMode === 'grid' && (
                     <>
+                      <DropdownMenuLabel className="text-xs">
+                        Thumbnail size
+                      </DropdownMenuLabel>
+                      <DropdownMenuRadioGroup
+                        value={gridSize.value}
+                        onValueChange={(value) => {
+                          const size = validateGridSize(value)
+                          if (size) gridSize.set(size)
+                        }}
+                      >
+                        {Object.keys(gridSizes).map((size) => (
+                          <DropdownMenuRadioItem key={size} value={size}>{size}</DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
                       <DropdownMenuLabel className="text-xs">
                         Thumbnail fit
                       </DropdownMenuLabel>
@@ -1745,7 +1687,22 @@ export function FileList() {
                       <DropdownMenuSeparator />
                     </>
                   )}
-                  <ShareLinkButton menuItem />
+                  <DropdownMenuItem onSelect={() => invisiblePathPreference.set(!showInvisiblePathChars)}>
+                    {showInvisiblePathChars ? <EyeOff /> : <Eye />}
+                    {showInvisiblePathChars ? 'Hide' : 'Show'} invisible path characters
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void copyValue(prefix || '/', 'Path')}>
+                    <Copy />
+                    Copy directory path
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setShowHelp(true)}>
+                    <Keyboard />
+                    Keyboard shortcuts
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void copyValue(window.location.href, 'Link')}>
+                    <Share2 />
+                    Copy share link
+                  </DropdownMenuItem>
                   {serverInfo.data?.auth_enabled && !hasToken && (
                     <DropdownMenuItem onSelect={() => setShowTokenPrompt(true)}>
                       <KeyRound className="size-4" />
@@ -1762,6 +1719,18 @@ export function FileList() {
                       <LogOut className="size-4" />
                       Sign out
                     </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator className="sm:hidden" />
+                  <DropdownMenuItem asChild className="sm:hidden">
+                    <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+                      <GithubIcon className="size-4" />
+                      View source on GitHub
+                    </a>
+                  </DropdownMenuItem>
+                  {serverInfo.data?.version && (
+                    <DropdownMenuLabel className="text-xs text-muted-foreground sm:hidden">
+                      OmniStream v{serverInfo.data.version}
+                    </DropdownMenuLabel>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1813,11 +1782,21 @@ export function FileList() {
             items={commandItems}
           />
 
+          {serverInfo.data && !serverInfo.data.lance_enabled && /\.lance\/$/i.test(prefix) && (
+            <p className="text-sm text-muted-foreground">
+              Lance preview is unavailable.{' '}
+              <a className="underline" href={`${REPO_URL}/blob/main/docs/plugins.md`} target="_blank" rel="noopener noreferrer">
+                Check plugin setup
+              </a>
+            </p>
+          )}
+
           {listQuery.isError && (
             <ErrorState
               error={listQuery.error}
               onRetry={() => void listQuery.refetch()}
               isRetrying={listQuery.isFetching}
+              onToken={serverInfo.data?.auth_enabled ? () => setShowTokenPrompt(true) : undefined}
             />
           )}
 
@@ -1828,7 +1807,7 @@ export function FileList() {
           className="min-h-0 flex-1 overflow-auto"
         >
           {viewMode === 'grid' ? (
-            <GridSkeleton />
+            <GridSkeleton size={gridSize.value} />
           ) : splitView ? (
             <GallerySkeleton />
           ) : (
@@ -1840,7 +1819,7 @@ export function FileList() {
           <div className="flex min-h-0 flex-1">
             <div
               style={{ width: inlineListWidth }}
-              className="flex shrink-0 flex-col gap-2 overflow-hidden pr-3"
+              className={focusPreview ? 'hidden' : 'flex shrink-0 flex-col gap-2 overflow-hidden pr-3'}
             >
               {/* Batch action bar — appears above the filter/pager row when
                   one or more entries are selected. */}
@@ -1859,7 +1838,7 @@ export function FileList() {
                   lines when the column is too narrow. `ml-auto` on the pager
                   keeps it right-aligned both when alone on a line and when
                   the FilterBar sits to its left. */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="@container/filters flex flex-wrap items-center gap-x-3 gap-y-2">
                 {sortedEntries.length > 0 && (
                   <FilterBar
                     nameValue={nameFilter}
@@ -1900,13 +1879,7 @@ export function FileList() {
                 className="flex min-h-0 flex-1 flex-col overflow-y-auto"
               >
                 {filteredEntries.length === 0 ? (
-                  <FileListEmptyState
-                    state={emptyState}
-                    canWrite={canWrite}
-                    onClearFilters={clearFilters}
-                    onNewFolder={() => setShowNewFolder(true)}
-                    onUpload={() => setShowUpload(true)}
-                  />
+                  <FileListEmptyState state={emptyState} {...emptyActions} />
                 ) : (
                   filteredEntries.map((entry) => (
                     <GalleryRow
@@ -1916,7 +1889,7 @@ export function FileList() {
                       storageName={storageName}
                       inBucketRoot={inBucketRoot}
                       showInvisible={showInvisiblePathChars}
-                      selected={previewState?.key === entry.key}
+                      selected={!focusPreview && previewState?.key === entry.key}
                       onSelect={handleEntry}
                       selectionChecked={selection.isSelected(entry.key)}
                       onSelectionToggle={handleSelectionToggle}
@@ -1933,10 +1906,12 @@ export function FileList() {
               min={splitResize.minWidth}
               max={inlineListMaxWidth}
               onResize={splitResize.resizeTo}
+              onReset={() => splitResize.resizeTo(420)}
+              className={focusPreview ? 'hidden' : undefined}
               ariaLabel="Resize file list"
             />
-            <div className="flex min-w-0 flex-1 flex-col pl-3">
-              <div className="mb-2 flex items-center gap-2">
+            <div className={cn('flex min-w-0 flex-1 flex-col', !focusPreview && 'pl-3')}>
+              <div className="mb-2 flex items-center gap-2 border-b pb-2">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -1948,10 +1923,10 @@ export function FileList() {
                       <X className="size-4" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>Close preview (Esc)</TooltipContent>
+                  <TooltipContent>{focusPreview ? 'Close preview' : 'Close preview (Esc)'}</TooltipContent>
                 </Tooltip>
                 <span
-                  className="min-w-0 flex-1 truncate text-sm text-muted-foreground"
+                  className="min-w-0 flex-1 truncate text-sm font-medium"
                   title={previewState!.key}
                 >
                   <InvisiblePathLabel
@@ -1959,6 +1934,22 @@ export function FileList() {
                     showInvisible={showInvisiblePathChars}
                   />
                 </span>
+                {previewIndex >= 0 && (
+                  <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground tabular-nums" title="File position on this filtered page">
+                    {previewIndex + 1} / {previewableEntries.length}
+                  </span>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Focus preview"
+                  aria-pressed={focusPreview}
+                  className="aria-pressed:bg-selection aria-pressed:text-primary aria-pressed:hover:bg-selection-hover"
+                  title={focusPreview ? 'Restore panes (Esc)' : 'Focus preview'}
+                  onClick={() => setFocusPreview(!focusPreview)}
+                >
+                  {focusPreview ? <Minimize2 /> : <Maximize2 />}
+                </Button>
                 {(previewState!.kind !== 'lance' || !previewState!.key.endsWith('/')) && <div className="flex shrink-0 items-center gap-1">
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -2025,7 +2016,7 @@ export function FileList() {
                 onClear={selection.clear}
               />
             )}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="@container/filters flex flex-wrap items-center gap-x-3 gap-y-2">
               {sortedEntries.length > 0 && (
                 <FilterBar
                   nameValue={nameFilter}
@@ -2060,13 +2051,7 @@ export function FileList() {
               className="min-h-0 flex-1 overflow-auto [&>[data-slot=table-container]]:overflow-visible"
             >
               {emptyState ? (
-                <FileListEmptyState
-                  state={emptyState}
-                  canWrite={canWrite}
-                  onClearFilters={clearFilters}
-                  onNewFolder={() => setShowNewFolder(true)}
-                  onUpload={() => setShowUpload(true)}
-                />
+                <FileListEmptyState state={emptyState} {...emptyActions} />
               ) : viewMode === 'grid' ? (
                 <FileGrid
                   entries={filteredEntries}
@@ -2074,16 +2059,17 @@ export function FileList() {
                   storageName={storageName}
                   inBucketRoot={inBucketRoot}
                   showInvisible={showInvisiblePathChars}
+                  size={gridSize.value}
                   fit={gridFit}
                   onSelect={handleEntry}
                   selectedKeys={selection.selectedKeys}
                   onSelectionToggle={handleSelectionToggle}
                 />
               ) : (
-                <Table aria-label="Files">
-                  <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-0">
+                <Table aria-label="Files" className="table-fixed">
+                  <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-0 [&_th]:text-xs [&_th]:text-muted-foreground">
                     <TableRow>
-                      <TableHead className="w-8">
+                      <TableHead className="w-8 pointer-coarse:w-11 pointer-coarse:px-0">
                         <Checkbox
                           checked={headerChecked}
                           aria-label="Select all files on this page"
@@ -2095,10 +2081,10 @@ export function FileList() {
                           }}
                         />
                       </TableHead>
-                      <TableHead className="w-1/2">Name</TableHead>
-                      <TableHead className="hidden w-28 lg:table-cell">Type</TableHead>
-                      <TableHead className="hidden w-32 text-right lg:table-cell">Size</TableHead>
-                      <TableHead className="hidden lg:table-cell">Modified</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead className="hidden w-24 @3xl/file-list:table-cell">Type</TableHead>
+                      <TableHead className="hidden w-24 text-right @3xl/file-list:table-cell">Size</TableHead>
+                      <TableHead className="hidden w-56 @3xl/file-list:table-cell">Modified</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -2122,7 +2108,7 @@ export function FileList() {
 
               {/* README panel — shown when no file is open and the directory
                   contains a README.md (current page or detected via stat). */}
-              {previewState === null && readmeTarget && (
+              {previewState === null && !filtersActive && readmeTarget && (
                 <Suspense fallback={null}>
                   <ReadmePanel
                     fileKey={readmeTarget.key}
@@ -2169,66 +2155,17 @@ export function FileList() {
   )
 }
 
-function ShareLinkButton({ menuItem = false }: { menuItem?: boolean }) {
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!copied) return
-    const t = window.setTimeout(() => setCopied(false), 1800)
-    return () => window.clearTimeout(t)
-  }, [copied])
-
-  async function onClick() {
-    const url = window.location.href
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url)
-        setCopied(true)
-        if (menuItem) toast.success('Link copied')
-        return
-      }
-    } catch {
-      // fall through to prompt
+async function copyValue(value: string, label: 'Path' | 'Link') {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+      toast.success(`${label} copied`)
+      return
     }
-    window.prompt('Copy this link:', url)
+  } catch {
+    // Fall back to manual copy when clipboard access is blocked.
   }
-
-  if (menuItem) {
-    return (
-      <DropdownMenuItem onSelect={() => void onClick()}>
-        <Share2 className="size-4" />
-        Copy share link
-      </DropdownMenuItem>
-    )
-  }
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onClick}
-          aria-live="polite"
-        >
-          {copied ? (
-            <>
-              <Check className="size-4" />
-              Copied
-            </>
-          ) : (
-            <>
-              <Share2 className="size-4" />
-              Share link
-            </>
-          )}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        {copied ? 'Link copied to clipboard' : 'Copy a shareable link to this view'}
-      </TooltipContent>
-    </Tooltip>
-  )
+  window.prompt(`Copy this ${label.toLowerCase()}`, value)
 }
 
 interface FileRowProps {
@@ -2268,7 +2205,10 @@ function FileRow({
   return (
     <EntryContextMenu entry={entry} storageName={storageName}>
       <TableRow
-        className="cursor-pointer hover:bg-muted/50"
+        className={cn(
+          'cursor-pointer browser-focus',
+          selectionChecked && 'bg-selection hover:bg-selection-hover',
+        )}
         onClick={() => onSelect(entry)}
         // Roving navigation: make the row focusable and handle Enter so that
         // arrow-key focus works in list view. The <tr> is not a native button,
@@ -2293,6 +2233,7 @@ function FileRow({
         }}
       >
         <TableCell
+          className="pointer-coarse:p-0"
           onClick={(e) => {
             if (!selectable) return
             e.stopPropagation()
@@ -2307,22 +2248,31 @@ function FileRow({
             />
           ) : null}
         </TableCell>
-        <TableCell className="flex items-center gap-2 truncate">
-          <EntryIcon
-            Icon={Icon}
-            color={color}
-            isSymlink={entry.is_symlink}
-            className="size-4 shrink-0"
-          />
-          <InvisiblePathLabel value={name} showInvisible={showInvisible} />
+        <TableCell>
+          <div className="flex items-center gap-2">
+            <EntryIcon
+              Icon={Icon}
+              color={color}
+              isSymlink={entry.is_symlink}
+              className="size-4 shrink-0"
+            />
+            <div className="flex min-w-0 flex-col">
+              <InvisiblePathLabel value={name} showInvisible={showInvisible} />
+              {!entry.is_dir && (
+                <span className="truncate text-xs text-muted-foreground @3xl/file-list:hidden">
+                  {formatBytes(entry.size)} · {formatTime(entry.last_modified)}
+                </span>
+              )}
+            </div>
+          </div>
         </TableCell>
-        <TableCell className="hidden text-muted-foreground lg:table-cell">
+        <TableCell className="hidden truncate text-muted-foreground @3xl/file-list:table-cell">
           {typeLabel}
         </TableCell>
-        <TableCell className="hidden text-right tabular-nums text-muted-foreground lg:table-cell">
+        <TableCell className="hidden text-right tabular-nums text-muted-foreground @3xl/file-list:table-cell">
           {entry.is_dir ? '—' : formatBytes(entry.size)}
         </TableCell>
-        <TableCell className="hidden text-muted-foreground lg:table-cell">
+        <TableCell className="hidden truncate tabular-nums text-muted-foreground @3xl/file-list:table-cell">
           {formatTime(entry.last_modified)}
         </TableCell>
       </TableRow>
@@ -2336,6 +2286,7 @@ interface ResizeHandleProps {
   min: number
   max: number
   onResize: (width: number) => void
+  onReset: () => void
   ariaLabel: string
   /// Extra utility classes — e.g. callers that need to hide the handle at
   /// certain breakpoints (`hidden md:block`).
@@ -2352,6 +2303,7 @@ function ResizeHandle({
   min,
   max,
   onResize,
+  onReset,
   ariaLabel,
   className,
 }: ResizeHandleProps) {
@@ -2365,14 +2317,21 @@ function ResizeHandle({
       aria-valuenow={value}
       tabIndex={0}
       onPointerDown={onPointerDown}
+      onDoubleClick={onReset}
+      title="Double-click or press Enter to reset width"
       onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          onReset()
+          return
+        }
         const next = getKeyboardResizeWidth(event.key, value, min, max)
         if (next === null) return
         event.preventDefault()
         onResize(next)
       }}
       className={cn(
-        'group relative w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-primary/40 active:bg-primary/60 focus-visible:bg-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'group relative w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-primary/50 active:bg-primary focus-visible:bg-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         className,
       )}
     >
@@ -2442,7 +2401,9 @@ function GalleryRow({
       <div
         className={cn(
           'group flex items-center text-sm transition-colors',
-          selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50',
+          selected && 'browser-current',
+          selectionChecked && 'bg-selection hover:bg-selection-hover',
+          !selected && !selectionChecked && 'hover:bg-muted/50',
         )}
       >
         {/* Fixed-width checkbox slot — always rendered (even for dirs) so that
@@ -2474,6 +2435,7 @@ function GalleryRow({
         </div>
         <button
           ref={ref}
+          aria-current={selected ? 'true' : undefined}
           type="button"
           onClick={() => onSelect(entry)}
           onKeyDown={(e) => {
@@ -2491,7 +2453,7 @@ function GalleryRow({
             onSelectionToggle?.(entry, e.shiftKey)
           }}
           title={name}
-          className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left browser-focus"
         >
           <EntryIcon
             Icon={Icon}
@@ -2572,14 +2534,14 @@ function FilterBar({
   totalCount,
 }: FilterBarProps) {
   return (
-    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-      <div className="relative min-w-0 flex-1 sm:min-w-[180px] sm:max-w-xs">
+    <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @2xl/filters:flex @2xl/filters:w-auto @2xl/filters:flex-wrap">
+      <div className="relative min-w-0 flex-1 @2xl/filters:min-w-[180px] @2xl/filters:max-w-xs">
         <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           type="search"
           value={nameValue}
           onChange={(e) => onNameChange(e.target.value)}
-          placeholder="Filter this page by name…"
+          placeholder="Filter this page…"
           aria-label="Filter this page by name"
           className="pl-8"
         />
@@ -2588,7 +2550,7 @@ function FilterBar({
         value={typeValue}
         onChange={(e) => onTypeChange(e.target.value)}
         aria-label="Filter this page by type"
-        className="h-8 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] focus:outline-none focus:ring-2 focus:ring-ring"
+        className="h-8 rounded-lg border border-input bg-background px-2 text-sm transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:bg-input/30"
       >
         <option value="">All types</option>
         {availableTypes.map((t) => (
@@ -2598,7 +2560,7 @@ function FilterBar({
         ))}
       </select>
       {filtersActive && (
-        <>
+        <div className="col-span-2 flex items-center gap-2">
           <Button variant="ghost" size="sm" onClick={onClear}>
             <X className="size-4" />
             Clear
@@ -2606,7 +2568,7 @@ function FilterBar({
           <span className="text-xs text-muted-foreground tabular-nums">
             {shownCount} of {totalCount} on this page
           </span>
-        </>
+        </div>
       )}
     </div>
   )
@@ -2614,6 +2576,10 @@ function FilterBar({
 
 interface FileListEmptyStateProps {
   state: EmptyStateKind
+  onParent?: () => void
+  onNewFile: () => void
+  onRefresh: () => void
+  refreshing: boolean
   canWrite: boolean
   onClearFilters: () => void
   onNewFolder: () => void
@@ -2622,6 +2588,10 @@ interface FileListEmptyStateProps {
 
 function FileListEmptyState({
   state,
+  onParent,
+  onNewFile,
+  onRefresh,
+  refreshing,
   canWrite,
   onClearFilters,
   onNewFolder,
@@ -2656,12 +2626,29 @@ function FileListEmptyState({
             <FolderPlus className="size-4" />
             New folder
           </Button>
+          <Button variant="outline" size="sm" onClick={onNewFile}>
+            <FilePlus className="size-4" />
+            New file
+          </Button>
           <Button size="sm" onClick={onUpload}>
             <Upload className="size-4" />
             Upload files
           </Button>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex flex-wrap justify-center gap-2">
+          {onParent && (
+            <Button variant="outline" size="sm" onClick={onParent}>
+              <ArrowUp />
+              Back to parent
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={onRefresh} disabled={refreshing}>
+            <RotateCw className={refreshing ? 'animate-spin' : undefined} />
+            Refresh
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
@@ -2853,9 +2840,9 @@ function GallerySkeleton() {
   )
 }
 
-function GridSkeleton() {
+function GridSkeleton({ size }: { size: GridSize }) {
   return (
-    <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10">
+    <div className="grid gap-3" style={{ gridTemplateColumns: gridColumns(size) }}>
       {Array.from({ length: 20 }).map((_, i) => (
         <Skeleton key={i} className="aspect-square w-full rounded-md" />
       ))}
@@ -2864,12 +2851,13 @@ function GridSkeleton() {
 }
 
 interface ErrorStateProps {
+  onToken?: () => void
   error: unknown
   onRetry?: () => void
   isRetrying?: boolean
 }
 
-function ErrorState({ error, onRetry, isRetrying }: ErrorStateProps) {
+function ErrorState({ error, onRetry, isRetrying, onToken }: ErrorStateProps) {
   const message =
     error instanceof ApiError
       ? `${error.status} — ${error.message}`
@@ -2882,6 +2870,12 @@ function ErrorState({ error, onRetry, isRetrying }: ErrorStateProps) {
       <AlertTitle>Failed to load directory</AlertTitle>
       <AlertDescription className="flex flex-col gap-3">
         <span>{message}</span>
+        {onToken && error instanceof ApiError && error.status === 403 && (
+          <Button variant="outline" size="sm" onClick={onToken} className="self-start">
+            <KeyRound />
+            Enter token
+          </Button>
+        )}
         {onRetry && (
           <Button
             variant="outline"
