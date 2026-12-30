@@ -1,0 +1,196 @@
+import { useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Link2, PanelRight, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { thumbUrl } from '@/api/storage'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
+import { fieldLimits, rankFields, rowJson } from '@/lib/card-view'
+import { copyText } from '@/lib/clipboard'
+import { collectImages, imageOffset, shareUrl, type DatasetImage, type ImagePosition } from '@/lib/dataset-viewer'
+import { resolveImage, type ImageBase } from '@/lib/image-setup'
+import { formatCellExpanded } from '@/lib/parquet'
+import { extensionOf } from '@/lib/path'
+import { canThumbnail } from '@/lib/thumbnail'
+import { ImagePreview } from './ImagePreview'
+import type { CardImageSettings } from './CardImages'
+
+type RecordData = Record<string, unknown>
+
+interface Props {
+  number: number
+  total: number | null
+  row?: RecordData
+  images: CardImageSettings
+  preferred: ImagePosition
+  fields: string[] | null
+  hasNext: boolean
+  error: string | null
+  retry: () => void
+  go: (row: number, image: ImagePosition) => void
+  close: () => void
+}
+
+export function DatasetViewer({ number, total, row, images, preferred, fields, hasNext, error, retry, go, close }: Props) {
+  const [details, setDetails] = useState(true)
+  const items = useMemo(() => row ? collectImages(row, images.fields).items : [], [row, images.fields])
+  const offset = imageOffset(items, preferred)
+  const current = items[offset]
+  const fallback = current && (preferred.field !== current.field || current.index !== preferred.index)
+  const title = '#' + number.toLocaleString() + (total === null ? '' : ' / ' + total.toLocaleString())
+
+  function step(delta: number) {
+    if (!row || (delta < 0 ? number === 1 : !hasNext)) return
+    go(number + delta, preferred.field ? preferred : (current ?? preferred))
+  }
+  function select(index: number) {
+    if (items[index]) go(number, items[index])
+  }
+  useGlobalShortcut('arrowleft', (e) => { e.preventDefault(); step(-1) })
+  useGlobalShortcut('arrowright', (e) => { e.preventDefault(); step(1) })
+  useGlobalShortcut('arrowup', (e) => { e.preventDefault(); select(offset - 1) })
+  useGlobalShortcut('arrowdown', (e) => { e.preventDefault(); select(offset + 1) })
+  useGlobalShortcut('i', (e) => { e.preventDefault(); setDetails((v) => !v) })
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) close() }}>
+      <DialogContent showCloseButton={false} aria-describedby={undefined}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        className="flex h-[96dvh] max-h-[96dvh] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]">
+        <header className="flex items-center gap-1 border-b px-1 py-1.5 sm:px-3">
+          <Button size="icon-sm" variant="ghost" aria-label="Previous row" title="Previous row (←)"
+            disabled={!row || number === 1} onClick={() => step(-1)}><ChevronLeft /></Button>
+          <DialogTitle className="min-w-0 truncate text-sm tabular-nums" aria-live="polite" title={title}>
+            <span className="sr-only">Dataset viewer · Row </span>{title}
+          </DialogTitle>
+          <Button size="icon-sm" variant="ghost" aria-label="Next row" title="Next row (→)"
+            disabled={!row || !hasNext} onClick={() => step(1)}><ChevronRight /></Button>
+          <Button variant="ghost" size="icon-sm" className="ml-auto" title="Copy image link" aria-label="Copy image link"
+            disabled={!current} onClick={async () => {
+              if (await copyText(shareUrl(window.location.href, number, current))) toast.success('Image link copied')
+              else toast.error('Copy the link from the address bar.')
+            }}><Link2 /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Record details" title="Record details (I)"
+            aria-pressed={details} onClick={() => setDetails(!details)}><PanelRight /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Close viewer" title="Close (Esc)" onClick={close}><X /></Button>
+        </header>
+        {current && (
+          <div className="flex min-w-0 gap-2 border-b bg-muted/30 px-3 py-1 text-xs text-muted-foreground" aria-live="polite">
+            <span className="min-w-0 truncate font-medium text-foreground">{current.field} · {current.index}</span>
+            <span className="shrink-0">{offset + 1} / {items.length}</span>
+            {fallback && <span>Requested image unavailable</span>}
+          </div>
+        )}
+        {error ? (
+          <div role="alert" className="m-auto max-w-full space-y-3 break-all p-4">{error}
+            <Button className="block" onClick={retry}>Retry</Button>
+          </div>
+        ) : !row ? (
+          <Skeleton className="m-3 flex-1" role="status" aria-label="Loading record" />
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                {current ? (
+                  <ViewerImage key={JSON.stringify([number, current.field, current.index, current.path])}
+                    image={current} base={images.base} />
+                ) : <p className="text-sm text-muted-foreground">No image path in this record</p>}
+              </div>
+              {items.length > 1 && <Filmstrip items={items} base={images.base} offset={offset} select={select} />}
+            </div>
+            {details && <RecordDetails key={number} row={row} fields={fields ?? rankFields(Object.keys(row), images.fields).slice(0, fieldLimits.list)} />}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ViewerImage({ image, base }: { image: DatasetImage; base: ImageBase }) {
+  const [approved, setApproved] = useState(false)
+  const result = resolveImage(base, image.path)
+  if (!result.ok) return <p role="alert" className="break-all p-4 text-destructive">{result.reason}</p>
+  if (!result.key && !approved) {
+    return (
+      <div className="space-y-2 p-4 text-center">
+        <p className="break-all font-mono text-xs">{result.url}</p>
+        <Button onClick={() => setApproved(true)}>Load external image</Button>
+      </div>
+    )
+  }
+  return <ImagePreview src={result.url} fileKey={result.key ?? ''} storage={base.ok ? base.target.name : undefined} />
+}
+
+function Filmstrip({ items, offset, base, select }: {
+  items: DatasetImage[]
+  offset: number
+  base: ImageBase
+  select: (index: number) => void
+}) {
+  // Keep a small window around the current item, even for long arrays.
+  const start = Math.max(0, Math.min(offset - 2, items.length - 5))
+  return (
+    <div className="flex items-center justify-center gap-1 border-t p-1">
+      <Button size="icon-sm" variant="ghost" aria-label="Previous image" disabled={!offset}
+        onClick={() => select(offset - 1)}><ArrowUp /></Button>
+      {items.slice(start, start + 5).map((item, i) => {
+        const n = start + i
+        const result = resolveImage(base, item.path)
+        const key = result.ok && result.key
+        const label = item.field + ' · ' + item.index
+        return (
+          <button type="button" key={n} title={label} aria-label={label} aria-pressed={n === offset}
+            className="relative h-12 min-w-0 max-w-20 flex-1 overflow-hidden rounded border bg-muted text-xs aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
+            onClick={() => select(n)}>
+            {base.ok && key && canThumbnail(extensionOf(key)) && (
+              <img key={key} className="h-full w-full object-contain" alt="" onError={(e) => { e.currentTarget.hidden = true }}
+                src={thumbUrl(key, { storage: base.target.name, width: 128 })} />
+            )}
+            <span className="absolute inset-x-0 bottom-0 truncate bg-background/80 text-[10px]">
+              <span className="hidden sm:inline">{item.field} · </span>{item.index}
+            </span>
+          </button>
+        )
+      })}
+      <Button size="icon-sm" variant="ghost" aria-label="Next image" disabled={offset === items.length - 1}
+        onClick={() => select(offset + 1)}><ArrowDown /></Button>
+    </div>
+  )
+}
+
+function RecordDetails({ row, fields }: { row: RecordData; fields: string[] }) {
+  const [raw, setRaw] = useState(false)
+  return (
+    <aside aria-label="Record fields" className="max-h-[32%] shrink-0 overflow-auto border-t p-3 md:max-h-none md:w-[32%] md:max-w-md md:border-t-0 md:border-l">
+      <dl className="space-y-3 [overflow-wrap:anywhere]">
+        {fields.map((key) => (
+          <div key={key}>
+            <dt className="text-xs font-medium text-muted-foreground">{key || '(unnamed)'}</dt>
+            <dd className="mt-0.5 text-sm whitespace-pre-wrap">
+              <DetailValue value={Object.hasOwn(row, key) ? row[key] : null} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <details className="mt-3 border-t pt-2" onToggle={(e) => setRaw(e.currentTarget.open)}>
+        <summary className="cursor-pointer text-sm">Raw JSON</summary>
+        {raw && <pre className="mt-2 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{rowJson(row)}</pre>}
+      </details>
+    </aside>
+  )
+}
+
+function DetailValue({ value }: { value: unknown }) {
+  const [open, setOpen] = useState(false)
+  if (value == null) return '—'
+  if (value && typeof value === 'object' && !(value instanceof Date) && !(value instanceof Uint8Array)) {
+    return (
+      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary className="cursor-pointer">{Array.isArray(value) ? value.length + ' items' : 'Object'}</summary>
+        {open && formatCellExpanded(value)}
+      </details>
+    )
+  }
+  return formatCellExpanded(value)
+}

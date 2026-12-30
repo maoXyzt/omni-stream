@@ -48,7 +48,7 @@ it('keeps both field preview and extra-field controls from submitting a parent f
   expect(html).toContain('Preview image')
   expect(html).toContain('Show 1 more fields')
   const buttons = html.match(/<button[^>]*>/g) ?? []
-  expect(buttons).toHaveLength(4)
+  expect(buttons).toHaveLength(5)
   for (const button of buttons) expect(button).toContain('type="button"')
 })
 

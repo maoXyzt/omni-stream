@@ -128,7 +128,8 @@ export function WidgetImage({ value, src, ctx, onRepair }: MediaProps & { onRepa
   return <ResolvedImage resolution={r} storage={ctx.storage} onRepair={onRepair} />
 }
 
-export function ResolvedImage({ resolution: r, storage, onRepair, framed }: {
+export function ResolvedImage({ resolution: r, storage, onRepair, framed, onOpen }: {
+  onOpen?: () => void
   framed?: boolean
   resolution: SrcResolution
   storage?: string
@@ -189,10 +190,10 @@ export function ResolvedImage({ resolution: r, storage, onRepair, framed }: {
             clicking will do. `relative` anchors the loading overlay below. */}
         <button
           type="button"
-          onClick={() => setLightboxOpen(true)}
+          onClick={onOpen ?? (() => setLightboxOpen(true))}
           aria-label="Open image at full size"
           className={cn('relative block focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-            framed && 'h-[var(--media-height)] w-full bg-muted/60')}
+            framed && 'h-[var(--tile-height,var(--media-height))] w-full bg-muted/60')}
         >
           <img
             src={displaySrc}

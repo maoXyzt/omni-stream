@@ -6,11 +6,13 @@ import { CardImages, type CardImageSettings, type RepairImage } from './CardImag
 import { WidgetImage, type RenderContext } from './rows-widgets'
 import { defaultView, fieldLimits, isNarrative, rankFields, type CardView } from '@/lib/card-view'
 import { cn } from '@/lib/utils'
+import type { DatasetImage } from '@/lib/dataset-viewer'
 import { RowActions } from './RowActions'
 
 // Use the actual keys of each record. Schemaless files can gain new fields
 // after the initial sample, and a literal column name need not be a selector.
-export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defaultView, children }: {
+export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defaultView, children, onOpen }: {
+  onOpen?: (image: DatasetImage) => void
   view?: CardView
   children?: ReactNode
   index: number
@@ -29,7 +31,7 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
   const height = compact ? { s: '4rem', m: '5.5rem', l: '8rem' } : { s: '9rem', m: '14rem', l: '20rem' }
   const hasContent = keys.length > 0 || !!children
   return (
-    <article className={cn('@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
+    <article id={'dataset-row-' + (index + 1)} tabIndex={-1} className={cn('@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
       <RowActions row={row} index={index} images={images} />
       <div className={cn('mt-1 flex min-w-0 items-start', compact ? 'gap-2' : 'gap-3',
         grid ? 'flex-col' : compact ? 'flex-col @[24rem]:flex-row' : 'flex-col @[36rem]:flex-row')}>
@@ -37,7 +39,7 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
           <div style={{ '--media-width': width[view.size], '--media-height': height[view.size] } as CSSProperties}
             className={cn('w-full min-w-0 shrink-0', !grid && hasContent &&
               (compact ? '@[24rem]:w-[min(30%,var(--media-width))]' : '@[36rem]:w-[min(35%,var(--media-width))]'))}>
-            <CardImages row={row} settings={images} />
+            <CardImages compact={compact} onOpen={onOpen} row={row} settings={images} />
           </div>
         )}
         {(hasContent || !images) && (

@@ -1,0 +1,79 @@
+import { cellValueToPath } from './rows-paths'
+
+export const ROWS_PAGE = 20
+
+// Both the URL and visible labels use one-based positions, including holes in arrays.
+export interface ImagePosition {
+  field: string
+  index: number
+}
+export interface DatasetImage extends ImagePosition {
+  path: string
+}
+
+function positive(raw: string | null) {
+  const n = Number(raw)
+  return raw && /^\d+$/.test(raw) && Number.isSafeInteger(n) && n > 0 && n <= Number.MAX_SAFE_INTEGER - ROWS_PAGE ? n : null
+}
+
+export function readPosition(params: URLSearchParams) {
+  const row = positive(params.get('row'))
+  const page = row ? Math.ceil(row / ROWS_PAGE) : positive(params.get('page')) ?? 1
+  return {
+    row,
+    pageIndex: page - 1,
+    viewer: !!row && params.get('viewer') === '1',
+    field: params.get('field') ?? '',
+    index: positive(params.get('index')) ?? 1,
+  }
+}
+
+export function pageParams(params: URLSearchParams, pageIndex: number) {
+  const next = new URLSearchParams(params)
+  for (const key of ['row', 'viewer', 'field', 'index']) next.delete(key)
+  if (pageIndex > 0) next.set('page', String(pageIndex + 1))
+  else next.delete('page')
+  return next
+}
+
+export function rowParams(params: URLSearchParams, row: number, image?: ImagePosition) {
+  const next = pageParams(params, Math.floor((row - 1) / ROWS_PAGE))
+  next.set('row', String(row))
+  if (image) {
+    next.set('viewer', '1')
+    next.set('field', image.field)
+    next.set('index', String(image.index))
+  }
+  return next
+}
+
+export function shareUrl(href: string, row: number, image?: ImagePosition) {
+  const url = new URL(href)
+  url.search = rowParams(url.searchParams, row, image).toString()
+  return url.href
+}
+
+// Cards keep only enough paths for the mosaic and its overflow action.
+// The viewer enumerates a single record, never adjacent records or pages.
+export function collectImages(row: Record<string, unknown>, fields: string[], limit = Infinity) {
+  const items: DatasetImage[] = []
+  let count = 0
+  for (const field of fields) {
+    if (!Object.hasOwn(row, field)) continue
+    const value = row[field]
+    const values = Array.isArray(value) ? value : [value]
+    for (let i = 0; i < values.length; i++) {
+      const path = cellValueToPath(values[i])
+      if (!path) continue
+      count++
+      if (items.length < limit) items.push({ field, index: i + 1, path })
+    }
+  }
+  return { items, count }
+}
+
+export function imageOffset(items: DatasetImage[], preferred: ImagePosition) {
+  const exact = items.findIndex((item) => item.field === preferred.field && item.index === preferred.index)
+  if (exact >= 0) return exact
+  return Math.max(0, items.findIndex((item) => item.field === preferred.field))
+}

@@ -125,6 +125,11 @@ export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
     e.preventDefault()
     setZoom((z) => clamp(typeof z === 'number' ? z / ZOOM_STEP : 1 / ZOOM_STEP))
   })
+  useGlobalShortcut('0', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return
+    e.preventDefault()
+    setZoom('fit')
+  })
   // r — rotate 90° clockwise
   useGlobalShortcut('r', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -339,7 +344,7 @@ export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
 
       <div
         hidden={loadFailed}
-        className="absolute top-2 right-2 flex items-center gap-1 rounded-md border bg-background/90 p-1 shadow-sm backdrop-blur supports-backdrop-filter:bg-background/70"
+        className="absolute top-2 right-2 flex max-w-[calc(100%-1rem)] items-center gap-0 overflow-x-auto rounded-md sm:gap-1 border bg-background/90 p-1 shadow-sm backdrop-blur supports-backdrop-filter:bg-background/70"
       >
         <Tooltip>
           <TooltipTrigger asChild>
