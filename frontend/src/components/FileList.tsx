@@ -26,6 +26,8 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
+  BookOpen,
   ChevronsUpDown,
   Copy,
   Keyboard,
@@ -47,6 +49,7 @@ import {
 } from 'lucide-react'
 
 import { ApiError, getStoredToken, setStoredToken } from '@/api/client'
+import { cachedRelease, hasUpdate, latestRelease, REPO_URL } from '@/api/releases'
 import { statFile } from '@/api/storage'
 import { useDirectoryPages } from '@/hooks/use-directory-pages'
 import {
@@ -152,7 +155,6 @@ import type { FileEntry, StorageEntryRef } from '@/types/storage'
 const PREVIEW_PARAM = 'preview'
 const PAGE_PARAM = 'page'
 const VIEW_PARAM = 'view'
-const REPO_URL = 'https://github.com/maoXyzt/omni-stream'
 
 function validateBooleanPreference(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null
@@ -195,6 +197,22 @@ export function FileList() {
 
   const storagesQuery = useStorages()
   const serverInfo = useServerInfo()
+  const version = serverInfo.data?.version
+  const [checkedManually, setCheckedManually] = useState(false)
+  const release = useQuery({
+    queryKey: ['github', 'latest-release'],
+    initialData: cachedRelease,
+    queryFn: ({ signal }) => latestRelease(signal),
+    enabled: !!version,
+    // Auth changes invalidate storage queries. Don't recheck GitHub with them.
+    staleTime: 'static',
+    retryOnMount: false,
+    refetchOnReconnect: false,
+    networkMode: 'always',
+    retry: false,
+  })
+  const checkFailed = checkedManually && release.isError && !release.isFetching
+  const update = version && release.data && hasUpdate(version, release.data) ? release.data : null
   // Proactive token entry. Reads stay public in the default gated mode, so a
   // user with no token never hits a read 401 — this lets them enter the token
   // up front (e.g. before running a write) instead of waiting to be prompted.
@@ -1299,6 +1317,16 @@ export function FileList() {
           </TooltipTrigger>
           <TooltipContent>Quick open &amp; commands</TooltipContent>
         </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button asChild variant="ghost" size="icon" className="hidden text-muted-foreground sm:inline-flex">
+              <a href="/docs" target="_blank" rel="noopener noreferrer" aria-label="Documentation">
+                <BookOpen className="size-4" />
+              </a>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Documentation</TooltipContent>
+        </Tooltip>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -1480,9 +1508,14 @@ export function FileList() {
                   <Button
                     variant="outline"
                     size="icon"
+                    className="relative"
                     aria-label="More actions"
+                    aria-description={update ? `OmniStream ${update} available` : undefined}
                   >
                     <Ellipsis className="size-4" />
+                    {update && (
+                      <span aria-hidden="true" className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
+                    )}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto overscroll-contain">
@@ -1577,16 +1610,52 @@ export function FileList() {
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild className="sm:hidden">
+                    <a href="/docs" target="_blank" rel="noopener noreferrer">
+                      <BookOpen />
+                      Documentation
+                    </a>
+                  </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
                       <GithubIcon className="size-4" />
                       View source on GitHub
                     </a>
                   </DropdownMenuItem>
-                  {serverInfo.data?.version && (
-                    <DropdownMenuLabel className="text-xs text-muted-foreground">
-                      OmniStream v{serverInfo.data.version}
-                    </DropdownMenuLabel>
+                  {version && (
+                    <>
+                      {update && (
+                        <DropdownMenuItem asChild className="text-primary">
+                          <a href={`${REPO_URL}/releases/tag/${update}`} target="_blank" rel="noopener noreferrer">
+                            <ArrowUpRight />
+                            {update} available
+                          </a>
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        disabled={release.isFetching}
+                        onSelect={(event) => {
+                          event.preventDefault()
+                          setCheckedManually(true)
+                          void release.refetch()
+                        }}
+                      >
+                        {release.isFetching ? <Loader2 className="animate-spin" /> : <RotateCw />}
+                        {release.isFetching ? 'Checking GitHub…' : checkFailed ? 'Retry update check' : 'Check for updates'}
+                      </DropdownMenuItem>
+                      {checkFailed && !update && (
+                        <DropdownMenuItem asChild>
+                          <a href={`${REPO_URL}/releases/latest`} target="_blank" rel="noopener noreferrer">
+                            <ArrowUpRight />
+                            View releases on GitHub
+                          </a>
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuLabel className="text-xs text-muted-foreground" aria-live="polite">
+                        OmniStream v{version}
+                        {checkFailed ? ' · Check failed' : release.data && !release.isFetching && !update && ' · Up to date'}
+                      </DropdownMenuLabel>
+                    </>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>

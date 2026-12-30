@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文档目录 · OmniStream</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: light-dark(#fff, #16181c);
+    --ink: light-dark(#171c25, #eef1f6);
+    --muted: light-dark(#586478, #adb8ca);
+    --line: light-dark(#dce2eb, #353e4d);
+    --blue: light-dark(#1655bc, #95bfff);
+    --selection: light-dark(#f1f6ff, #202c41);
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; font: 15px/1.65 system-ui, sans-serif; color: var(--ink); background: var(--paper) }
+  header { border-bottom: 1px solid var(--line) }
+  nav, main { width: min(800px, 90%); margin: auto }
+  nav, .share, button, .row { display: flex; align-items: center; gap: 12px }
+  nav { height: 64px; font-size: 14px; color: var(--muted) }
+  nav a { margin-left: auto }
+  #language { background: transparent; color: var(--blue); border: 1px solid var(--line); height: 36px }
+  strong { font-size: 18px; color: var(--ink); letter-spacing: -.5px }
+  main { padding: 44px 0 }
+  h1 { font-size: 32px; margin: 0 0 22px }
+  h2 { font-size: 19px; margin: 0 }
+  a { color: inherit; text-decoration: none }
+  a:hover, a:focus-visible { color: var(--blue); text-decoration: underline }
+  svg { width: 1.2em; height: 1.2em; flex: none; vertical-align: middle }
+  article { padding: 24px; background: var(--selection); border: 1px solid var(--line); border-radius: 12px }
+  article h2 a { color: var(--blue) }
+  p { color: var(--muted); margin: 8px 0 18px }
+  .share { gap: 8px }
+  textarea, button { border-radius: 7px; padding: 0 12px; height: 42px; font-size: 14px }
+  textarea { resize: none; padding-block: 10px; line-height: 20px; min-width: 0; flex: 1; font-family: ui-monospace, monospace; background: var(--paper); color: var(--ink); border: 1px solid var(--line) }
+  button { gap: 6px; justify-content: center; background: var(--blue); color: var(--paper); font-weight: 600; border: none; cursor: pointer }
+  button:hover { filter: brightness(1.12) }
+  [hidden] { display: none }
+  small { display: block; color: var(--muted); margin-top: 12px; font-size: 13px }
+  section { margin-top: 36px }
+  section h2 { padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+  .row { padding: 16px 0; border-bottom: 1px solid var(--line) }
+  .row b { width: 140px; flex: none }
+  .row span { color: var(--muted); font-size: 14px }
+  .row svg { margin-left: auto; color: var(--muted) }
+  @media (max-width: 600px) {
+    nav { gap: 8px; font-size: 13px }
+    nav strong { font-size: 16px }
+    #language { padding: 0 8px }
+    main { padding-top: 24px }
+    article { padding: 16px }
+    .share { flex-direction: column; align-items: stretch }
+    textarea { flex: auto; width: 100%; height: 62px }
+    .row { display: grid; grid-template-columns: 1fr auto; gap: 4px }
+    .row span { grid-row: 2; grid-column: 1 / -1 }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="external" viewBox="0 0 24 24">
+    <path d="M5 19 19 5M6 5h13v13" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
+</svg>
+<header>
+  <nav aria-label="主导航">
+    <strong>OmniStream</strong>
+    <a href="./" data-en="Browse files →">浏览文件 →</a>
+    <button id="language" type="button" lang="en" hidden>English</button>
+  </nav>
+</header>
+<main>
+  <h1 data-en="Documentation">文档目录</h1>
+  <article>
+    <h2><a id="guide" href="docs/raw.md"><span data-en="Use OmniStream files in other projects">跨项目资源引用指南</span> <span aria-hidden="true">→</span></a></h2>
+    <p data-en="Share this Markdown guide (in Chinese) with your coding agent. It shows how to turn local paths and S3 URIs into image URLs and how to embed video, audio and HTML reports.">把这份 Markdown 指南发给编程 agent，了解如何用本地路径或 S3 URI 生成图片链接，以及如何引用视频、音频和 HTML 报告。</p>
+    <div class="share" hidden>
+      <textarea readonly rows="1" aria-label="指南链接"></textarea>
+      <button type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/>
+        </svg>
+        <span aria-live="polite">复制指南链接</span>
+      </button>
+    </div>
+    <small data-en="The guide is public. Existing permissions still apply to files and directories.">指南公开可读。文件和目录仍受原有权限控制。</small>
+  </article>
+  <section>
+    <h2 data-en="Project guides on GitHub">项目文档 · GitHub</h2>
+    <small id="languages" lang="en" hidden>Only the quick start is available in English. The other guides are in Chinese.</small>
+    <a class="row" id="start" href="https://github.com/maoXyzt/omni-stream/blob/main/README-zh.md">
+      <b data-en="Quick start">快速开始</b><span data-en="Install OmniStream and browse local files.">安装 OmniStream，启动本地文件浏览器</span>
+      <svg aria-hidden="true"><use href="#external"/></svg>
+    </a>
+    <a class="row" href="https://github.com/maoXyzt/omni-stream/blob/main/docs/http_api.md">
+      <b data-en="HTTP API">HTTP API 速查</b><span data-en="List files, fetch images and thumbnails, and troubleshoot errors.">列出文件、读取原图、请求缩略图和排查错误码</span>
+      <svg aria-hidden="true"><use href="#external"/></svg>
+    </a>
+    <a class="row" href="https://github.com/maoXyzt/omni-stream/blob/main/docs/configuration.md">
+      <b data-en="Configuration">存储与配置</b><span data-en="Connect local directories, S3 buckets and MinIO.">挂载本地目录、S3 存储桶和 MinIO</span>
+      <svg aria-hidden="true"><use href="#external"/></svg>
+    </a>
+    <a class="row" href="https://github.com/maoXyzt/omni-stream/blob/main/docs/deployment.md">
+      <b data-en="Deployment">部署与权限</b><span data-en="Set up remote access, permissions and Bearer authentication.">配置远程访问、读写权限和 Bearer 鉴权</span>
+      <svg aria-hidden="true"><use href="#external"/></svg>
+    </a>
+  </section>
+</main>
+<script>
+  const link = document.querySelector('#guide').href
+  const field = document.querySelector('textarea')
+  const label = document.querySelector('.share button span')
+  const toggle = document.querySelector('#language')
+  const start = document.querySelector('#start')
+  const strings = document.querySelectorAll('[data-en]')
+  for (const el of strings) el.dataset.zh = el.textContent
+
+  const preference = 'omni.docs.language'
+  let lang = /^zh(-|$)/i.test(navigator.language) ? 'zh' : 'en'
+  try {
+    const saved = localStorage.getItem(preference)
+    if (saved === 'zh' || saved === 'en') lang = saved
+  } catch { /* Storage may be disabled. */ }
+
+  let reset
+  function renderLanguage() {
+    clearTimeout(reset)
+    const english = lang === 'en'
+    document.documentElement.lang = english ? 'en' : 'zh-CN'
+    for (const el of strings) el.textContent = el.dataset[lang]
+    document.title = document.querySelector('h1').textContent + ' · OmniStream'
+    document.querySelector('nav').ariaLabel = english ? 'Main navigation' : '主导航'
+    field.ariaLabel = english ? 'Guide URL' : '指南链接'
+    start.href = new URL(english ? 'README.md' : 'README-zh.md', start.href)
+    document.querySelector('#languages').hidden = !english
+    toggle.lang = english ? 'zh-CN' : 'en'
+    toggle.textContent = english ? '中文' : 'English'
+    resetLabel()
+  }
+  function resetLabel() {
+    label.textContent = lang === 'en' ? 'Copy guide URL' : '复制指南链接'
+  }
+  renderLanguage()
+  toggle.hidden = false
+  toggle.onclick = () => {
+    lang = lang === 'en' ? 'zh' : 'en'
+    renderLanguage()
+    try { localStorage.setItem(preference, lang) } catch { /* Session only. */ }
+  }
+
+  field.value = link
+  document.querySelector('.share').hidden = false
+  field.onclick = () => field.select()
+  document.querySelector('.share button').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(link)
+      label.textContent = lang === 'en' ? 'Copied' : '已复制'
+    } catch {
+      field.focus()
+      field.select()
+      label.textContent = lang === 'en' ? 'Copy manually' : '请手动复制'
+    }
+    clearTimeout(reset)
+    reset = setTimeout(resetLabel, 3000)
+  }
+</script>
+</body>
+</html>

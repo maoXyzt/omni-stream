@@ -33,6 +33,18 @@ Open **[http://127.0.0.1:28080/](http://127.0.0.1:28080/)** and click a filename
 
 [File browser screenshot](docs/images/files.png) · [Card editor screenshot](docs/images/rows.png)
 
+## Use OmniStream files in another project
+
+Open the [documentation index](http://127.0.0.1:28080/docs) on the quick-start server and copy the guide URL for your coding agent. The index follows your browser language and remembers your choice of English or Chinese. The guide is in Chinese. For an agent running on the same machine, try this prompt:
+
+> Read http://127.0.0.1:28080/docs/raw.md and use OmniStream to display images in this project.
+
+For remote access, use a service URL reachable by the agent and the browser. Keep the reverse proxy prefix, for example `https://files.example.org/omni/docs/raw.md`. The prefix in this example applies to the guide and resource URLs. The file browser expects to run at the site root.
+
+The [resource guide](docs/raw.md) uses images to show how to build `/raw/{storage}/{key}` URLs in JavaScript and Python. It also covers video, audio, HTML reports and directory listings. Both `/docs` and `/docs/raw.md` are public. Storage permissions still apply to files and listings.
+
+In the file browser, open the book icon beside search or choose **Documentation** under **…** on narrow screens. When the file browser opens, it checks GitHub Releases in the background unless it has a result cached locally. Successful checks are cached for 24 hours and failures for one hour. A small dot on **…** indicates a newer stable release. Choose **Check for updates** there to bypass the cache. If GitHub is unreachable, local browsing and the embedded guide still work.
+
 ## Choose an installation method
 
 | Use case | Command or download |
