@@ -26,7 +26,6 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
-  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
@@ -120,7 +119,6 @@ import {
 import type { PreviewKind } from '@/components/preview/types'
 import { StorageSwitcher } from '@/components/StorageSwitcher'
 import { TokenPrompt } from '@/components/TokenPrompt'
-import { GridFitToggle } from '@/components/GridFitToggle'
 import { ViewToggle } from '@/components/ViewToggle'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -1362,12 +1360,12 @@ export function FileList() {
 
   return (
     <div className="flex h-dvh w-full flex-col">
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border bg-background px-3 py-3 sm:px-6">
-        <h1 className="min-w-0 text-2xl font-semibold">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
+        <h1 className="shrink-0 text-lg font-semibold sm:text-2xl">
           OmniStream
           {serverInfo.data?.version && (
             <span
-              className="ml-2 rounded bg-muted px-1.5 py-0.5 align-middle font-mono text-xs font-normal text-muted-foreground"
+              className="ml-2 hidden rounded bg-muted sm:inline px-1.5 py-0.5 align-middle font-mono text-xs font-normal text-muted-foreground"
               aria-label={`Backend version ${serverInfo.data.version}`}
               title="Backend version"
             >
@@ -1382,6 +1380,7 @@ export function FileList() {
         </h1>
         {storagesQuery.data && (
           <StorageSwitcher
+            className="min-w-0 max-sm:flex-1"
             storages={storagesQuery.data.storages}
             active={storageName}
             onChange={switchStorage}
@@ -1414,7 +1413,7 @@ export function FileList() {
             the shared icon-button styling. */}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" asChild>
+            <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" asChild>
               <a
                 href={REPO_URL}
                 target="_blank"
@@ -1460,12 +1459,12 @@ export function FileList() {
           id="main-content"
           ref={mainRef}
           tabIndex={-1}
-          className="@container/file-list flex w-full min-w-0 flex-col gap-4 overflow-hidden px-3 py-4 sm:px-6"
+          className="@container/file-list flex w-full min-w-0 flex-col gap-2 overflow-hidden px-3 py-2 sm:gap-4 sm:px-6 sm:py-4"
         >
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
             Opened {prefix || '/'} in {storageName}
           </span>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-1">
               {storageName && (
                 <Tooltip>
@@ -1497,7 +1496,7 @@ export function FileList() {
               />
               <PathNavigator prefix={prefix} activeStorage={activeStorage} onNavigate={goToPathOrFile} />
             </div>
-            <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 @5xl/file-list:w-auto @5xl/file-list:justify-start">
+            <div className="flex w-full shrink-0 flex-wrap items-center gap-1 @sm/file-list:gap-2 @3xl/file-list:w-auto">
               {inLanceDataset && previewState?.key !== prefix && (
                 <BrowseAsCardsButton
                   onClick={() => setSearchParams((prev) => {
@@ -1520,12 +1519,12 @@ export function FileList() {
                         aria-label={`Sort by ${sortField}, ${sortDir === 'asc' ? 'ascending' : 'descending'}`}
                         className="gap-1"
                       >
-                        <ChevronsUpDown className="size-3.5 text-muted-foreground" />
-                        <span className="hidden sm:inline text-xs capitalize">{sortField}</span>
+                        <ChevronsUpDown className="size-3.5 text-muted-foreground @min-[22rem]/file-list:hidden" />
+                        <span className="hidden text-xs capitalize @min-[22rem]/file-list:inline">{sortField}</span>
                         {sortDir === 'asc' ? (
-                          <ArrowDown className="size-3 text-muted-foreground" aria-hidden />
-                        ) : (
                           <ArrowUp className="size-3 text-muted-foreground" aria-hidden />
+                        ) : (
+                          <ArrowDown className="size-3 text-muted-foreground" aria-hidden />
                         )}
                       </Button>
                     </DropdownMenuTrigger>
@@ -1549,9 +1548,9 @@ export function FileList() {
                     className="gap-2"
                   >
                     {sortDir === 'asc' ? (
-                      <ArrowDown className="size-3.5" />
-                    ) : (
                       <ArrowUp className="size-3.5" />
+                    ) : (
+                      <ArrowDown className="size-3.5" />
                     )}
                     {sortDir === 'asc' ? 'Ascending' : 'Descending'}
                   </DropdownMenuItem>
@@ -1577,138 +1576,34 @@ export function FileList() {
                 <TooltipContent>Refresh listing</TooltipContent>
               </Tooltip>
               {canWrite && (
-                <div className="hidden items-center gap-2 @5xl/file-list:flex">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="New folder"
-                        onClick={() => setShowNewFolder(true)}
-                      >
-                        <FolderPlus className="size-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Create a new folder here</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="New file"
-                        onClick={() => setShowNewFile(true)}
-                      >
-                        <FilePlus className="size-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Create a new file here</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="Upload files"
-                        onClick={() => setShowUpload(true)}
-                      >
-                        <Upload className="size-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Upload files here</TooltipContent>
-                  </Tooltip>
-                </div>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="sm"
+                      aria-label="Upload files"
+                      onClick={() => setShowUpload(true)}
+                    >
+                      <Upload className="size-4" />
+                      <span className="hidden @sm/file-list:inline">Upload</span>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Upload files here</TooltipContent>
+                </Tooltip>
               )}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={
-                      showInvisiblePathChars
-                        ? 'Hide invisible path characters'
-                        : 'Show invisible path characters'
-                    }
-                    aria-pressed={showInvisiblePathChars}
-                    onClick={() =>
-                      invisiblePathPreference.set(!showInvisiblePathChars)
-                    }
-                    className="gap-1"
-                  >
-                    {showInvisiblePathChars ? (
-                      <EyeOff className="size-3.5" />
-                    ) : (
-                      <Eye className="size-3.5" />
-                    )}
-                    <span className="hidden sm:inline text-xs">
-                      Invisible chars
-                    </span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {showInvisiblePathChars
-                    ? 'Hide invisible path characters'
-                    : 'Show invisible path characters'}
-                </TooltipContent>
-              </Tooltip>
-              <ViewToggle mode={viewMode} onChange={setViewMode} />
-              {viewMode === 'grid' && (
-                <div className="hidden @5xl/file-list:block">
-                  <GridFitToggle fit={gridFit} onChange={setGridFit} />
-                </div>
-              )}
-              <div className="hidden items-center gap-2 @5xl/file-list:flex">
-                <ShareLinkButton />
-                {serverInfo.data?.auth_enabled && !hasToken && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="Auth Token"
-                        onClick={() => setShowTokenPrompt(true)}
-                      >
-                        <KeyRound className="size-4" />
-                        Auth Token
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      Enter the bearer token (needed for write operations, e.g. convert)
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-                {hasToken && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label="Sign out"
-                        onClick={() => {
-                          setStoredToken(null)
-                          queryClient.invalidateQueries()
-                        }}
-                      >
-                        <LogOut className="size-4" />
-                        Sign out
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Clear the stored bearer token</TooltipContent>
-                  </Tooltip>
-                )}
+              <div className="ml-auto">
+                <ViewToggle mode={viewMode} onChange={setViewMode} />
               </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="@5xl/file-list:hidden"
                     aria-label="More actions"
                   >
                     <Ellipsis className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuContent align="end" className="w-64">
                   {canWrite && (
                     <>
                       <DropdownMenuItem onSelect={() => setShowNewFolder(true)}>
@@ -1718,10 +1613,6 @@ export function FileList() {
                       <DropdownMenuItem onSelect={() => setShowNewFile(true)}>
                         <FilePlus className="size-4" />
                         New file
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setShowUpload(true)}>
-                        <Upload className="size-4" />
-                        Upload files
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                     </>
@@ -1745,7 +1636,14 @@ export function FileList() {
                       <DropdownMenuSeparator />
                     </>
                   )}
-                  <ShareLinkButton menuItem />
+                  <DropdownMenuItem onSelect={() => invisiblePathPreference.set(!showInvisiblePathChars)}>
+                    {showInvisiblePathChars ? <EyeOff /> : <Eye />}
+                    {showInvisiblePathChars ? 'Hide' : 'Show'} invisible path characters
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void copyShareLink()}>
+                    <Share2 />
+                    Copy share link
+                  </DropdownMenuItem>
                   {serverInfo.data?.auth_enabled && !hasToken && (
                     <DropdownMenuItem onSelect={() => setShowTokenPrompt(true)}>
                       <KeyRound className="size-4" />
@@ -1762,6 +1660,18 @@ export function FileList() {
                       <LogOut className="size-4" />
                       Sign out
                     </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator className="sm:hidden" />
+                  <DropdownMenuItem asChild className="sm:hidden">
+                    <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+                      <GithubIcon className="size-4" />
+                      View source on GitHub
+                    </a>
+                  </DropdownMenuItem>
+                  {serverInfo.data?.version && (
+                    <DropdownMenuLabel className="text-xs text-muted-foreground sm:hidden">
+                      OmniStream v{serverInfo.data.version}
+                    </DropdownMenuLabel>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1859,7 +1769,7 @@ export function FileList() {
                   lines when the column is too narrow. `ml-auto` on the pager
                   keeps it right-aligned both when alone on a line and when
                   the FilterBar sits to its left. */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="@container/filters flex flex-wrap items-center gap-x-3 gap-y-2">
                 {sortedEntries.length > 0 && (
                   <FilterBar
                     nameValue={nameFilter}
@@ -2025,7 +1935,7 @@ export function FileList() {
                 onClear={selection.clear}
               />
             )}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="@container/filters flex flex-wrap items-center gap-x-3 gap-y-2">
               {sortedEntries.length > 0 && (
                 <FilterBar
                   nameValue={nameFilter}
@@ -2080,10 +1990,10 @@ export function FileList() {
                   onSelectionToggle={handleSelectionToggle}
                 />
               ) : (
-                <Table aria-label="Files">
+                <Table aria-label="Files" className="table-fixed">
                   <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-0">
                     <TableRow>
-                      <TableHead className="w-8">
+                      <TableHead className="w-8 pointer-coarse:w-11 pointer-coarse:px-0">
                         <Checkbox
                           checked={headerChecked}
                           aria-label="Select all files on this page"
@@ -2095,10 +2005,10 @@ export function FileList() {
                           }}
                         />
                       </TableHead>
-                      <TableHead className="w-1/2">Name</TableHead>
-                      <TableHead className="hidden w-28 lg:table-cell">Type</TableHead>
-                      <TableHead className="hidden w-32 text-right lg:table-cell">Size</TableHead>
-                      <TableHead className="hidden lg:table-cell">Modified</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead className="hidden w-24 @3xl/file-list:table-cell">Type</TableHead>
+                      <TableHead className="hidden w-24 text-right @3xl/file-list:table-cell">Size</TableHead>
+                      <TableHead className="hidden w-56 @3xl/file-list:table-cell">Modified</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -2169,66 +2079,18 @@ export function FileList() {
   )
 }
 
-function ShareLinkButton({ menuItem = false }: { menuItem?: boolean }) {
-  const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!copied) return
-    const t = window.setTimeout(() => setCopied(false), 1800)
-    return () => window.clearTimeout(t)
-  }, [copied])
-
-  async function onClick() {
-    const url = window.location.href
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url)
-        setCopied(true)
-        if (menuItem) toast.success('Link copied')
-        return
-      }
-    } catch {
-      // fall through to prompt
+async function copyShareLink() {
+  const url = window.location.href
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url)
+      toast.success('Link copied')
+      return
     }
-    window.prompt('Copy this link:', url)
+  } catch {
+    // Fall back to manual copy when clipboard access is blocked.
   }
-
-  if (menuItem) {
-    return (
-      <DropdownMenuItem onSelect={() => void onClick()}>
-        <Share2 className="size-4" />
-        Copy share link
-      </DropdownMenuItem>
-    )
-  }
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onClick}
-          aria-live="polite"
-        >
-          {copied ? (
-            <>
-              <Check className="size-4" />
-              Copied
-            </>
-          ) : (
-            <>
-              <Share2 className="size-4" />
-              Share link
-            </>
-          )}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>
-        {copied ? 'Link copied to clipboard' : 'Copy a shareable link to this view'}
-      </TooltipContent>
-    </Tooltip>
-  )
+  window.prompt('Copy this link:', url)
 }
 
 interface FileRowProps {
@@ -2293,6 +2155,7 @@ function FileRow({
         }}
       >
         <TableCell
+          className="pointer-coarse:p-0"
           onClick={(e) => {
             if (!selectable) return
             e.stopPropagation()
@@ -2307,22 +2170,31 @@ function FileRow({
             />
           ) : null}
         </TableCell>
-        <TableCell className="flex items-center gap-2 truncate">
-          <EntryIcon
-            Icon={Icon}
-            color={color}
-            isSymlink={entry.is_symlink}
-            className="size-4 shrink-0"
-          />
-          <InvisiblePathLabel value={name} showInvisible={showInvisible} />
+        <TableCell>
+          <div className="flex items-center gap-2">
+            <EntryIcon
+              Icon={Icon}
+              color={color}
+              isSymlink={entry.is_symlink}
+              className="size-4 shrink-0"
+            />
+            <div className="flex min-w-0 flex-col">
+              <InvisiblePathLabel value={name} showInvisible={showInvisible} />
+              {!entry.is_dir && (
+                <span className="truncate text-xs text-muted-foreground @3xl/file-list:hidden">
+                  {formatBytes(entry.size)} · {formatTime(entry.last_modified)}
+                </span>
+              )}
+            </div>
+          </div>
         </TableCell>
-        <TableCell className="hidden text-muted-foreground lg:table-cell">
+        <TableCell className="hidden truncate text-muted-foreground @3xl/file-list:table-cell">
           {typeLabel}
         </TableCell>
-        <TableCell className="hidden text-right tabular-nums text-muted-foreground lg:table-cell">
+        <TableCell className="hidden text-right tabular-nums text-muted-foreground @3xl/file-list:table-cell">
           {entry.is_dir ? '—' : formatBytes(entry.size)}
         </TableCell>
-        <TableCell className="hidden text-muted-foreground lg:table-cell">
+        <TableCell className="hidden truncate text-muted-foreground @3xl/file-list:table-cell">
           {formatTime(entry.last_modified)}
         </TableCell>
       </TableRow>
@@ -2572,14 +2444,14 @@ function FilterBar({
   totalCount,
 }: FilterBarProps) {
   return (
-    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-      <div className="relative min-w-0 flex-1 sm:min-w-[180px] sm:max-w-xs">
+    <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @2xl/filters:flex @2xl/filters:w-auto @2xl/filters:flex-wrap">
+      <div className="relative min-w-0 flex-1 @2xl/filters:min-w-[180px] @2xl/filters:max-w-xs">
         <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           type="search"
           value={nameValue}
           onChange={(e) => onNameChange(e.target.value)}
-          placeholder="Filter this page by name…"
+          placeholder="Filter this page…"
           aria-label="Filter this page by name"
           className="pl-8"
         />
@@ -2598,7 +2470,7 @@ function FilterBar({
         ))}
       </select>
       {filtersActive && (
-        <>
+        <div className="col-span-2 flex items-center gap-2">
           <Button variant="ghost" size="sm" onClick={onClear}>
             <X className="size-4" />
             Clear
@@ -2606,7 +2478,7 @@ function FilterBar({
           <span className="text-xs text-muted-foreground tabular-nums">
             {shownCount} of {totalCount} on this page
           </span>
-        </>
+        </div>
       )}
     </div>
   )

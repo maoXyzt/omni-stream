@@ -67,7 +67,7 @@ export function StorageSwitcher({
           )}
         >
           <AlertTriangle className="size-3.5" />
-          <span>{only.name}</span>
+          <span className="truncate">{only.name}</span>
           <TypeBadge type={only.type} />
           <InvalidBadge />
         </div>
@@ -87,7 +87,7 @@ export function StorageSwitcher({
             aria-label="Show storage details"
           >
             <Database className="size-3.5" />
-            <span>{only.name}</span>
+            <span className="truncate">{only.name}</span>
             <TypeBadge type={only.type} />
             {onlyDetail && <DetailInline detail={onlyDetail} />}
           </Button>
@@ -135,7 +135,7 @@ export function StorageSwitcher({
           ) : (
             <Database className="size-3.5 text-muted-foreground" />
           )}
-          <span className="font-medium">{activeEntry?.name ?? active}</span>
+          <span className="truncate font-medium">{activeEntry?.name ?? active}</span>
           {activeEntry && <TypeBadge type={activeEntry.type} />}
           {!activeInvalid && detail && <DetailInline detail={detail} />}
           <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
@@ -311,8 +311,8 @@ function describeStorage(
 function DetailInline({ detail }: { detail: { primary: string } }) {
   return (
     <>
-      <span aria-hidden className="text-muted-foreground/40">·</span>
-      <span className="max-w-[14rem] truncate font-mono text-[11px]">
+      <span aria-hidden className="hidden text-muted-foreground/40 lg:inline">·</span>
+      <span className="hidden max-w-[14rem] truncate lg:inline font-mono text-[11px]">
         {detail.primary}
       </span>
     </>

@@ -42,6 +42,7 @@ import { cn } from '@/lib/utils'
 import { PageControls } from './PageControls'
 import { PartialInfoNotice } from './PartialInfoNotice'
 import { BrowseAsCardsButton } from './BrowseAsCardsButton'
+import { useRowsViewHint } from '@/hooks/use-rows-view-hint'
 import { RowsViewHint } from './RowsViewHint'
 import type { PreviewerProps } from './types'
 
@@ -72,7 +73,9 @@ export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
     setPageIndex(0)
   }, [src])
 
+  const { dismissed, dismiss } = useRowsViewHint()
   const openRowsPage = () => {
+    dismiss()
     if (!storage) return
     const rules = searchParams.get(ROWS_PARAM)
     const trail = fileKey
@@ -167,7 +170,7 @@ export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
           <Skeleton className="h-4 w-28" />
           <Skeleton className="h-4 w-32" />
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Skeleton className="h-9 w-44" />
           <Skeleton className="h-8 w-36" />
         </div>
@@ -199,8 +202,8 @@ export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
   const separator = csvSeparatorFor(fileKey)
 
   return (
-    <div className="flex h-full w-full flex-col gap-3 overflow-hidden p-4">
-      <RowsViewHint onOpen={openRowsPage} disabled={!storage} />
+    <div className="flex h-full w-full min-w-0 flex-col gap-2 overflow-auto p-1 sm:p-3">
+      {storage && !dismissed && <RowsViewHint onDismiss={dismiss} />}
       <PartialInfoNotice format="csv" />
       <InfoBar
         rows={totalRows}
@@ -210,23 +213,25 @@ export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
         skippedLines={skipped}
       />
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted-foreground">
             {formatRowRange(pageIndex, PAGE_SIZE, rows.length, totalRows)}
             {rowsFetching && (
               <Loader2 className="ml-2 inline size-4 animate-spin align-[-3px]" />
             )}
           </span>
-          <PageControls
-            pageIndex={pageIndex}
-            pageCount={pageCount}
-            hasMore={hasMore}
-            loading={rowsFetching}
-            onPrev={() => setPageIndex((p) => Math.max(0, p - 1))}
-            onNext={() => setPageIndex((p) => p + 1)}
-            onJump={(p) => setPageIndex(p)}
-          />
+          {(pageCount !== 1 || hasMore || pageIndex > 0) && (
+            <PageControls
+              pageIndex={pageIndex}
+              pageCount={pageCount}
+              hasMore={hasMore}
+              loading={rowsFetching}
+              onPrev={() => setPageIndex((p) => Math.max(0, p - 1))}
+              onNext={() => setPageIndex((p) => p + 1)}
+              onJump={(p) => setPageIndex(p)}
+            />
+          )}
         </div>
         <BrowseAsCardsButton onClick={openRowsPage} disabled={!storage} />
       </div>
@@ -276,7 +281,7 @@ interface InfoBarProps {
 
 function InfoBar({ rows, cols, size, separator, skippedLines }: InfoBarProps) {
   return (
-    <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+    <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
       <Stat
         label="Rows"
         value={rows === null ? 'streaming…' : rows.toLocaleString()}

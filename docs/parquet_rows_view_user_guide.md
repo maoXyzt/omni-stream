@@ -4,7 +4,7 @@ Rows View 将 Parquet、CSV、TSV、JSONL 或 JSON 对象数组中的每一行�
 
 ## 在哪里粘贴规则
 
-1. 打开数据文件，点击 **Browse as cards** 或 **Open cards view**。
+1. 打开数据文件，点击 **Browse as cards**。
 2. 点击右上角的 **Rules**。首次打开可能会直接显示自动生成的草稿。
 3. 把下面示例中的列名换成自己的列名，粘贴到左侧编辑区。右侧会实时预览第一行。
 4. 点击右下角 **Save**。规则会压缩到 URL 的 `?rows=` 参数中，可复制链接分享给有访问权限的人。

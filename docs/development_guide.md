@@ -208,7 +208,7 @@ omni-stream/
 │       │                     #   useRowsViewConfig 等，多数持久化到 localStorage）
 │       ├── components/
 │       │   ├── FileList.tsx  # 主文件浏览页（列表/网格视图，URL ?view= 同步）
-│       │   │                 #   含 Auth Token 按钮（auth 开启但尚无 token 时显示）
+│       │   │                 #   More actions 菜单含 Auth token 选项（auth 开启但尚无 token 时显示）
 │       │   ├── RowsPage.tsx  # Rows view 卡片页
 │       │   ├── PreviewModal.tsx  # 全屏预览弹窗，按类型分发预览器
 │       │   ├── PathBreadcrumb.tsx
