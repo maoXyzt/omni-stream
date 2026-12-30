@@ -42,3 +42,10 @@ describe('default cards', () => {
     expect(render({})).toContain('Empty record')
   })
 })
+
+it('keeps both field preview and extra-field controls from submitting a parent form', () => {
+  const html = render({ image: 'photo.jpg', a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8 })
+  expect(html).toContain('Preview image')
+  expect(html).toContain('Show 1 more fields')
+  expect(html.match(/<button type="button"/g)).toHaveLength(2)
+})

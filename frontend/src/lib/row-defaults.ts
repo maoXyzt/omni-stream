@@ -32,3 +32,8 @@ export function selectorFor(col: string): string {
 export function inferWidget(name: string) {
   return NAME_HINTS.find((hint) => hint.pattern.test(name))?.widget
 }
+
+// Keep expansion and opt-in media previews scoped to a single record.
+export function rowCardKey(storage: string | undefined, fileKey: string, index: number) {
+  return JSON.stringify([storage, fileKey, index])
+}

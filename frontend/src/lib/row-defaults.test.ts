@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inferWidget, isListType, selectorFor } from './row-defaults'
+import { inferWidget, isListType, rowCardKey, selectorFor } from './row-defaults'
 import { selectorRootColumn } from './rows-selector'
 
 describe('inferred row layouts', () => {
@@ -14,4 +14,12 @@ describe('inferred row layouts', () => {
     expect(isListType('LIST<STRING>')).toBe(true)
     expect(isListType('string')).toBe(false)
   })
+})
+
+it('resets card identity across samples, files and storages while keeping the same record stable', () => {
+  const key = rowCardKey('demo', 'observations.jsonl', 0)
+  expect(rowCardKey('demo', 'observations.jsonl', 0)).toBe(key)
+  expect(rowCardKey('demo', 'observations.jsonl', 20)).not.toBe(key)
+  expect(rowCardKey('demo', 'other.jsonl', 0)).not.toBe(key)
+  expect(rowCardKey('archive', 'observations.jsonl', 0)).not.toBe(key)
 })

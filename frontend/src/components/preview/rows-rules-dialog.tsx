@@ -16,7 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Popover } from 'radix-ui'
-import { inferWidget, isListType, selectorFor } from '@/lib/row-defaults'
+import { inferWidget, isListType, rowCardKey, selectorFor } from '@/lib/row-defaults'
 import JSON5 from 'json5'
 import { Editor } from '@/lib/code-editor'
 import {
@@ -731,7 +731,12 @@ function PreviewBody({
   if (validation.rules.length === 0) {
     return (
       <div className="w-full min-w-0">
-        <DefaultRowCard index={sampleIndex} row={sampleRow} ctx={renderCtx} />
+        <DefaultRowCard
+          key={rowCardKey(renderCtx.storage, renderCtx.fileKey, sampleIndex)}
+          index={sampleIndex}
+          row={sampleRow}
+          ctx={renderCtx}
+        />
       </div>
     )
   }

@@ -28,7 +28,7 @@ export function DefaultRowCard({ index, row, ctx }: {
         </dl>
         {!keys.length && <span className="text-xs text-muted-foreground">Empty record</span>}
         {keys.length > FIELD_LIMIT && (
-          <button className="mt-2 text-xs text-primary hover:underline" aria-expanded={expanded}
+          <button type="button" className="mt-2 text-xs text-primary hover:underline" aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}>
             {expanded ? 'Show fewer fields' : `Show ${keys.length - FIELD_LIMIT} more fields`}
           </button>
@@ -58,7 +58,7 @@ function Field({ name, value, ctx }: { name: string; value: unknown; ctx: Render
           </span>
         )}
         {expandable && (
-          <button className="text-xs text-primary hover:underline pointer-coarse:min-h-9" aria-expanded={open}
+          <button type="button" className="text-xs text-primary hover:underline pointer-coarse:min-h-9" aria-expanded={open}
             onClick={() => setOpen(!open)}>
             {open ? 'Collapse' : widget ? `Preview ${widget}` : 'Expand'}
           </button>

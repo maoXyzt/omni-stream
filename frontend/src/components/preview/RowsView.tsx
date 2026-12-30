@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useRowsPresets } from '@/hooks/use-rows-presets'
 import { useRowsViewConfig } from '@/hooks/use-rows-view-config'
 import { useStorages } from '@/hooks/use-storage'
+import { rowCardKey } from '@/lib/row-defaults'
 import { presetMatch } from '@/lib/rows-applicability'
 import { type Node } from '@/lib/rows-schema'
 import { type ColumnInfo, type RowsSource } from '@/lib/rows-source'
@@ -371,7 +372,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
               if (!rules.length) {
                 return (
                   <DefaultRowCard
-                    key={JSON.stringify([storage, fileKey, absoluteIndex])}
+                    key={rowCardKey(storage, fileKey, absoluteIndex)}
                     index={absoluteIndex}
                     row={row}
                     ctx={renderCtx}
