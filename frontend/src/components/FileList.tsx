@@ -243,18 +243,19 @@ export function FileList() {
     return first || null
   }, [multiBucket, prefix])
   const [typeFilter, setTypeFilter] = useState('')
-  const { value: typeViews, set: setTypeViews, error: typeViewError } = useLocalStorage<Record<string, ViewMode>>({
+  const { value: views, set: setTypeViews } = useLocalStorage<Record<string, ViewMode>>({
     key: 'omni-stream:type-views',
     version: 1,
     defaultValue: {},
     validate: validateTypeViews,
+    keepOnWriteError: true,
   })
-  const [sessionViews, setSessionViews] = useState<Record<string, ViewMode>>({})
   const gridSize = useLocalStorage<GridSize>({
     key: 'omni-stream:grid-size',
     version: 1,
     defaultValue: 'Medium',
     validate: validateGridSize,
+    keepOnWriteError: true,
   })
   const [storedViewMode, setStoredViewMode] = useViewMode()
   const invisiblePathPreference = useLocalStorage<boolean>({
@@ -273,14 +274,11 @@ export function FileList() {
   }, [urlViewParam])
   const baseView = isValidViewMode(urlViewParam) ? urlViewParam : storedViewMode
   // Type filters are local to this page. Clearing one restores the shared URL's view.
-  const views = typeViewError ? sessionViews : typeViews
   const viewMode = resolveViewMode(baseView, typeFilter, views)
   const setViewMode = useCallback(
     (next: ViewMode) => {
       if (typeFilter) {
-        const updated = { ...views, [typeFilter]: next }
-        setSessionViews(updated)
-        setTypeViews(updated)
+        setTypeViews({ ...views, [typeFilter]: next })
         return
       }
       setStoredViewMode(next)

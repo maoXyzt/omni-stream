@@ -7,7 +7,7 @@
 //   * `QuotaExceededError` is caught and surfaced via the returned `error`.
 //   * The `storage` event fires only in *other* tabs, so we refresh from disk
 //     there without echoing our own writes.
-//   * `set` closes over `key` and `version` only — no value ref needed.
+//   * Failed writes preserve the previous value unless the caller opts in.
 //
 // Stored shape:  { version: <VERSION>, value: T }
 
@@ -29,6 +29,8 @@ interface Options<T> {
   version: number
   /// Default value when the key is absent or the stored data is invalid.
   defaultValue: T
+  /// Apply ephemeral UI preferences even if persistence fails.
+  keepOnWriteError?: boolean
   /// Validate and coerce the raw parsed value. Return `null` to reject
   /// (triggers a fallback to `defaultValue`). Use this to handle schema
   /// migration or to strip fields that no longer exist.
@@ -40,6 +42,7 @@ export function useLocalStorage<T>({
   version,
   defaultValue,
   validate,
+  keepOnWriteError = false,
 }: Options<T>): LocalStorageState<T> {
   const [value, setValue] = useState<T>(() =>
     readStorage(key, version, defaultValue, validate),
@@ -60,15 +63,9 @@ export function useLocalStorage<T>({
 
   const set = useCallback(
     (next: T) => {
-      const err = writeStorage(key, version, next)
-      if (err) {
-        setError(err)
-        return
-      }
-      setError(null)
-      setValue(next)
+      setError(saveLocalValue({ key, version, keepOnWriteError }, next, setValue))
     },
-    [key, version],
+    [key, version, keepOnWriteError],
   )
 
   return { value, error, set }
@@ -103,6 +100,16 @@ function readStorage<T>(
   if (env.version !== version) return defaultValue
   const result = validate(env.value)
   return result !== null ? result : defaultValue
+}
+
+export function saveLocalValue<T>(
+  { key, version, keepOnWriteError }: Pick<Options<T>, 'key' | 'version' | 'keepOnWriteError'>,
+  next: T,
+  apply: (value: T) => void,
+): string | null {
+  const error = writeStorage(key, version, next)
+  if (error === null || keepOnWriteError) apply(next)
+  return error
 }
 
 function writeStorage<T>(
