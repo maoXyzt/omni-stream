@@ -273,8 +273,8 @@ export function BatchActionBar({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm">
-        <span className="font-medium text-foreground">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-selection px-3 py-2 text-sm motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 motion-safe:duration-150">
+        <span className="font-medium text-primary tabular-nums" role="status">
           {selectedKeys.size} selected
         </span>
         {!allSelected && allFileKeys.length > 0 && (

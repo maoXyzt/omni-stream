@@ -1470,7 +1470,7 @@ export function FileList() {
           <>
             <aside
               style={{ width: sidebarResize.width }}
-              className="hidden shrink-0 md:flex md:flex-col md:overflow-hidden md:border-r md:border-border"
+              className="hidden shrink-0 md:flex md:flex-col md:overflow-hidden md:bg-sidebar"
             >
               <Sidebar
                 prefix={prefix}
@@ -1555,7 +1555,7 @@ export function FileList() {
                         variant="outline"
                         size="sm"
                         aria-label={`Sort by ${sortField}, ${sortDir === 'asc' ? 'ascending' : 'descending'}`}
-                        className="gap-1"
+                        className="h-8 gap-1"
                       >
                         <ChevronsUpDown className="size-3.5 text-muted-foreground @min-[22rem]/file-list:hidden" />
                         <span className="hidden text-xs capitalize @min-[22rem]/file-list:inline">{sortField}</span>
@@ -1598,7 +1598,7 @@ export function FileList() {
                 <TooltipTrigger asChild>
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="icon"
                     aria-label="Refresh listing"
                     onClick={refresh}
                     disabled={listQuery.isFetching}
@@ -1618,6 +1618,7 @@ export function FileList() {
                   <TooltipTrigger asChild>
                     <Button
                       size="sm"
+                      className="h-8"
                       aria-label="Upload files"
                       onClick={() => setShowUpload(true)}
                     >
@@ -1635,7 +1636,7 @@ export function FileList() {
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="icon"
                     aria-label="More actions"
                   >
                     <Ellipsis className="size-4" />
@@ -1912,7 +1913,7 @@ export function FileList() {
               ariaLabel="Resize file list"
             />
             <div className={cn('flex min-w-0 flex-1 flex-col', !focusPreview && 'pl-3')}>
-              <div className="mb-2 flex items-center gap-2">
+              <div className="mb-2 flex items-center gap-2 border-b pb-2">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -1927,7 +1928,7 @@ export function FileList() {
                   <TooltipContent>{focusPreview ? 'Close preview' : 'Close preview (Esc)'}</TooltipContent>
                 </Tooltip>
                 <span
-                  className="min-w-0 flex-1 truncate text-sm text-muted-foreground"
+                  className="min-w-0 flex-1 truncate text-sm font-medium"
                   title={previewState!.key}
                 >
                   <InvisiblePathLabel
@@ -1936,7 +1937,7 @@ export function FileList() {
                   />
                 </span>
                 {previewIndex >= 0 && (
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums" title="File position on this filtered page">
+                  <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground tabular-nums" title="File position on this filtered page">
                     {previewIndex + 1} / {previewableEntries.length}
                   </span>
                 )}
@@ -1945,6 +1946,7 @@ export function FileList() {
                   size="icon-sm"
                   aria-label="Focus preview"
                   aria-pressed={focusPreview}
+                  className="aria-pressed:bg-selection aria-pressed:text-primary aria-pressed:hover:bg-selection-hover"
                   title={focusPreview ? 'Restore panes (Esc)' : 'Focus preview'}
                   onClick={() => setFocusPreview(!focusPreview)}
                 >
@@ -2067,7 +2069,7 @@ export function FileList() {
                 />
               ) : (
                 <Table aria-label="Files" className="table-fixed">
-                  <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-0">
+                  <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-0 [&_th]:text-xs [&_th]:text-muted-foreground">
                     <TableRow>
                       <TableHead className="w-8 pointer-coarse:w-11 pointer-coarse:px-0">
                         <Checkbox
@@ -2205,7 +2207,10 @@ function FileRow({
   return (
     <EntryContextMenu entry={entry} storageName={storageName}>
       <TableRow
-        className="cursor-pointer hover:bg-muted/50"
+        className={cn(
+          'cursor-pointer browser-focus',
+          selectionChecked && 'bg-selection hover:bg-selection-hover',
+        )}
         onClick={() => onSelect(entry)}
         // Roving navigation: make the row focusable and handle Enter so that
         // arrow-key focus works in list view. The <tr> is not a native button,
@@ -2269,7 +2274,7 @@ function FileRow({
         <TableCell className="hidden text-right tabular-nums text-muted-foreground @3xl/file-list:table-cell">
           {entry.is_dir ? '—' : formatBytes(entry.size)}
         </TableCell>
-        <TableCell className="hidden truncate text-muted-foreground @3xl/file-list:table-cell">
+        <TableCell className="hidden truncate tabular-nums text-muted-foreground @3xl/file-list:table-cell">
           {formatTime(entry.last_modified)}
         </TableCell>
       </TableRow>
@@ -2328,7 +2333,7 @@ function ResizeHandle({
         onResize(next)
       }}
       className={cn(
-        'group relative w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-primary/40 active:bg-primary/60 focus-visible:bg-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'group relative w-1 shrink-0 cursor-col-resize bg-border transition-colors hover:bg-primary/50 active:bg-primary focus-visible:bg-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         className,
       )}
     >
@@ -2398,7 +2403,9 @@ function GalleryRow({
       <div
         className={cn(
           'group flex items-center text-sm transition-colors',
-          selected ? 'bg-accent font-medium text-accent-foreground shadow-[inset_3px_0_var(--primary)]' : 'hover:bg-muted/50',
+          selected && 'browser-current',
+          selectionChecked && 'bg-selection hover:bg-selection-hover',
+          !selected && !selectionChecked && 'hover:bg-muted/50',
         )}
       >
         {/* Fixed-width checkbox slot — always rendered (even for dirs) so that
@@ -2448,7 +2455,7 @@ function GalleryRow({
             onSelectionToggle?.(entry, e.shiftKey)
           }}
           title={name}
-          className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left browser-focus"
         >
           <EntryIcon
             Icon={Icon}
@@ -2545,7 +2552,7 @@ function FilterBar({
         value={typeValue}
         onChange={(e) => onTypeChange(e.target.value)}
         aria-label="Filter this page by type"
-        className="h-8 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] focus:outline-none focus:ring-2 focus:ring-ring"
+        className="h-8 rounded-lg border border-input bg-background px-2 text-sm transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:bg-input/30"
       >
         <option value="">All types</option>
         {availableTypes.map((t) => (

@@ -317,8 +317,8 @@ export function Sidebar({
                           <li key={`${f.storage}::${f.key}`}>
                             <div
                               className={cn(
-                                'group flex items-center gap-1 rounded-sm px-2 py-1 text-xs hover:bg-accent',
-                                presentation.isActive && 'bg-accent/60',
+                                'group flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors hover:bg-accent',
+                                presentation.isActive && 'browser-current',
                               )}
                             >
                               <button
@@ -394,9 +394,9 @@ export function Sidebar({
                             <button
                               type="button"
                               className={cn(
-                                'flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-left text-xs hover:bg-accent pointer-coarse:min-h-11',
+                                'flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-accent pointer-coarse:min-h-11',
                                 presentation.isActive
-                                  ? 'bg-accent/60 font-medium text-foreground'
+                                  ? 'browser-current'
                                   : 'text-muted-foreground hover:text-foreground',
                               )}
                               aria-current={
@@ -649,7 +649,7 @@ function TreeNode({
           className={cn(
             'flex w-full items-center rounded-md text-sm transition-colors',
             isCurrent
-              ? 'bg-muted font-medium text-foreground'
+              ? 'browser-current'
               : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
           )}
         >
@@ -668,11 +668,9 @@ function TreeNode({
             className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground pointer-coarse:size-11"
             style={{ marginLeft: depth * 12 }}
           >
-            {isExpanded ? (
-              <ChevronDown className="size-3.5" />
-            ) : (
-              <ChevronRight className="size-3.5" />
-            )}
+            <ChevronRight
+              className={cn('size-3.5 motion-safe:transition-transform', isExpanded && 'rotate-90')}
+            />
           </button>
           <button
             ref={rowRef}
@@ -689,7 +687,7 @@ function TreeNode({
             aria-current={isCurrent ? 'page' : undefined}
             aria-expanded={isExpanded}
             aria-level={depth + 1}
-            className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+            className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-2 rounded-sm text-left browser-focus pointer-coarse:min-h-11"
             title={name}
           >
             <EntryIcon

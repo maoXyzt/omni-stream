@@ -103,7 +103,7 @@ export const FileTile = memo(function FileTile({
             'flex min-w-0 overflow-hidden rounded-lg border text-left transition-colors hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             isImage ? 'flex-col' : 'min-h-16 items-center gap-2 bg-muted/20 px-3 py-2',
             selectable && !isImage && 'pl-8 pointer-coarse:pl-11',
-            selectionChecked && 'border-primary/60 bg-accent ring-1 ring-primary/30',
+            selectionChecked && 'border-primary bg-selection hover:border-primary hover:bg-selection-hover',
           )}
         >
           {isImage ? (
@@ -211,9 +211,7 @@ function ImageContent({ entry, storageName, alt, fit }: ImageContentProps) {
       loading="lazy"
       decoding="async"
       className={cn(
-        // `transition` (everything) instead of `transition-opacity` so the
-        // hover-scale below animates alongside the fade-in.
-        'size-full transition duration-200',
+        'size-full motion-safe:transition-[opacity,scale] motion-safe:duration-200',
         // Tailwind has no runtime-dynamic `object-${fit}` form — the
         // strings need to be literals so the JIT keeps them. Two states
         // mean a simple ternary suffices.
@@ -221,7 +219,7 @@ function ImageContent({ entry, storageName, alt, fit }: ImageContentProps) {
         loaded ? 'opacity-100' : 'opacity-0',
         // `overflow-hidden` on the parent clips the overflow, so the image
         // zooms within the tile box without changing layout.
-        'group-hover:scale-105 group-has-[:focus-visible]:scale-105',
+        'motion-safe:group-hover:scale-[1.025]',
       )}
       onLoad={() => setLoaded(true)}
       onError={handleError}
