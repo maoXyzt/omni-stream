@@ -2,16 +2,16 @@ import { useState } from 'react'
 import { Braces, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { copyText } from '@/lib/clipboard'
 import { rowJson } from '@/lib/card-view'
 import { imagePaths, resolveImage } from '@/lib/image-setup'
 import type { CardImageSettings } from './CardImages'
 
 async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
+  if (await copyText(text)) {
     toast.success('Copied to clipboard')
-  } catch {
+  } else {
     toast.error('Clipboard unavailable. Select and copy the text in Raw JSON.')
   }
 }
@@ -36,12 +36,13 @@ export function RowActions({ index, row, images }: {
       <span className="mr-auto font-mono tabular-nums">
         <span className="sr-only">Row </span>#{(index + 1).toLocaleString()}
       </span>
-      <Button type="button" size="xs" variant="ghost" title="View raw JSON and image paths"
-        onClick={() => show(false)}><Braces /> Raw JSON</Button>
-      <Button type="button" size="icon-xs" variant="ghost" aria-label={'Copy row ' + (index + 1) + ' JSON'}
-        title="Copy row JSON" onClick={() => show(true)}><Copy /></Button>
-      {json !== null && (
-        <Dialog open onOpenChange={(open) => { if (!open) setJson(null) }}>
+      <Dialog open={json !== null} onOpenChange={(open) => open ? show(false) : setJson(null)}>
+        <DialogTrigger asChild>
+          <Button type="button" size="xs" variant="ghost" title="View raw JSON and image paths">
+            <Braces /> Raw JSON
+          </Button>
+        </DialogTrigger>
+        {json !== null && (
           <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>Raw JSON · #{index + 1}</DialogTitle>
@@ -53,8 +54,10 @@ export function RowActions({ index, row, images }: {
             </div>
             <Button className="self-end" onClick={() => void copy(json)}><Copy /> Copy row JSON</Button>
           </DialogContent>
-        </Dialog>
-      )}
+        )}
+      </Dialog>
+      <Button type="button" size="icon-xs" variant="ghost" aria-label={'Copy row ' + (index + 1) + ' JSON'}
+        title="Copy row JSON" onClick={() => show(true)}><Copy /></Button>
     </div>
   )
 }
