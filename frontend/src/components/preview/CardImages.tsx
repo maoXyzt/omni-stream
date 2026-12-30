@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils'
-import { useState } from 'react'
-import { imagePaths, resolveImage, type ImageBase } from '@/lib/image-setup'
+import { useMemo, useState } from 'react'
+import { collectImages, type DatasetImage } from '@/lib/dataset-viewer'
+import { resolveImage, type ImageBase } from '@/lib/image-setup'
 import type { SrcResolution } from '@/lib/rows-paths'
 import { Button } from '@/components/ui/button'
 import { ResolvedImage } from './rows-widgets'
@@ -9,7 +10,8 @@ export type RepairImage = (field: string, value?: string) => void
 
 // A shared link can select storage fields, but cannot opt the recipient into
 // a network request to a third-party host.
-export function SetupImage({ resolution, storage, onRepair, framed }: {
+export function SetupImage({ resolution, storage, onRepair, framed, onOpen }: {
+  onOpen?: () => void
   resolution: SrcResolution
   storage: string
   framed?: boolean
@@ -24,7 +26,7 @@ export function SetupImage({ resolution, storage, onRepair, framed }: {
       </div>
     )
   }
-  return <ResolvedImage framed={framed} resolution={resolution} storage={storage} onRepair={onRepair} />
+  return <ResolvedImage onOpen={onOpen} framed={framed} resolution={resolution} storage={storage} onRepair={onRepair} />
 }
 
 export interface CardImageSettings {
@@ -33,40 +35,46 @@ export interface CardImageSettings {
   onRepair: RepairImage
 }
 
-export function CardImages({ row, settings }: {
+export function CardImages({ row, settings, compact, onOpen }: {
   row: Record<string, unknown>
   settings: CardImageSettings
+  compact?: boolean
+  onOpen?: (image: DatasetImage) => void
 }) {
   const { fields, base, onRepair } = settings
+  const limit = compact ? 1 : 4
+  const { items, count } = useMemo(() => collectImages(row, fields, limit + 1), [row, fields, limit])
+  if (!count) return <span className="text-xs text-muted-foreground">No image path</span>
+  const visible = items.slice(0, limit)
+  const multiple = visible.length > 1
   return (
-    <div className="flex w-full min-w-0 flex-wrap items-start gap-3">
-      {fields.map((field) => (
-        <div key={field} className="w-full min-w-0">
-          <div className="mb-1 truncate text-xs font-medium text-muted-foreground" title={field}>{field}</div>
-          <ImageGroup value={Object.hasOwn(row, field) ? row[field] : undefined} base={base}
-            repair={(path) => onRepair(field, path)} />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function ImageGroup({ value, base, repair }: {
-  value: unknown
-  base: ImageBase
-  repair: (path?: string) => void
-}) {
-  const [limit, setLimit] = useState(6)
-  const paths = imagePaths(value, limit)
-  const more = Array.isArray(value) && value.length > limit
-  return (
-    <div className={cn('grid min-w-0 items-start gap-2', paths.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
-      {!paths.length && <span className="text-xs text-muted-foreground">No image path</span>}
-      {paths.map((path, index) => (
-        <SetupImage framed key={JSON.stringify([index, path])} resolution={resolveImage(base, path)}
-          storage={base.ok ? base.target.name : ''} onRepair={() => repair(path)} />
-      ))}
-      {more && <Button size="sm" variant="outline" className="col-span-full h-auto whitespace-normal py-1" onClick={() => setLimit(limit + 6)}>Show more images</Button>}
+    <div className={cn('grid min-w-0 gap-1', multiple ? 'grid-cols-2' : 'grid-cols-1')}>
+      {visible.map((image, i) => {
+        const { path, field, index } = image
+        const tall = visible.length === 3 && i === 0
+        const half = visible.length > 2 && !tall
+        const resolution = resolveImage(base, path)
+        return (
+          <div key={JSON.stringify([field, index, path])}
+            className={cn('relative min-w-0', tall && 'row-span-2',
+              half && '[--tile-height:calc((var(--media-height)-0.25rem)/2)]')}>
+            <SetupImage framed resolution={resolution}
+              storage={base.ok ? base.target.name : ''} onRepair={() => onRepair(field, path)}
+              onOpen={onOpen && (() => onOpen(image))} />
+            {resolution.ok && resolution.key && (!compact || count === 1) && (
+              <span className="pointer-events-none absolute top-1 left-1 max-w-[90%] truncate rounded bg-background/80 px-1 text-[11px]">
+                {field}{Array.isArray(row[field]) && ' · ' + index}
+              </span>
+            )}
+            {i === limit - 1 && count > limit && onOpen && (
+              <Button type="button" size="xs" variant="secondary"
+                className="absolute right-1 bottom-1 z-20 shadow-sm"
+                aria-label={'View ' + (count - limit) + ' more images'}
+                onClick={() => onOpen(items[limit])}>+{count - limit}</Button>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

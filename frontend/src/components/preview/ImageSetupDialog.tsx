@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ArrowUp, Check, Folder, FolderOpen, Loader2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Folder, FolderOpen, Loader2 } from 'lucide-react'
 import { useInfiniteListFiles } from '@/hooks/use-storage'
 import { imageBase, imagePaths, MAX_IMAGE_FIELDS, resolveImage, type ImageSetup } from '@/lib/image-setup'
+import { moveField } from '@/lib/card-view'
 import { basenameOf } from '@/lib/path'
 import type { StorageDescriptor } from '@/types/storage'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -34,7 +35,8 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
   const [sample, setSample] = useState(repair.field ?? fields[0])
   const [search, setSearch] = useState('')
   const [folder, setFolder] = useState<string | null>(null)
-  const available = [...new Set([...detected, ...columns, ...rows.flatMap(Object.keys), ...fields])]
+  const [drag, setDrag] = useState<number | null>(null)
+  const available = [...new Set([...fields, ...detected, ...columns, ...rows.flatMap(Object.keys)])]
   const names = available.filter((name) => name && name.toLowerCase().includes(search.toLowerCase()))
   const target = storages.find((item) => item.name === storage)
   const base = imageBase(root, target, fileKey, source)
@@ -56,7 +58,7 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
       <DialogContent className="flex max-h-[94dvh] w-[96vw] max-w-[96vw] flex-col gap-3 overflow-hidden p-3 sm:max-w-3xl sm:p-4">
         <DialogHeader className="pr-8">
           <DialogTitle>Image setup</DialogTitle>
-          <DialogDescription>Choose fields and a shared image folder. Apply saves these settings in the link.</DialogDescription>
+          <DialogDescription>Choose a shared folder. Drag selected fields or use the arrows to change image order.</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 gap-4 overflow-y-auto overscroll-contain px-1 py-1 md:grid-cols-[1.1fr_1fr]">
           <div className="flex min-w-0 flex-col gap-3">
@@ -67,14 +69,36 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
               )}
               <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto p-0.5">
                 {names.map((name) => {
-                  const selected = fields.includes(name)
+                  const i = fields.indexOf(name)
+                  const selected = i >= 0
                   return (
-                    <Button key={name} size="sm" variant="outline" title={name} aria-pressed={selected}
-                      disabled={!selected && fields.length >= MAX_IMAGE_FIELDS}
-                      className="max-w-full px-2 aria-pressed:border-primary/50 aria-pressed:bg-selection aria-pressed:text-primary"
-                      onClick={() => toggle(name)}>
-                      {selected && <Check />}<span className="truncate">{name}</span>
-                    </Button>
+                    <div key={name} className="flex max-w-full items-center"
+                      draggable={selected}
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData('text/plain', name)
+                        setDrag(i)
+                      }}
+                      onDragEnd={() => setDrag(null)}
+                      onDragOver={(event) => { if (selected && drag !== null) event.preventDefault() }}
+                      onDrop={(event) => {
+                        event.preventDefault()
+                        if (drag !== null) setFields(moveField(fields, drag, i))
+                        setDrag(null)
+                      }}>
+                      <Button size="sm" variant="outline" title={name} aria-pressed={selected}
+                        disabled={!selected && fields.length >= MAX_IMAGE_FIELDS}
+                        className="min-w-0 max-w-full px-2 aria-pressed:border-primary/50 aria-pressed:bg-selection aria-pressed:text-primary"
+                        onClick={() => toggle(name)}>
+                        {selected && <Check />}<span className="truncate">{name}</span>
+                      </Button>
+                      {selected && fields.length > 1 && ([-1, 1] as const).map((step) => (
+                        <Button key={step} size="icon-xs" variant="ghost" disabled={i + step < 0 || i + step >= fields.length}
+                          aria-label={'Move ' + name + (step < 0 ? ' up' : ' down')}
+                          onClick={() => setFields(moveField(fields, i, i + step))}>
+                          {step < 0 ? <ArrowUp /> : <ArrowDown />}
+                        </Button>
+                      ))}
+                    </div>
                   )
                 })}
                 {!names.length && <span className="text-xs text-muted-foreground">No matching fields</span>}

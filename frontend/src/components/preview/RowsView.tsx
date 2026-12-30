@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Images, Loader2, RotateCw, Settings2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -25,21 +25,8 @@ import { readCardView, withCardView } from '@/lib/card-view'
 import { DefaultRowCard } from './DefaultRowCard'
 import { RowNode } from '@/components/preview/rows-render'
 import { RulesDialog } from '@/components/preview/rows-rules-dialog'
-
-const ROWS_PAGE = 20
-
-// URL param name for the current page. 1-indexed in the URL (human-friendly:
-// `?page=3` means page 3), 0-indexed internally. Omitted entirely when on
-// page 1 so default URLs stay clean.
-const PAGE_PARAM = 'page'
-
-function readPageIndex(sp: URLSearchParams): number {
-  const raw = sp.get(PAGE_PARAM)
-  if (!raw) return 0
-  const n = Number.parseInt(raw, 10)
-  if (!Number.isFinite(n) || n < 1) return 0
-  return n - 1
-}
+import { pageParams, readPosition, rowParams, ROWS_PAGE, type ImagePosition } from '@/lib/dataset-viewer'
+import { DatasetViewer } from './DatasetViewer'
 
 interface RowsViewProps {
   fileKey: string
@@ -121,37 +108,39 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
     base: imageBase(savedImages.root, target, fileKey, storage),
     onRepair: repair,
   } : undefined
-  const pageIndex = readPageIndex(searchParams)
+  const position = readPosition(searchParams)
+  const { pageIndex, row: rowNumber } = position
+  const navigate = useNavigate()
+  const location = useLocation()
+  const action = useNavigationType()
+  const viewing = position.viewer && !!images
+  const focusedRow = useRef<string | null>(null)
+  const lastViewed = useRef<{ path: string; row: number } | null>(null)
   const setPageIndex = useCallback(
     (next: number | ((prev: number) => number)) => {
-      setSearchParams(
-        (sp) => {
-          const params = new URLSearchParams(sp)
-          // Read the current value out of the URL rather than closing
-          // over `pageIndex` — keeps `setPageIndex(p => p + 1)` correct
-          // across rapid back-to-back clicks where the closure would be
-          // stale by the second one.
-          const current = readPageIndex(params)
-          const resolved =
-            typeof next === 'function'
-              ? (next as (p: number) => number)(current)
-              : next
-          const target = Math.max(0, resolved)
-          if (target === 0) {
-            params.delete(PAGE_PARAM)
-          } else {
-            params.set(PAGE_PARAM, String(target + 1))
-          }
-          return params
-        },
-        // Pagination is in-view navigation — the back button should
-        // leave the file, not page back through history one step at a
-        // time. Same `replace` choice the rules editor makes.
-        { replace: true },
-      )
-    },
-    [setSearchParams],
+      setSearchParams((params) => pageParams(params,
+        typeof next === 'function' ? next(readPosition(params).pageIndex) : next,
+      ), { replace: true })
+    }, [setSearchParams],
   )
+
+  function showImage(number: number, image: ImagePosition) {
+    // Only opening the viewer adds history. Replacing within it keeps Back predictable.
+    setSearchParams(rowParams(searchParams, number, image), {
+      replace: viewing,
+      state: viewing ? location.state : { fromCards: true },
+      flushSync: true,
+    })
+  }
+
+  function closeViewer() {
+    if (location.state?.fromCards) {
+      void navigate(-1)
+    } else if (rowNumber) {
+      setSearchParams(rowParams(searchParams, rowNumber), { replace: true })
+    }
+  }
+
   // Streaming sources surface the row count only through readRows results,
   // not the static `source.totalRows` snapshot. Lock the latest non-null
   // value in here so flipping back to a cached page (whose snapshot might
@@ -280,6 +269,32 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
       ? (pageIndex + 1) * ROWS_PAGE < totalRows
       : true
 
+  // Ignore previous-page placeholders while crossing a page boundary.
+  const activeRow = rowNumber && renderedPageIndex === pageIndex
+    ? rows[(rowNumber - 1) % ROWS_PAGE] : undefined
+  useEffect(() => {
+    if (!rowNumber || viewing) focusedRow.current = null
+    if (viewing && rowNumber) {
+      lastViewed.current = { path: location.pathname, row: rowNumber }
+      return
+    }
+    const previous = lastViewed.current
+    lastViewed.current = null
+    if (previous?.path === location.pathname && action === 'POP' && previous.row !== rowNumber) {
+      setSearchParams(rowParams(searchParams, previous.row), { replace: true })
+      return
+    }
+    if (!activeRow || !rowNumber) return
+    const anchor = JSON.stringify([location.pathname, rowNumber])
+    if (focusedRow.current === anchor) return
+    const card = document.getElementById('dataset-row-' + rowNumber)
+    if (!card) return
+    focusedRow.current = anchor
+    card.scrollIntoView({ block: 'center' })
+    card.focus({ preventScroll: true })
+    card.animate?.([{ outline: '2px solid currentColor' }, { outline: '2px solid transparent' }], 1500)
+  }, [viewing, rowNumber, activeRow, location.pathname, action, searchParams, setSearchParams])
+
   // Snap-back fallback for an URL ?page= that overshoots the actual data
   // (shared link, bookmark, or a streaming source whose stream resolved
   // smaller than the URL anticipated). Wait for the fetch to settle and
@@ -287,7 +302,13 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
   // the user — silent snap would leave them wondering why their number
   // got rewritten. Mirrors the FileList pager's clamp-on-EOF UX.
   useEffect(() => {
-    if (rowsQuery.isFetching) return
+    if (rowsQuery.isFetching || rowsQuery.isError) return
+    if (rowNumber && !activeRow && (knownTotal === 0 || (page && !page.hasMore))) {
+      toast.info('Row ' + rowNumber + ' is unavailable. Showing the nearest page.')
+      const total = page?.totalRows ?? knownTotal
+      setPageIndex(total ? Math.floor((total - 1) / ROWS_PAGE) : 0)
+      return
+    }
     // Streaming source still in flight — readRows hasn't surfaced a
     // total yet. The next page render will re-trigger this effect once
     // the stream drains and totalRows lands in `knownTotal`.
@@ -307,7 +328,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
       )
     }
     setPageIndex(lastPageIndex)
-  }, [rowsQuery.isFetching, knownTotal, rows.length, pageIndex, setPageIndex])
+  }, [rowsQuery.isFetching, rowsQuery.isError, knownTotal, rows.length, pageIndex, setPageIndex, rowNumber, activeRow, page])
 
   const retry = () => {
     void rowsQuery.refetch()
@@ -412,6 +433,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
                 const absoluteIndex = renderedPageIndex * ROWS_PAGE + i
                 return (
                   <DefaultRowCard key={rowCardKey(storage, fileKey, absoluteIndex)}
+                    onOpen={(image) => showImage(absoluteIndex + 1, image)}
                     index={absoluteIndex} images={images} onRepair={repair}
                     view={view} row={row} ctx={renderCtx}>
                     {rules.length ? rules.map((node, j) => (
@@ -448,6 +470,11 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
         </div>
       </div>
 
+      {viewing && rowNumber && images && (
+        <DatasetViewer number={rowNumber} total={totalRows} row={activeRow} images={images}
+          preferred={position} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
+          error={errorMessage} retry={retry} go={showImage} close={closeViewer} />
+      )}
       {setup && (
         <ImageSetupDialog
           fileKey={fileKey}

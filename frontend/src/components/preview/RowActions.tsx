@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Braces, Copy } from 'lucide-react'
+import { Braces, Copy, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { copyText } from '@/lib/clipboard'
+import { shareUrl } from '@/lib/dataset-viewer'
 import { rowJson } from '@/lib/card-view'
 import { imagePaths, resolveImage } from '@/lib/image-setup'
 import type { CardImageSettings } from './CardImages'
@@ -33,9 +34,14 @@ export function RowActions({ index, row, images }: {
   }
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <span className="mr-auto font-mono tabular-nums">
-        <span className="sr-only">Row </span>#{(index + 1).toLocaleString()}
-      </span>
+      <Button type="button" size="xs" variant="ghost" className="mr-auto px-1 font-mono tabular-nums"
+        title="Copy link to row" aria-label={'Copy link to row ' + (index + 1)}
+        onClick={async () => {
+          if (await copyText(shareUrl(window.location.href, index + 1))) toast.success('Row link copied')
+          else toast.error('Clipboard unavailable.')
+        }}>
+        #{(index + 1).toLocaleString()} <Link2 />
+      </Button>
       <Dialog open={json !== null} onOpenChange={(open) => open ? show(false) : setJson(null)}>
         <DialogTrigger asChild>
           <Button type="button" size="xs" variant="ghost" title="View raw JSON and image paths">

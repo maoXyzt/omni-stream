@@ -40,3 +40,12 @@ it('reserves the compact thumbnail height in an image-only card and keeps lazy l
   expect(html).toContain('loading="lazy"')
   expect(html).not.toContain('hidden caption')
 })
+
+it.each([[false, 4], [true, 1]] as const)('bounds visible media across fields (compact %s)', (compact, visible) => {
+  const html = renderToStaticMarkup(<CardImages settings={{ ...settings, fields: ['b', 'a'] }}
+    compact={compact} row={{ a: ['3.jpg', '4.jpg', '5.jpg'], b: ['1.jpg', '2.jpg'] }} onOpen={vi.fn()} />)
+  expect(html.match(/<img /g)).toHaveLength(visible)
+  expect(html).toContain('/train/1.jpg')
+  expect(html).not.toContain('/train/5.jpg')
+  expect(html).toContain('View ' + (5 - visible) + ' more images')
+})
