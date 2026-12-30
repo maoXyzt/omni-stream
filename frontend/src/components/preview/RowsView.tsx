@@ -14,7 +14,7 @@ import { rowCardKey } from '@/lib/row-defaults'
 import { presetMatch } from '@/lib/rows-applicability'
 import { type Node } from '@/lib/rows-schema'
 import { type ColumnInfo, type RowsSource } from '@/lib/rows-source'
-import { shouldKeepPreviousRowsPage } from '@/lib/rows-view-ux'
+import { canUseRowsPage, shouldKeepPreviousRowsPage } from '@/lib/rows-view-ux'
 import { cn } from '@/lib/utils'
 import { PageControls } from '@/components/preview/PageControls'
 import { PartialInfoNotice } from '@/components/preview/PartialInfoNotice'
@@ -183,13 +183,15 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
     }
   }, [rowsQuery.data])
 
+  const pageSettled = canUseRowsPage(rowsQuery)
+
   // Prefetch the next page once the current one resolves so paging
   // forward feels instant. `hasMore` from the current page's read
   // result is the authoritative "next page actually has data" signal —
   // for streaming sources the static `totalRows` may still be `null`.
   const queryClient = useQueryClient()
   useEffect(() => {
-    if (rowsQuery.isPending || rowsQuery.isFetching) return
+    if (!pageSettled) return
     if (!rowsQuery.data?.page.hasMore) return
     const next = pageIndex + 1
     void queryClient.prefetchQuery({
@@ -210,8 +212,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
     fileKey,
     pageIndex,
     rowsQuery.data?.page.hasMore,
-    rowsQuery.isPending,
-    rowsQuery.isFetching,
+    pageSettled,
   ])
 
   const page = rowsQuery.data?.page
@@ -302,7 +303,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
   // the user — silent snap would leave them wondering why their number
   // got rewritten. Mirrors the FileList pager's clamp-on-EOF UX.
   useEffect(() => {
-    if (rowsQuery.isFetching || rowsQuery.isError) return
+    if (!pageSettled) return
     if (rowNumber && !activeRow && (knownTotal === 0 || (page && !page.hasMore))) {
       toast.info('Row ' + rowNumber + ' is unavailable. Showing the nearest page.')
       const total = page?.totalRows ?? knownTotal
@@ -328,7 +329,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
       )
     }
     setPageIndex(lastPageIndex)
-  }, [rowsQuery.isFetching, rowsQuery.isError, knownTotal, rows.length, pageIndex, setPageIndex, rowNumber, activeRow, page])
+  }, [pageSettled, knownTotal, rows.length, pageIndex, setPageIndex, rowNumber, activeRow, page])
 
   const retry = () => {
     void rowsQuery.refetch()
