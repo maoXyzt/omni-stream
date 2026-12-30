@@ -255,7 +255,7 @@ omni-stream/
 
 ### CI 自动构建（`build.yml`）
 
-PR 和 `main` 推送跳过纯 Markdown 或 `docs/` 改动。其余构建都执行前端 lint、SPA 构建、Rust 格式检查、启用 `duckdb,lance` 的 Clippy 和测试，以及默认功能的 `cargo check --locked`。
+PR 和 `main` 推送跳过纯 Markdown 或 `docs/` 改动。其余构建都执行前端 lint、Vitest 单元测试（`pnpm test`）、SPA 构建、Rust 格式检查、启用 `duckdb,lance` 的 Clippy 和测试，以及默认功能的 `cargo check --locked`。
 
 | 触发方式 | Release 二进制 | PyPI wheel | Cargo 发布预检 |
 |---|---|---|---|

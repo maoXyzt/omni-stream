@@ -129,6 +129,9 @@ http = "1"
 publish = false
 pre-release-commit-message = "release: {{version}}"
 tag-message = "release {{version}}"
+pre-release-replacements = [
+    { file = "CHANGELOG.md", search = '(?m)^## \[Unreleased\]$', replace = "## [Unreleased]\n\n## [{{version}}] - {{date}}", exactly = 1 },
+]
 
 # Let cargo-binstall fetch the matching GitHub Release archive instead of
 # compiling from source. Archives contain the binary at their root.

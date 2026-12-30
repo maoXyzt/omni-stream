@@ -1,6 +1,6 @@
 # OmniStream
 
-**中文** · [English](README.md) · [下载](https://github.com/maoXyzt/omni-stream/releases/latest) · [DeepWiki](https://deepwiki.com/maoXyzt/omni-stream)
+**中文** · [English](README.md) · [下载](https://github.com/maoXyzt/omni-stream/releases/latest) · [更新日志](CHANGELOG.md) · [DeepWiki](https://deepwiki.com/maoXyzt/omni-stream)
 
 在浏览器中浏览本地目录和 S3 兼容存储，预览图片、视频、代码、数据集和 3D 模型。OmniStream 自带网页界面，可在同一个页面里切换存储、查找文件和查看内容。
 

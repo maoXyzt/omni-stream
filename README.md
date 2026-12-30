@@ -1,6 +1,6 @@
 # OmniStream
 
-[中文](README-zh.md) · **English** · [Downloads](https://github.com/maoXyzt/omni-stream/releases/latest) · [DeepWiki](https://deepwiki.com/maoXyzt/omni-stream)
+[中文](README-zh.md) · **English** · [Downloads](https://github.com/maoXyzt/omni-stream/releases/latest) · [Changelog](CHANGELOG.md) · [DeepWiki](https://deepwiki.com/maoXyzt/omni-stream)
 
 Browse local directories and S3-compatible storage in your browser. OmniStream includes a web interface where you can switch between storage locations, find files, and preview images, videos, code, datasets, and 3D models.
 

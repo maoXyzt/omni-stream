@@ -10,7 +10,7 @@
 
 ```
 本地: cargo release patch --execute
-        │   bump Cargo.toml + Cargo.lock
+        │   bump Cargo.toml + Cargo.lock，归档 CHANGELOG.md
         │   commit "release: 0.1.1"
         │   tag v0.1.1
         └─→ git push (branch + tag)
@@ -64,17 +64,18 @@ token 只在第一次配置和需要轮换时操作，日常发版无需关心�
 
 ## 3. 发版流程
 
-### 3.1 切换到发版分支
+### 3.1 检查候选版本
 
-`cargo-release` 默认只允许从 `main` / `master` 发版。先合并 `dev` → `main`：
+按[发版前检查清单](release_checklist.md)核对本次范围和现有 CI 结果。可直接请 agent 执行 `$release-readiness`。发版前确保本次用户可见的改动已写入 [CHANGELOG.md](../CHANGELOG.md) 的 `## [Unreleased]` 下并合入 `main`。按需使用 `### 新增`、`### 修复`、`### 升级提示` 等小标题，每条用 `- ` 开头。
+
+从干净的工作区执行：
 
 ```bash
-git checkout main
-git pull
-git merge --ff-only dev   # 或走 PR 合并到 main
+git switch main
+git pull --ff-only
 ```
 
-> 如确需从 `dev` 直接发版，可在 `Cargo.toml` 的 `[package.metadata.release]` 加 `allow-branch = ["main", "dev"]`。
+`cargo release` 会在 `Unreleased` 下插入版本号和日期，原有条目自动归入本次版本。标签构建从对应版本段读取 GitHub Release 正文。若找不到该版本或没有条目，发布流程会停止。
 
 ### 3.2 干跑确认
 
@@ -88,7 +89,7 @@ cargo release 0.5.0          # 指定版本
 
 确认输出包含：
 
-- `Cargo.toml` 与 `Cargo.lock` 的 `version` 改写
+- `Cargo.toml` 与 `Cargo.lock` 的 `version` 改写，以及 `CHANGELOG.md` 中对应版本的标题
 - commit message: `release: <new-version>`
 - tag: `v<new-version>`
 - push to `origin`
@@ -101,7 +102,7 @@ cargo release patch --execute
 
 执行后 `cargo-release` 会自动：
 
-1. 改写 `Cargo.toml` + `Cargo.lock` 的 `version`
+1. 改写 `Cargo.toml` + `Cargo.lock` 的 `version` 并归档 `CHANGELOG.md`
 2. `git commit -m "release: <new-version>"`
 3. `git tag -a v<new-version> -m "release <new-version>"`
 4. `git push` + `git push --tags`
@@ -132,13 +133,17 @@ cargo release patch --execute
 
 ### `cargo release` 报 `branch 'dev' is not whitelisted`
 
-发版分支不在 `allow-branch` 里。要么切回 `main`，要么按 §3.1 末尾说明改配置。
+发版分支不在 `allow-branch` 里。先将待发布的变更合入 `main`，按 §3.1 同步本地分支。
 
 ### CI `publish` job 报 `crate version is already uploaded`
 
 同一 `version` 在 crates.io 上已存在。crates.io 不允许覆盖，必须 bump 一个新版本号重发。本次的 `v<x.y.z>` tag 也建议 `git tag -d v<x.y.z> && git push --delete origin v<x.y.z>` 删掉，避免 GitHub Release 卡在半成品状态。
 
-### CI `publish` job 报 `verify-tag-version` 失败
+### CI `verify-tag` 报 `Missing release notes`
+
+检查标签对应提交的 `CHANGELOG.md`。版本标题应为 `## [X.Y.Z] - YYYY-MM-DD`，紧随其后的版本段中应有至少一条以 `- ` 开头的说明。仅修改 `main` 后重跑旧标签的工作流不会改变该标签的内容。
+
+### CI `verify-tag` 报版本不匹配
 
 tag 名和 `Cargo.toml` 的 `version` 对不上。一般是手动 `git tag` 而绕过了 `cargo release` 导致。删 tag 重来：
 
