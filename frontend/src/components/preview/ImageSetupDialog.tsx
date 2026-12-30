@@ -4,6 +4,7 @@ import { useInfiniteListFiles } from '@/hooks/use-storage'
 import { imageBase, imagePaths, MAX_IMAGE_FIELDS, resolveImage, type ImageSetup } from '@/lib/image-setup'
 import { basenameOf } from '@/lib/path'
 import type { StorageDescriptor } from '@/types/storage'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -12,6 +13,7 @@ import { SetupImage } from './CardImages'
 interface Props {
   fileKey: string
   source: string
+  storageAlert: React.ReactNode
   storages: readonly StorageDescriptor[]
   rows: Record<string, unknown>[]
   columns: string[]
@@ -22,7 +24,7 @@ interface Props {
   onClose: () => void
 }
 
-export function ImageSetupDialog({ fileKey, source, storages, rows, columns, detected, saved, repair, onApply, onClose }: Props) {
+export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows, columns, detected, saved, repair, onApply, onClose }: Props) {
   const [storage, setStorage] = useState(saved?.storage ?? source)
   const [root, setRoot] = useState(saved?.root ?? '')
   const [fields, setFields] = useState(() => {
@@ -79,6 +81,7 @@ export function ImageSetupDialog({ fileKey, source, storages, rows, columns, det
               </div>
               {fields.length >= MAX_IMAGE_FIELDS && <p className="text-xs text-muted-foreground">Select up to {MAX_IMAGE_FIELDS} fields.</p>}
             </fieldset>
+            {storageAlert}
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Storage
               <select className="h-9 w-full rounded-md border bg-background px-2 text-sm font-normal pointer-coarse:min-h-11"
@@ -108,7 +111,7 @@ export function ImageSetupDialog({ fileKey, source, storages, rows, columns, det
               <p className="mt-1.5 text-xs text-muted-foreground">
                 {source === storage ? 'Use ./ for the data file folder or / for the storage root.' : 'Paths start at the selected storage root.'}
               </p>
-              {!base.ok && <p role="alert" className="mt-1 text-xs text-destructive">{base.reason}</p>}
+              {!base.ok && (!storageAlert || target) && <p role="alert" className="mt-1 text-xs text-destructive">{base.reason}</p>}
               {folder !== null && (
                 <FolderPicker storage={storage} prefix={folder} onNavigate={setFolder}
                   onSelect={() => { setRoot('/' + folder); setFolder(null) }} />
@@ -187,16 +190,23 @@ function FolderPicker({ storage, prefix, onNavigate, onSelect }: {
         <span className="truncate font-mono text-xs" title={'/' + prefix}>/{prefix}</span>
       </div>
       <div className="my-1 max-h-40 overflow-auto">
+        {query.isPending && (
+          <div role="status" aria-label="Loading folders" className="space-y-2 p-1">
+            <Skeleton className="h-6 w-3/4" />
+            <Skeleton className="h-6 w-1/2" />
+            <Skeleton className="h-6 w-2/3" />
+          </div>
+        )}
         {folders.map((entry) => (
           <Button key={entry.key} variant="ghost" size="sm" className="w-full justify-start px-1"
             onClick={() => onNavigate(entry.key.endsWith('/') ? entry.key : entry.key + '/')}>
             <Folder /><span className="truncate">{basenameOf(entry.key)}</span>
           </Button>
         ))}
-        {!folders.length && !query.isFetching && !query.isError &&
+        {!query.isPending && !folders.length && !query.isFetching && !query.isError &&
           <p className="p-1 text-xs text-muted-foreground">No folders on the loaded pages.</p>}
         {query.isError && <p role="alert" className="text-xs text-destructive">{query.error.message}</p>}
-        {(query.isError || query.hasNextPage || query.isFetching) && (
+        {!query.isPending && (query.isError || query.hasNextPage || query.isFetching) && (
           <Button size="sm" variant="ghost" disabled={query.isFetching} onClick={() => {
             if (query.isError && !query.isFetchNextPageError) void query.refetch()
             else void query.fetchNextPage()

@@ -30,6 +30,16 @@ describe('image setup', () => {
     expect(resolveImage(imageBase(root, local, file, 'data'), 'a.jpg')).toMatchObject({ ok: true, key })
   })
 
+  it('maps absolute LocalFS field values against the target storage, independently of the picker', () => {
+    const base = imageBase('/train', local, file, 'other')
+    expect(resolveImage(base, '/mnt/data/cats/a.jpg')).toMatchObject({
+      key: 'cats/a.jpg', url: '/api/proxy/cats/a.jpg?storage=data',
+    })
+    for (const value of ['/mnt/database/a.jpg', '/mnt/data/../a.jpg', '/mnt/data']) {
+      expect(resolveImage(base, value)).toMatchObject({ ok: false })
+    }
+  })
+
   it('anchors relative roots in a different storage at its own root', () => {
     const base = imageBase('images', media, file, 'data')
     expect(resolveImage(base, 'a #1.jpg')).toMatchObject({

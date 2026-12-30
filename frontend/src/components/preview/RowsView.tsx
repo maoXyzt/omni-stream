@@ -236,8 +236,32 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
     source.totalRows !== 0 && rowsQuery.isPending && rowsQuery.isFetching
   const isFetching = rowsQuery.isFetching
   const errorMessage = rowsQuery.error ? describeError(rowsQuery.error) : null
-  const storageRosterRefreshError =
-    storagesIsError && storagesData !== undefined
+  const storageAlert = storagesIsError ? (
+    <Alert variant="destructive">
+      <AlertCircle />
+      <AlertTitle>{storagesData ? 'Storage list refresh failed' : 'Could not load storage list'}</AlertTitle>
+      <AlertDescription className="flex flex-wrap items-center gap-3">
+        <span>
+          {storagesError instanceof Error
+            ? storagesError.message
+            : storagesData ? 'Using the last known storage list.' : 'Retry to configure images.'}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void refetchStorages()}
+          disabled={storagesIsFetching}
+        >
+          {storagesIsFetching ? (
+            <Loader2 className="animate-spin" />
+          ) : (
+            <RotateCw />
+          )}
+          {storagesIsFetching ? 'Retrying' : 'Retry'}
+        </Button>
+      </AlertDescription>
+    </Alert>
+  ) : null
 
   // Page count is `null` while a streaming source hasn't surfaced the
   // total yet — PageControls switches the cap-display to `?` for that.
@@ -325,7 +349,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
               )}
             </Button>
             <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>
-              <Settings2 className="size-4" />
+              <Settings2 />
               Customize
               {rules.length > 0 && (
                 <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
@@ -337,8 +361,9 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
         </div>
       </div>
 
-      {rawImages !== null && (!savedImages || (!storagesIsPending && !images)) && (
+      {rawImages !== null && (!savedImages || (storageRoster.status === 'ready' && !images)) && (
         <Alert variant="destructive">
+          <AlertCircle />
           <AlertTitle>{savedImages ? 'Image storage unavailable' : 'Invalid image settings in this link'}</AlertTitle>
           <AlertDescription>
             <Button size="sm" variant="outline" onClick={() => setSetup({})}>Configure image root</Button>
@@ -353,32 +378,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
         </Alert>
       )}
 
-      {storageRosterRefreshError && (
-        <Alert variant="destructive">
-          <AlertCircle className="size-4" />
-          <AlertTitle>Storage list refresh failed</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center gap-3">
-            <span>
-              {storagesError instanceof Error
-                ? storagesError.message
-                : 'using the last known storage list'}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void refetchStorages()}
-              disabled={storagesIsFetching}
-            >
-              {storagesIsFetching ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <RotateCw className="size-4" />
-              )}
-              {storagesIsFetching ? 'Retrying' : 'Retry'}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
+      {!setup && storageAlert}
 
       <div
         aria-busy={isFetching || undefined}
@@ -453,6 +453,7 @@ export function RowsView({ fileKey, source, storage }: RowsViewProps) {
         <ImageSetupDialog
           fileKey={fileKey}
           source={storage ?? ''}
+          storageAlert={storageAlert}
           storages={storagesData?.storages ?? []}
           rows={rows}
           columns={columns.map((c) => c.name)}

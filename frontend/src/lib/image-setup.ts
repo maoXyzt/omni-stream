@@ -83,10 +83,10 @@ export function resolveImage(base: ImageBase, value: string): SrcResolution {
   if (!base.ok) return base
   if (/[\uD800-\uDFFF]/u.test(value)) return { ok: false, reason: 'Invalid image path.' }
   if (/^https?:\/\//i.test(value)) return { ok: true, url: value, rendered: value }
-  const uri = hasUriScheme(value)
-  const path = uri ? resolveStorageUri(value, base.target) : { ok: true as const, path: value }
+  const absolute = hasUriScheme(value) || value.startsWith('/')
+  const path = absolute ? resolveStorageUri(value, base.target) : { ok: true as const, path: value }
   if (!path.ok) return path
-  const anchor = uri || value.startsWith('/') ? '' : base.prefix
+  const anchor = absolute ? '' : base.prefix
   const resolved = resolveStorageKey(anchor, path.path)
   if (!resolved.ok) return resolved
   const key = resolved.key
