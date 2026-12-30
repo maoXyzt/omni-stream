@@ -591,19 +591,43 @@ impl StagedConversion for LocalConversion {
   }
 }
 
-/// Publishers share a lock on the destination directory across OmniStream
-/// instances. Only failed-copy cleanup takes an exclusive lock. The directory
-/// remains stable when a writer replaces the file.
-/// All callers run on the blocking pool.
+// Keep the same inode across publishers, including when directory permissions
+// change. Removing this file on unlock would split existing and new waiters.
+#[cfg(unix)]
+const PUBLICATION_LOCK: &str = ".omni-convert-lock";
+
+/// Opening a known child needs search permission, not a directory listing.
+/// Never truncate or follow a pre-existing entry. All callers use the blocking pool.
+#[cfg(unix)]
+fn open_publication_lock(destination: &Path) -> std::io::Result<std::fs::File> {
+  use rustix::fs::{Mode, OFlags, open};
+  use std::os::unix::fs::MetadataExt;
+  let parent = destination
+    .parent()
+    .ok_or(std::io::ErrorKind::InvalidInput)?;
+  let file = std::fs::File::from(open(
+    parent.join(PUBLICATION_LOCK),
+    OFlags::RDONLY
+      | OFlags::CREATE
+      | OFlags::CLOEXEC
+      | OFlags::NOFOLLOW
+      | OFlags::NONBLOCK
+      | OFlags::NOCTTY,
+    Mode::from_raw_mode(0o644),
+  )?);
+  let meta = file.metadata()?;
+  if !meta.is_file() || meta.nlink() != 1 {
+    return Err(std::io::ErrorKind::InvalidInput.into());
+  }
+  Ok(file)
+}
+
 fn publication_lock(destination: &Path) -> std::io::Result<Option<std::fs::File>> {
   #[cfg(unix)]
   {
-    let parent = destination
-      .parent()
-      .ok_or(std::io::ErrorKind::InvalidInput)?;
-    let dir = std::fs::File::open(parent)?;
-    match dir.lock_shared() {
-      Ok(()) => Ok(Some(dir)),
+    let lock = open_publication_lock(destination)?;
+    match lock.lock_shared() {
+      Ok(()) => Ok(Some(lock)),
       // Native atomic publication can still run without the copy fallback.
       Err(e) if e.kind() == std::io::ErrorKind::Unsupported => Ok(None),
       Err(e) => Err(e),
@@ -684,23 +708,23 @@ fn copy_exclusive(
   destination: &Path,
   guard: Option<std::fs::File>,
 ) -> std::io::Result<()> {
-  let dir = guard.ok_or_else(|| {
+  let lock = guard.ok_or_else(|| {
     std::io::Error::new(
       std::io::ErrorKind::Unsupported,
-      "exclusive copy requires directory locking for safe cleanup",
+      "exclusive copy requires publication locking for safe cleanup",
     )
   })?;
-  // Some mounts allow shared locks on a read-only directory descriptor
+  // Some mounts allow shared locks on a read-only file descriptor
   // but cannot grant the exclusive lock required for cleanup. Check first.
-  dir.unlock()?;
-  dir.lock()?;
+  lock.unlock()?;
+  lock.lock()?;
   let mut output = std::fs::File::create_new(destination)?;
   // Do not block unrelated publications while streaming.
-  dir.unlock()?;
+  lock.unlock()?;
   let result = std::io::copy(&mut input, &mut output).and_then(|_| output.sync_all());
   #[cfg(unix)]
   if result.is_err()
-    && let Err(e) = cleanup_failed_copy(&dir, &output, destination)
+    && let Err(e) = cleanup_failed_copy(&lock, &output, destination)
   {
     tracing::warn!(kind = ?e.kind(), "failed to clean up incomplete conversion copy");
   }
@@ -709,14 +733,14 @@ fn copy_exclusive(
 
 #[cfg(unix)]
 fn cleanup_failed_copy(
-  dir: &std::fs::File,
+  lock: &std::fs::File,
   output: &std::fs::File,
   destination: &Path,
 ) -> std::io::Result<()> {
   use std::os::unix::fs::MetadataExt;
   // A replacement may have won during the unlocked copy. Recheck under
-  // the same directory lock that guards rename, link and exclusive create.
-  dir.lock()?;
+  // the same publication lock that guards rename, link and exclusive create.
+  lock.lock()?;
   let file = output.metadata()?;
   let current = match std::fs::symlink_metadata(destination) {
     Ok(meta) => meta,
@@ -1761,6 +1785,56 @@ mod tests {
     stage.finish(false).await.unwrap();
   }
 
+  #[cfg(unix)]
+  #[tokio::test]
+  async fn publish_into_write_only_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let uploads = root.path().join("uploads");
+    std::fs::create_dir(&uploads).unwrap();
+    std::fs::set_permissions(&uploads, std::fs::Permissions::from_mode(0o300)).unwrap();
+    let backend = LocalFsBackend::new(root.path(), true, false);
+    seed_files(root.path(), &["source"]);
+    let put = backend
+      .put_file(
+        "uploads/new",
+        Bytes::from_static(b"new"),
+        PutOptions::default(),
+      )
+      .await;
+    let moved = backend
+      .move_file("source", "uploads/moved", PutOptions::default())
+      .await;
+    let convert = async {
+      let stage = backend
+        .stage_conversion("uploads/out.parquet", false)
+        .await?;
+      fs::write(stage.path(), b"converted").await?;
+      stage.finish(true).await
+    }
+    .await;
+    // Restore directory listing before assertions so TempDir can clean up on failure.
+    std::fs::set_permissions(&uploads, std::fs::Permissions::from_mode(0o700)).unwrap();
+    put.expect("upload without read access");
+    moved.expect("move without read access");
+    convert.expect("conversion without read access");
+    assert_eq!(std::fs::read(uploads.join("new")).unwrap(), b"new");
+    assert_eq!(std::fs::read(uploads.join("moved")).unwrap(), b"x");
+    assert_eq!(
+      std::fs::read(uploads.join("out.parquet")).unwrap(),
+      b"converted"
+    );
+    assert_eq!(
+      backend
+        .list_files("uploads/", None)
+        .await
+        .unwrap()
+        .entries
+        .len(),
+      3
+    );
+  }
+
   #[tokio::test]
   async fn conversion_publishes_once_and_invalidates_listing() {
     let dir = tempfile::tempdir().unwrap();
@@ -1791,11 +1865,36 @@ mod tests {
     assert_eq!(fs::read(dir.path().join(key)).await.unwrap(), b"new");
     // macOS may add an AppleDouble sidecar on exFAT. Check the job
     // directories directly instead of counting unrelated directory entries.
+    assert!(!std::fs::read_dir(dir.path()).unwrap().any(|entry| {
+      let entry = entry.unwrap();
+      entry.file_type().unwrap().is_dir() && is_staging_name(&entry.file_name())
+    }));
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn publication_lock_rejects_symlinks_and_special_files() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    let output = root.path().join("output");
+    let lock = root.path().join(PUBLICATION_LOCK);
+    let target = root.path().join("other");
+    std::fs::write(&target, b"untouched").unwrap();
+    symlink(&target, &lock).unwrap();
+    assert!(publication_lock(&output).is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), b"untouched");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::hard_link(&target, &lock).unwrap();
+    assert!(publication_lock(&output).is_err());
+    std::fs::remove_file(&lock).unwrap();
     assert!(
-      !std::fs::read_dir(dir.path())
+      std::process::Command::new("mkfifo")
+        .arg(&lock)
+        .status()
         .unwrap()
-        .any(|entry| is_staging_name(&entry.unwrap().file_name()))
+        .success()
     );
+    assert!(publication_lock(&output).is_err());
   }
 
   #[test]
@@ -1820,14 +1919,14 @@ mod tests {
     // Hold the publisher's shared lock across the rename. Without cleanup's
     // exclusive lock the failed writer would unlink the destination here.
     let publisher = publication_lock(&path).unwrap().unwrap();
-    let parent = std::fs::File::open(dir.path()).unwrap();
+    let lock = open_publication_lock(&path).unwrap();
     let (started, ready) = mpsc::channel();
     let (done, finished) = mpsc::channel();
     std::thread::scope(|scope| {
       let destination = &path;
       scope.spawn(move || {
         started.send(()).unwrap();
-        let result = cleanup_failed_copy(&parent, &partial, destination);
+        let result = cleanup_failed_copy(&lock, &partial, destination);
         done.send(result).unwrap();
       });
       ready.recv().unwrap();

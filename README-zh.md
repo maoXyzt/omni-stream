@@ -81,6 +81,8 @@ OMNI_CONFIG="$PWD/config.toml" omni-stream
 
 本地存储保留 `.omni-convert-` 前缀（不区分大小写）用于转换暂存。即使设置了 `hide_dot_entries = false`，文件 API 也会隐藏这些条目，并拒绝通过符号链接访问。
 
+在 Unix 系统上，上传、移动和转换会在目标目录中共用一个持久保留的 `.omni-convert-lock` 文件。服务运行期间请勿删除或替换它。
+
 DuckDB 默认在系统临时目录下为每个任务创建独立的私有目录。如需更改父目录，请将 `[sql]` 下的 `temp_directory` 设为服务账号可写的本地路径。
 
 ### 添加 S3 或 MinIO

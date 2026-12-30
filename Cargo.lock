@@ -4944,6 +4944,7 @@ dependencies = [
  "nu-ansi-term",
  "object_store 0.14.2",
  "rust-embed",
+ "rustix 1.1.4",
  "serde",
  "serde_json",
  "sha2 0.10.9",

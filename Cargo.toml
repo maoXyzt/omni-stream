@@ -108,6 +108,9 @@ sha2 = "0.10"
 
 tempfile = "3"
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 # S3 HTTP mocking for backend tests: StaticReplayClient scripts canned

@@ -81,6 +81,8 @@ Open the [local page](http://127.0.0.1:28080/) again. You should see the `local`
 
 Local storage reserves the `.omni-convert-` prefix for conversion staging, regardless of case. The file API hides these entries and blocks access through symlinks even with `hide_dot_entries = false`.
 
+On Unix, uploads, moves and conversions share a persistent `.omni-convert-lock` file in each destination directory. Leave it in place while any server is running.
+
 DuckDB creates a private directory for each task under the system temporary directory. To change the parent directory, edit `[sql]` and set `temp_directory` to a local path writable by the service account.
 
 ### Add S3 or MinIO
