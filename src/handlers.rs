@@ -235,6 +235,8 @@ pub struct ServerInfo {
   /// Whether the optional FFmpeg compatibility stream passed its startup
   /// probe and is available for user-triggered video playback.
   pub transcode_enabled: bool,
+  /// Sorted, unique cache widths. Empty when thumbnail generation is disabled.
+  pub thumbnail_sizes: Vec<u32>,
   /// Whether at least one storage is writeable. The SPA hides every write
   /// affordance (edit / new file / delete / rename) when false. Writes still
   /// require the bearer token at request time regardless of this flag.
@@ -254,6 +256,11 @@ pub async fn server_info_handler(State(state): State<AppState>) -> Json<ServerIn
     sql_enabled: state.sql_enabled,
     lance_enabled: state.lance.is_some(),
     transcode_enabled: state.transcode.is_some(),
+    thumbnail_sizes: state
+      .thumb
+      .as_ref()
+      .map(|t| t.sizes().to_vec())
+      .unwrap_or_default(),
     write_enabled: state.write_enabled(),
     httpfs_ready: state.httpfs_ready.get(),
   })
@@ -1119,6 +1126,30 @@ mod tests {
       default_name: name.to_string(),
     };
     AppState::new(reg, None, None, Arc::new("host".into()), true, true, false)
+  }
+
+  #[tokio::test]
+  async fn server_info_reports_active_thumbnail_sizes() {
+    let mut state = app_state_with("ro", false);
+    assert!(
+      server_info_handler(State(state.clone()))
+        .await
+        .0
+        .thumbnail_sizes
+        .is_empty()
+    );
+    let cache = tempfile::tempdir().unwrap();
+    state.thumb = ThumbState::build(&crate::config::ThumbConfig {
+      enabled: true,
+      cache_path: Some(cache.path().to_string_lossy().into_owned()),
+      sizes: vec![480, 120, 480],
+      ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(
+      server_info_handler(State(state)).await.0.thumbnail_sizes,
+      vec![120, 480]
+    );
   }
 
   #[test]

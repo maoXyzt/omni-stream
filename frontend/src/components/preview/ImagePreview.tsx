@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Expand, Maximize, RotateCw, Shrink, ZoomIn, ZoomOut } from 'lucide-react'
 
 import { thumbUrl } from '@/api/storage'
@@ -8,6 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { CardImageContext } from '@/hooks/use-card-images'
 import { useFileStat } from '@/hooks/use-storage'
 import { formatBytes } from '@/lib/format'
 import { extensionOf } from '@/lib/path'
@@ -155,7 +156,9 @@ export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
   // `meta` comes from /api/stat via useFileStat; it's often already cached by
   // the time the modal opens, but we gate on `size !== undefined` to be safe.
   const ext = extensionOf(fileKey)
+  const sizes = useContext(CardImageContext)?.sizes
   const useThumb =
+    sizes !== null && sizes?.length !== 0 &&
     canThumbnail(ext) &&
     meta?.size !== undefined &&
     meta.size > PREVIEW_THUMB_MIN_BYTES

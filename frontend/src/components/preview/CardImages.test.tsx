@@ -7,13 +7,14 @@ import { CardImages } from './CardImages'
 const base = imageBase('/train', { name: 'media', type: 'local', valid: true, writeable: false }, 'data/test.jsonl', 'dataset')
 const settings = { fields: ['image.path'], base, onRepair: vi.fn() }
 
-it('shows configured fields outside the first eight and requests lazy thumbnails from the target storage', () => {
+it('shows configured fields outside the first eight without fetching before viewport admission', () => {
   const row = Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['column' + i, i]))
   const html = renderToStaticMarkup(<DefaultRowCard index={0} images={settings}
     row={{ ...row, 'image.path': ['a.jpg', { path: 'b.png' }] }}
     ctx={{ fileKey: 'data/test.jsonl', storage: 'dataset', storageRoster: { status: 'loading' } }} />)
-  expect(html).toContain('/api/thumb/train/a.jpg?storage=media')
-  expect(html).toContain('/api/thumb/train/b.png?storage=media')
+  expect(html).toContain('alt="train/a.jpg"')
+  expect(html).toContain('alt="train/b.png"')
+  expect(html).not.toContain(' src=')
   expect(html).toContain('loading="lazy"')
   expect(html).toContain('Show 1 more fields')
 })
@@ -45,7 +46,14 @@ it.each([[false, 4], [true, 1]] as const)('bounds visible media across fields (c
   const html = renderToStaticMarkup(<CardImages settings={{ ...settings, fields: ['b', 'a'] }}
     compact={compact} row={{ a: ['3.jpg', '4.jpg', '5.jpg'], b: ['1.jpg', '2.jpg'] }} onOpen={vi.fn()} />)
   expect(html.match(/<img /g)).toHaveLength(visible)
-  expect(html).toContain('/train/1.jpg')
-  expect(html).not.toContain('/train/5.jpg')
+  expect(html).toContain('train/1.jpg')
+  expect(html).not.toContain('train/5.jpg')
   expect(html).toContain('View ' + (5 - visible) + ' more images')
+})
+
+it('only associates record dimensions with an unambiguous single image', () => {
+  const render = (paths: string[]) => renderToStaticMarkup(<CardImages compact settings={settings}
+    row={{ 'image.path': paths, width: 1024, height: 768 }} />)
+  expect(render(['a.jpg'])).toContain('1024 × 768')
+  expect(render(['a.jpg', 'b.jpg'])).not.toContain('1024 × 768')
 })

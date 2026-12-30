@@ -20,12 +20,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { thumbUrl } from '@/api/storage'
+import { RowImage } from './RowImage'
 import { ImagePreview } from '@/components/preview/ImagePreview'
-import { extensionOf } from '@/lib/path'
 import { formatCell, formatCellExpanded } from '@/lib/parquet'
 import { resolveSrc, type SrcResolution } from '@/lib/rows-paths'
-import { canThumbnail } from '@/lib/thumbnail'
 import { cn } from '@/lib/utils'
 import type { StorageDescriptor } from '@/types/storage'
 
@@ -108,18 +106,6 @@ interface MediaProps {
   ctx: RenderContext
 }
 
-// Width hint passed to the backend thumbnail pipeline. The widget's
-// rendered `<img>` is capped at `max-h-96` (~384 px); 640 px serves
-// crisp on retina and stays well under the original byte cost for
-// typical photos. Same pipeline FileTile uses, just sized for cards
-// rather than 1:1 grid squares.
-const IMAGE_THUMB_WIDTH = 640
-
-function shouldThumb(key: string | undefined): boolean {
-  if (!key) return false
-  return canThumbnail(extensionOf(key))
-}
-
 export function WidgetImage({ value, src, ctx, onRepair }: MediaProps & { onRepair?: () => void }) {
   const r = useMemo(
     () => resolveSrc(src, value, ctx.fileKey, ctx.storage, ctx.storageDescriptor),
@@ -128,107 +114,28 @@ export function WidgetImage({ value, src, ctx, onRepair }: MediaProps & { onRepa
   return <ResolvedImage resolution={r} storage={ctx.storage} onRepair={onRepair} />
 }
 
-export function ResolvedImage({ resolution: r, storage, onRepair, framed, onOpen }: {
+interface ResolvedImageProps {
+  dimensions?: string
   onOpen?: () => void
   framed?: boolean
   resolution: SrcResolution
   storage?: string
   onRepair?: () => void
-}) {
-  const url = r.ok ? r.url : ''
-  const key = r.ok ? r.key : undefined
-  const [failed, setFailed] = useState(false)
-  const [lightboxOpen, setLightboxOpen] = useState(false)
-  // `everLoaded` keeps the initial render free of a spinner — the
-  // very first `<img>` mount has no "previous image" to fade over, so a
-  // browser-native load with no overlay reads as cleanest. Once an image
-  // has loaded at least once, any later URL change shows the overlay so
-  // the user can tell their rules edit took effect even when the new src
-  // takes a beat to come down.
-  const [everLoaded, setEverLoaded] = useState(false)
-  const [loading, setLoading] = useState(false)
-  // Thumb-first, with fallback to the full proxy URL if the backend
-  // can't serve a thumbnail (404 / 415 / generator error). Mirrors
-  // FileTile's `usingFallback` flag.
-  const [usingFallback, setUsingFallback] = useState(false)
-  useEffect(() => {
-    setFailed(false)
-    setLightboxOpen(false)
-    setUsingFallback(false)
-    setLoading((prev) => (everLoaded ? true : prev))
-    // Intentionally exclude `everLoaded` from deps: it's a one-shot latch
-    // that should not retrigger the reset when it flips.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url])
+}
 
-  if (!r.ok) return <MediaError icon={ImageOff} reason={r.reason} onRepair={onRepair} />
-  if (failed) {
-    return (
-      <MediaError
-        icon={ImageOff}
-        onRepair={onRepair}
-        reason="failed to load"
-        detail={resolutionDetail(r)}
-      />
-    )
-  }
-  // Thumb only when the resolved URL goes through our storage proxy
-  // (`r.key` is set) AND the extension is one the thumb pipeline
-  // handles. External http(s) URLs and SVG/ICO/AVIF use `r.url`
-  // directly.
-  const useThumb = shouldThumb(key)
-  const displaySrc =
-    useThumb && !usingFallback && key !== undefined
-      ? thumbUrl(key, { storage, width: IMAGE_THUMB_WIDTH })
-      : r.url
+export function ResolvedImage(props: ResolvedImageProps) {
+  const r = props.resolution
+  if (!r.ok) return <MediaError icon={ImageOff} reason={r.reason} onRepair={props.onRepair} />
+  return <ImageWithLightbox key={r.url} {...props} resolution={r} />
+}
+
+function ImageWithLightbox({ resolution: r, storage, onRepair, framed, onOpen, dimensions }:
+  ResolvedImageProps & { resolution: Extract<SrcResolution, { ok: true }> }) {
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   return (
     <>
-      <MediaFrame fitContent={!framed} overlayHeader path={resolutionDetail(r)}>
-        {/* Wrapping the image in a real <button> rather than an onClick <div>
-            so keyboard focus, Enter/Space activation, and focus-visible rings
-            all come for free. The image keeps cursor-zoom-in to signal what
-            clicking will do. `relative` anchors the loading overlay below. */}
-        <button
-          type="button"
-          onClick={onOpen ?? (() => setLightboxOpen(true))}
-          aria-label="Open image at full size"
-          className={cn('relative block focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-            framed && 'h-[var(--tile-height,var(--media-height))] w-full bg-muted/60')}
-        >
-          <img
-            src={displaySrc}
-            alt={resolutionDetail(r)}
-            onLoad={() => {
-              setEverLoaded(true)
-              setLoading(false)
-            }}
-            onError={() => {
-              // First failure on the thumb URL — swap to the original via
-              // proxy. The src change re-fires onLoad / onError; keep
-              // `loading` true so the spinner stays up through the swap.
-              if (useThumb && !usingFallback) {
-                setUsingFallback(true)
-                setLoading(true)
-                return
-              }
-              setLoading(false)
-              setFailed(true)
-            }}
-            loading="lazy"
-            className={cn(
-              'max-h-96 max-w-full cursor-zoom-in object-contain transition-opacity duration-150',
-              // An SVG with only a viewBox collapses in a shrink-to-fit frame.
-              framed ? 'h-full w-full' : extensionOf(key ?? url.split(/[?#]/)[0]) === 'svg' ? 'w-72' : 'w-auto',
-              loading && 'opacity-40',
-            )}
-          />
-          {loading && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <Loader2 className="size-6 animate-spin text-foreground drop-shadow" />
-            </div>
-          )}
-        </button>
-      </MediaFrame>
+      <RowImage image={r} storage={storage} dimensions={dimensions} framed={framed}
+        onOpen={onOpen ?? (() => setLightboxOpen(true))} onRepair={onRepair} />
       <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
         <DialogContent
           // Full-bleed lightbox: 95vw × 95vh, no padding, no default close

@@ -113,6 +113,8 @@ export interface ServerInfo {
   sql_enabled: boolean
   /// Whether user-triggered FFmpeg compatibility playback is available.
   transcode_enabled: boolean
+  /// Sorted cache widths. Empty means disabled, absent means an older server.
+  thumbnail_sizes?: number[]
   /// Whether at least one storage is writeable. The SPA hides every write
   /// affordance (edit / new file / delete / rename) when false. Writes still
   /// require the bearer token at request time regardless of this flag.

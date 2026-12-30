@@ -81,6 +81,10 @@ impl ThumbState {
     })))
   }
 
+  pub(crate) fn sizes(&self) -> &[u32] {
+    &self.sizes
+  }
+
   pub fn sweep_interval(&self) -> Duration {
     self.sweep_interval
   }

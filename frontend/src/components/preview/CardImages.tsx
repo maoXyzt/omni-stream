@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils'
 import { useMemo, useState } from 'react'
+import { recordDimensions } from '@/lib/card-image-loading'
 import { collectImages, type DatasetImage } from '@/lib/dataset-viewer'
 import { resolveImage, type ImageBase } from '@/lib/image-setup'
 import type { SrcResolution } from '@/lib/rows-paths'
@@ -10,7 +11,8 @@ export type RepairImage = (field: string, value?: string) => void
 
 // A shared link can select storage fields, but cannot opt the recipient into
 // a network request to a third-party host.
-export function SetupImage({ resolution, storage, onRepair, framed, onOpen }: {
+export function SetupImage({ resolution, storage, onRepair, framed, onOpen, dimensions }: {
+  dimensions?: string
   onOpen?: () => void
   resolution: SrcResolution
   storage: string
@@ -26,7 +28,7 @@ export function SetupImage({ resolution, storage, onRepair, framed, onOpen }: {
       </div>
     )
   }
-  return <ResolvedImage onOpen={onOpen} framed={framed} resolution={resolution} storage={storage} onRepair={onRepair} />
+  return <ResolvedImage dimensions={dimensions} onOpen={onOpen} framed={framed} resolution={resolution} storage={storage} onRepair={onRepair} />
 }
 
 export interface CardImageSettings {
@@ -56,19 +58,19 @@ export function CardImages({ row, settings, compact, onOpen }: {
         const resolution = resolveImage(base, path)
         return (
           <div key={JSON.stringify([field, index, path])}
-            className={cn('relative min-w-0', tall && 'row-span-2',
+            className={cn('group/tile relative min-w-0', tall && 'row-span-2',
               half && '[--tile-height:calc((var(--media-height)-0.25rem)/2)]')}>
-            <SetupImage framed resolution={resolution}
+            <SetupImage framed dimensions={count === 1 ? recordDimensions(row) : undefined} resolution={resolution}
               storage={base.ok ? base.target.name : ''} onRepair={() => onRepair(field, path)}
               onOpen={onOpen && (() => onOpen(image))} />
             {resolution.ok && resolution.key && (!compact || count === 1) && (
-              <span className="pointer-events-none absolute top-1 left-1 max-w-[90%] truncate rounded bg-background/80 px-1 text-[11px]">
+              <span className="pointer-events-none absolute top-1 left-1 group-has-[[data-image-error]]/tile:hidden max-w-[90%] truncate rounded bg-background/80 px-1 text-[11px]">
                 {field}{Array.isArray(row[field]) && ' · ' + index}
               </span>
             )}
             {i === limit - 1 && count > limit && onOpen && (
               <Button type="button" size="xs" variant="secondary"
-                className="absolute right-1 bottom-1 z-20 shadow-sm"
+                className="absolute right-1 bottom-1 z-20 shadow-sm group-has-[[data-image-error]]/tile:static group-has-[[data-image-error]]/tile:mt-1"
                 aria-label={'View ' + (count - limit) + ' more images'}
                 onClick={() => onOpen(items[limit])}>+{count - limit}</Button>
             )}
