@@ -15,6 +15,7 @@ import {
   Clock,
   File,
   Folder,
+  Home,
   Loader2,
   RotateCw,
   Star,
@@ -177,9 +178,16 @@ export function Sidebar({
       >
         <div className="flex h-full min-h-0 flex-col">
           <div className="mx-2 flex items-center gap-1 px-2 py-1.5">
-            <span className="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Folders
-            </span>
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-xs font-medium text-muted-foreground hover:text-foreground aria-current:text-primary pointer-coarse:min-h-11"
+              aria-current={!prefix ? 'page' : undefined}
+              title="Go to storage root"
+              onClick={() => onNavigate('')}
+            >
+              <Home className="size-3.5 shrink-0" />
+              <span className="truncate">{storageName}</span>
+            </button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

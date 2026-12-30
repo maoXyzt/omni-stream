@@ -29,3 +29,15 @@ export function resolveViewMode(
 ): ViewMode {
   return type && Object.hasOwn(preferences, type) ? preferences[type] : base
 }
+
+export type GridLayout = 'auto' | 'compact' | 'gallery'
+
+export function validateGridLayout(value: unknown): GridLayout | null {
+  return value === 'auto' || value === 'compact' || value === 'gallery' ? value : null
+}
+
+// In a mixed grid even a single square image stretches every tile in its row.
+// Preserve the original sort order and keyboard geometry by using equal heights.
+export function showGalleryTiles(layout: GridLayout, onlyImages: boolean) {
+  return layout === 'gallery' || (layout === 'auto' && onlyImages)
+}

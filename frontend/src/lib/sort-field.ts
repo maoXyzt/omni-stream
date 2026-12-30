@@ -79,3 +79,9 @@ function parseMtime(raw: string | null): number | null {
   const ms = Date.parse(raw)
   return isNaN(ms) ? null : ms
 }
+
+// Like the menu and command palette, switching fields keeps the saved direction.
+export function headerSortDirection(current: SortField, direction: SortDir, clicked: SortField): SortDir {
+  if (current !== clicked) return direction
+  return direction === 'asc' ? 'desc' : 'asc'
+}

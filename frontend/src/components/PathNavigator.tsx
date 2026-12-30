@@ -94,20 +94,14 @@ export function PathNavigator({ prefix, onNavigate, activeStorage }: PathNavigat
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <Tooltip>
         <TooltipTrigger asChild>
-          {/* Labeled outline button rather than a bare ghost icon — the text
-              + border give it enough weight to read as an action next to the
-              breadcrumb, instead of blending in as decoration. The label
-              collapses to icon-only on very narrow screens; `aria-label`
-              keeps the accessible name in that case. */}
           <Button
-            variant="outline"
-            size="sm"
-            className="ml-1 shrink-0"
+            variant="ghost"
+            size="icon-sm"
+            className="min-w-7 flex-1 justify-start px-1 text-muted-foreground"
             aria-label="Go to path"
             onClick={() => handleOpenChange(true)}
           >
             <FolderInput />
-            <span className="hidden sm:inline">Go to path</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent>Jump to a folder or file path</TooltipContent>
