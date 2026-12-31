@@ -1,6 +1,6 @@
 import { NestedFields } from './NestedFields'
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, GripVertical, LayoutGrid, MessageSquare, List, ListFilter, Rows3 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pin, GripVertical, LayoutGrid, MessageSquare, List, ListFilter, Rows3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 interface Props {
   view: CardView
   onChange: (change: Partial<CardView>) => void
+  preview?: (draft: Partial<CardView> | null) => void
   nested?: string[]
   hasChat?: boolean
   names: string[]
@@ -20,8 +21,13 @@ interface Props {
 export function CardControls(props: Props) {
   const { view, onChange } = props
   const [open, setOpen] = useState(false)
+  function toggle(value: boolean) {
+    setOpen(value)
+    if (value) props.preview?.({})
+    if (!value) props.preview?.(null)
+  }
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={toggle}>
       <div className="flex items-center gap-1">
         <div role="group" aria-label="Card layout" className="flex rounded-lg border bg-muted/40 p-0.5">
           {([['list', List], ['grid', LayoutGrid], ['compact', Rows3], ['conversation', MessageSquare]] as const).map(([layout, Icon]) => (
@@ -43,31 +49,42 @@ export function CardControls(props: Props) {
           <ListFilter /> Fields {view.fields?.length}
         </Button>
       </DialogTrigger>
-      {open && <FieldsDialog {...props} close={() => setOpen(false)} />}
+      {open && <FieldsDialog {...props} close={() => toggle(false)} />}
     </Dialog>
   )
 }
 
-function FieldsDialog({ nested = [], view, onChange, names, images, custom, close }: Props & { close: () => void }) {
+function FieldsDialog({ preview, nested = [], view, onChange, names, images, custom, close }: Props & { close: () => void }) {
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState(() =>
+  const [selected, updateSelected] = useState(() =>
     view.fields ?? (custom || view.layout === 'conversation' ? [] : rankFields(names, images).slice(0, fieldLimits[view.layout])))
+  const [pins, setPins] = useState(view.pins ?? [])
+  function setSelected(fields: string[]) {
+    updateSelected(fields)
+    preview?.({ fields, pins })
+  }
+  function pin(name: string) {
+    const next = pins.includes(name) ? pins.filter(n => n !== name) : [...pins, name]
+    setPins(next)
+    preview?.({ fields: selected, pins: next })
+  }
   const [drag, setDrag] = useState<number | null>(null)
   const checked = new Map(selected.map((name, i) => [name, i]))
-  const options = [...selected, ...names.filter((name) => !checked.has(name))]
+  const options = [...new Set([...selected, ...pins, ...names])]
   const visible = options.filter((name) => name.toLowerCase().includes(search.trim().toLowerCase()))
   const nestedMatches = nested.filter(name => name.toLowerCase().includes(search.trim().toLowerCase()))
   function apply(fields: string[] | null) {
-    onChange({ fields })
+    onChange({ fields, pins: fields === null ? [] : pins })
     close()
   }
 
   return (
-    <DialogContent className="flex max-h-[90dvh] flex-col gap-3 sm:max-w-md">
+    <DialogContent sidePanel className="flex flex-col gap-3">
       <DialogHeader>
         <DialogTitle>Display fields</DialogTitle>
         <DialogDescription>
           {custom ? 'Selected fields appear before your custom rules.' : 'Choose fields for all pages. Drag or use the arrows to reorder.'}
+          {' '}Pin up to three values in the header. Apply to update the link.
         </DialogDescription>
       </DialogHeader>
       <Input type="search" aria-label="Search fields" placeholder="Search fields" value={search}
@@ -103,6 +120,10 @@ function FieldsDialog({ nested = [], view, onChange, names, images, custom, clos
                   onChange={() => setSelected(i < 0 ? [...selected, name] : selected.filter((n) => n !== name))} />
                 <span className="truncate font-mono text-xs" title={name}>{label}</span>
               </label>
+              <Button size="icon-sm" variant="ghost" aria-pressed={pins.includes(name)}
+                aria-label={'Pin ' + label + ' to header'} title="Pin to header"
+                className="text-muted-foreground aria-pressed:text-primary"
+                disabled={!pins.includes(name) && pins.length >= 3} onClick={() => pin(name)}><Pin /></Button>
               {i >= 0 && ([-1, 1] as const).map((step) => (
                 <Button key={step} size="icon-sm" variant="ghost" disabled={i + step < 0 || i + step >= selected.length}
                   aria-label={'Move ' + label + (step < 0 ? ' up' : ' down')}

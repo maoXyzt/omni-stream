@@ -24,7 +24,7 @@ import { detectImageFields, imageLocations, imageSummary, readImageSetup, withIm
 import { ImageSetupDialog } from './ImageSetupDialog'
 import { ViewPresets } from './ViewPresets'
 import { CardControls } from './CardControls'
-import { readCardView, withCardView } from '@/lib/card-view'
+import { type CardView, readCardView, withCardView } from '@/lib/card-view'
 import { DefaultRowCard } from './DefaultRowCard'
 import { RowNode } from '@/components/preview/rows-render'
 import { RulesDialog } from '@/components/preview/rows-rules-dialog'
@@ -116,6 +116,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const [searchParams, setSearchParams] = useSearchParams()
   const [setup, setSetup] = useState<{ field?: string; value?: string } | null>(null)
   const view = useMemo(() => readCardView(searchParams), [searchParams])
+  const [draft, setDraft] = useState<Partial<CardView> | null>(null)
   const rawImages = searchParams.get('images')
   const savedImages = useMemo(() => readImageSetup(rawImages), [rawImages])
   const repair = (field: string, value?: string) => setSetup({ field, value })
@@ -406,7 +407,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
+    <div className={cn('flex h-full min-h-0 flex-col gap-2', (setup || draft) && 'lg:pr-[28rem]')}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground">
           {!sampling && <span>{formatRowRange(renderedPageIndex, ROWS_PAGE, rows.length, totalRows)}</span>}
@@ -444,7 +445,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             onClick={() => setNavigation('sample')}><Shuffle />Sample</Button>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-1">
-          <CardControls nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
+          <CardControls preview={setDraft} nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
             onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
           <Button variant="ghost" size="sm" onClick={() => setSetup({})}
             className={savedImages ? 'border-primary/50 text-primary' : undefined}
@@ -522,7 +523,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
                   <DefaultRowCard key={rowCardKey(storage, fileKey, absoluteIndex)}
                     onOpen={(image) => showImage(absoluteIndex + 1, image)}
                     index={absoluteIndex} images={images} onRepair={repair}
-                    view={view} row={row} ctx={renderCtx}>
+                    view={draft ? { ...view, ...draft } : view} row={row} ctx={renderCtx}>
                     {rules.length ? rules.map((node, j) => (
                       <RowNode key={j} node={node} row={row} ctx={renderCtx} />
                     )) : null}

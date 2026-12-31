@@ -1,3 +1,4 @@
+import { formatCell } from '@/lib/parquet'
 import { fieldValue } from '@/lib/nested-fields'
 import { useState } from 'react'
 import { Braces, Copy, Link2 } from 'lucide-react'
@@ -18,7 +19,8 @@ async function copy(text: string) {
   }
 }
 
-export function RowActions({ index, row, images }: {
+export function RowActions({ index, row, images, pins }: {
+  pins?: string[]
   index: number
   row: Record<string, unknown>
   images?: CardImageSettings
@@ -35,7 +37,7 @@ export function RowActions({ index, row, images }: {
   }
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <Button type="button" size="xs" variant="ghost" className="mr-auto px-1 font-mono tabular-nums"
+      <Button type="button" size="xs" variant="ghost" className="px-1 font-mono tabular-nums"
         title="Copy link to row" aria-label={'Copy link to row ' + (index + 1)}
         onClick={async () => {
           if (await copyText(shareUrl(window.location.href, index + 1))) toast.success('Row link copied')
@@ -43,6 +45,15 @@ export function RowActions({ index, row, images }: {
         }}>
         #{(index + 1).toLocaleString()} <Link2 />
       </Button>
+      <div className="flex min-w-0 flex-1 gap-2 overflow-hidden">
+        {pins?.map(name => {
+          const value = fieldValue(row, name)
+          const text = value == null ? '—' : typeof value === 'object' ? Array.isArray(value) ? '[' + value.length + ']' : '{…}' : formatCell(value)
+          return <span key={name} className="truncate" title={name + ': ' + text}>
+            {name} <strong className="font-medium text-foreground tabular-nums">{text}</strong>
+          </span>
+        })}
+      </div>
       <Dialog open={json !== null} onOpenChange={(open) => open ? show(false) : setJson(null)}>
         <DialogTrigger asChild>
           <Button type="button" size="xs" variant="ghost" title="View raw JSON and image paths">

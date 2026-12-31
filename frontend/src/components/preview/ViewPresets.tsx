@@ -24,6 +24,7 @@ function summary(view: Snapshot) {
   return [
     layout[0].toUpperCase() + layout.slice(1) + ' ' + size.toUpperCase(),
     fields ? fields.length ? fields.join(', ') : 'No selected fields' : 'Auto fields',
+    view.pins?.length && 'Pinned: ' + view.pins.join(', '),
     images && imageSummary(images),
     rules.length > 0 && rules.length + (rules.length === 1 ? ' rule' : ' rules'),
   ].filter(Boolean).join(' · ')
@@ -39,6 +40,12 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
   const { views, error, write } = useViewPresets()
   const folder = folderKey(storage, file)
   const current = useMemo(() => snapshotOf(params), [params])
+  // Associate a view by configuration, never by an ID in a shared link.
+  const [applied, setApplied] = useState<string | null>(null)
+  const active = views.find(v => v.name === applied)
+  const equal = (v: typeof views[number]) => JSON.stringify(v.snapshot) === JSON.stringify(current)
+  const matching = active ?? views.find(equal)
+  const modified = active && !equal(active)
   const matches = useMemo(() => views.map(view => {
     const auto = view.folders.includes(folder)
     // Wait for both inputs before reporting missing fields or unavailable storage.
@@ -68,6 +75,7 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
     phase.current = 'applying'
     const next = new URLSearchParams({ layout: 'list' })
     setParams(auto ? applyView(next, auto.snapshot) : next, { replace: true })
+    if (auto) setApplied(auto.name)
     if (auto) toast.success('Applied folder view “' + auto.name + '”')
   }, [params, ready, assigned, setParams])
 
@@ -77,13 +85,15 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
     if (!current || !trimmed) return
     const saved = { name: trimmed, snapshot: current, folders: existing?.folders ?? [] }
     if (write([saved, ...views.filter(v => v !== existing)])) {
+      setApplied(trimmed)
       setName('')
       setDeleting(null)
       toast.success('Saved view “' + trimmed + '”')
     }
   }
 
-  function apply(snapshot: Snapshot) {
+  function apply(snapshot: Snapshot, name: string | null = null) {
+    setApplied(name)
     setParams(applyView(params, snapshot), { replace: true })
     setOpen(false)
   }
@@ -92,7 +102,8 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
     <Dialog open={open} onOpenChange={value => { setOpen(value); setDeleting(null); setName('') }}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" title="Save or apply a card view">
-          <BookMarked /> Views
+          <BookMarked /> <span className="max-w-32 truncate">{matching?.name ?? 'Views'}</span>
+          {modified && <span className="text-primary" aria-label="Modified" title="Modified">•</span>}
           {count > 0 && <span className="text-xs text-primary" aria-label={count + ' recommended'}>{count}</span>}
         </Button>
       </DialogTrigger>
@@ -101,6 +112,11 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
           <DialogTitle>Card views</DialogTitle>
           <DialogDescription>Views are saved in this browser. Copy link shares the current settings, including storage paths and rules.</DialogDescription>
         </DialogHeader>
+        {modified && <div className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+          <span className="min-w-0 flex-1 truncate">{active.name} · Modified</span>
+          <Button size="xs" variant="ghost" onClick={() => apply(active.snapshot, active.name)}>Revert</Button>
+          <Button size="xs" variant="outline" onClick={() => setName(active.name)}>Update…</Button>
+        </div>}
         <form className="space-y-2" onSubmit={e => { e.preventDefault(); save() }}>
           <div className="flex items-center justify-between">
             <label htmlFor="view-name" className="text-sm font-medium">Save current view</label>
@@ -127,7 +143,7 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-sm font-medium" title={view.name}>{view.name}</span>
                 {recommended && <span className="text-xs text-primary">Recommended</span>}
-                <Button size="xs" variant="outline" onClick={() => apply(view.snapshot)}>Apply</Button>
+                <Button size="xs" variant="outline" onClick={() => apply(view.snapshot, view.name)}>Apply</Button>
               </div>
               <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">{summary(view.snapshot)}</p>
               {problem && <p className="[overflow-wrap:anywhere] text-xs text-destructive">{problem}</p>}

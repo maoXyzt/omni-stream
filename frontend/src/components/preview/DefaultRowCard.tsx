@@ -37,7 +37,7 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
   const hasContent = keys.length > 0 || !!children
   return (
     <article id={'dataset-row-' + (index + 1)} tabIndex={-1} className={cn('@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
-      <RowActions row={row} index={index} images={images} />
+      <RowActions pins={view.pins} row={row} index={index} images={images} />
       {chat && <div className="mt-1 pb-1" style={{ '--media-height': height[view.size] } as CSSProperties}>
         <Conversation parsed={parsed} row={row} images={images} onOpen={onOpen} />
       </div>}
