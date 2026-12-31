@@ -38,3 +38,23 @@ it('edits the repaired field independently, reorders it and drops deselected ove
     vi.unstubAllGlobals()
   }
 })
+
+it('uses a non-submitting button to select the field with an unavailable storage', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const root = createRoot(document.createElement('div'))
+  const saved = { fields: ['photo', 'mask'], root: '/', storage: 'data',
+    overrides: [{ field: 'mask', storage: 'offline' }] }
+  try {
+    await act(async () => root.render(<ImageSetupDialog fileKey="train.jsonl" source="data"
+      storages={[{ name: 'data', type: 'local', valid: true, writeable: false }]}
+      storageAlert={null} rows={[]} columns={[]} detected={[]} saved={saved}
+      repair={{}} onApply={vi.fn()} onClose={vi.fn()} />))
+    const repair = document.querySelector<HTMLButtonElement>('[role=alert] button')!
+    expect(repair.type).toBe('button')
+    act(() => repair.click())
+    expect(document.querySelector<HTMLSelectElement>('[aria-label="Preview field"]')!.value).toBe('mask')
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

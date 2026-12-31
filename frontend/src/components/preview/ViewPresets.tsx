@@ -40,15 +40,18 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
   const folder = folderKey(storage, file)
   const current = useMemo(() => snapshotOf(params), [params])
   const matches = useMemo(() => views.map(view => {
+    const auto = view.folders.includes(folder)
+    // Wait for both inputs before reporting missing fields or unavailable storage.
+    if (!ready) return { view, problem: '', recommended: false, auto }
     const { images } = view.snapshot
     const { recommended, missing, unavailable } = matchView(view.snapshot, columns,
-      storages?.filter(s => s.valid).map(s => s.name))
-    const invalid = images && imageLocations(images, storages ?? [], file, storage).problem
+      storages.filter(s => s.valid).map(s => s.name))
+    const invalid = images && imageLocations(images, storages, file, storage).problem
     const problem = missing.length ? 'Missing fields: ' + missing.join(', ') :
       unavailable ? 'Unavailable storage: ' + unavailable :
       invalid ? invalid.field + ' · ' + invalid.reason : ''
-    return { view, problem, recommended: recommended && !problem, auto: view.folders.includes(folder) }
-  }).sort((a, b) => Number(b.recommended) - Number(a.recommended)), [views, columns, storages, file, storage, folder])
+    return { view, problem, recommended: recommended && !problem, auto }
+  }).sort((a, b) => Number(b.recommended) - Number(a.recommended)), [views, columns, storages, file, storage, folder, ready])
   const assigned = matches.find(m => m.auto)
   const count = matches.filter(m => m.recommended).length
   const phase = useRef<'opening' | 'editing' | 'applying'>('opening')

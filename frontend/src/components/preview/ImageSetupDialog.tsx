@@ -125,7 +125,7 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
             </fieldset>
             {problem && (!storageAlert || storages.length > 0) && (
               <div role="alert" className="break-all text-xs text-destructive">
-                <button className="font-medium underline" onClick={() => setSample(problem.field)}>{problem.field}</button>
+                <button type="button" className="font-medium underline" onClick={() => setSample(problem.field)}>{problem.field}</button>
                 {' · '}{problem.reason}
               </div>
             )}

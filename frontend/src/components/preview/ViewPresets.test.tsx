@@ -94,3 +94,18 @@ it('does not auto-apply a view with an unavailable field override', async () => 
   expect((await render('', ['photo', 'mask', 'caption'])).toString()).toBe('layout=list')
   expect(container.querySelector('[aria-label="1 recommended"]')).toBeNull()
 })
+
+it.each(['data', 'missing'])('defers storage validation until the roster arrives (%s)', async storage => {
+  const images = { storage: 'data', root: '/', fields: ['photo'], overrides: [{ field: 'photo', storage }] }
+  localStorage.setItem(viewsKey, serializeViews([{ name: 'Photos', snapshot: { ...snapshot, images }, folders: [] }]))
+  const columns = ['caption', 'photo']
+  await render('?layout=list', columns, true, false)
+  await act(async () => container.querySelector<HTMLButtonElement>('[title="Save or apply a card view"]')!.click())
+  const dialog = document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain('Photos')
+  expect(dialog.textContent).not.toContain('Choose an available storage')
+  expect(dialog.textContent).not.toContain('Recommended')
+  await render('?layout=list', columns)
+  expect(dialog.textContent?.includes('Choose an available storage')).toBe(storage === 'missing')
+  expect(dialog.textContent?.includes('Recommended')).toBe(storage === 'data')
+})
