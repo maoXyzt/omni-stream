@@ -61,7 +61,7 @@ jobs:
           fi
           echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
 
-          # The macOS backend job also builds and verifies its wheels on the same runner.
+          # macos-wheels builds and verifies all three macOS wheels separately.
           linux=$(jq -c '.include |= map(select(.runner == "ubuntu-latest"))' <<<"$matrix")
           echo "linux=$linux" >>"$GITHUB_OUTPUT"
           wheels=$(jq -c '{include: [.include[] |
@@ -286,11 +286,6 @@ jobs:
           (cd dist && shasum -a 256 "${archive}" >"${archive}.sha256")
           echo "artifact=${name}" >>"$GITHUB_OUTPUT"
 
-      # Package the archive first. The wheel builds use different Cargo features.
-      - name: Build and verify macOS wheels
-        if: runner.os == 'macOS' && needs.prepare.outputs.packaging == 'true'
-        uses: ./.github/actions/macos-wheels
-
       - name: Upload binary
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
@@ -299,6 +294,24 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
+  macos-wheels:
+    name: macOS wheels
+    needs: [frontend, prepare]
+    if: github.event_name != 'pull_request' && needs.prepare.outputs.packaging == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+      - run: brew install protobuf
+      - uses: dtolnay/rust-toolchain@1.91
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: aarch64-apple-darwin-wheels
+      - uses: ./.github/actions/macos-wheels
 
   wheels:
     name: wheel (${{ matrix.target }}, ${{ matrix.kind }})
@@ -375,7 +388,7 @@ jobs:
 
   release:
     name: Release
-    needs: [verify-tag, backend, lint, verify-wheels]
+    needs: [verify-tag, backend, macos-wheels, lint, verify-wheels]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -425,7 +438,7 @@ jobs:
 
   publish:
     name: cargo publish
-    needs: [verify-tag, frontend, backend, lint]
+    needs: [verify-tag, frontend, backend, macos-wheels, lint]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -453,7 +466,7 @@ jobs:
   # Keep these environments in sync with docs/how_to_release.md.
   publish-pypi-plugins:
     name: PyPI publish (${{ matrix.plugin }})
-    needs: [verify-tag, backend, verify-wheels, lint]
+    needs: [verify-tag, backend, macos-wheels, verify-wheels, lint]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     strategy:

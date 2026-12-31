@@ -1,5 +1,5 @@
 name: macOS wheels
-description: Build and smoke-test all three wheels on the ARM64 archive runner.
+description: Build and smoke-test all three wheels on one ARM64 runner.
 runs:
   using: composite
   steps:

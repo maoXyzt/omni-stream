@@ -33,23 +33,26 @@ jobs:
           run="$repo/actions/runs/$RUN_ID"
           # Refuse partial results or any other failed job. The tag check must have passed.
           jobs=$(gh api "$run/attempts/1/jobs?per_page=100")
-          id=$(jq -r '
+          ids=$(jq -r '
             select(.total_count == (.jobs | length))
             | select(any(.jobs[]; .name == "Verify tag and release notes" and .conclusion == "success"))
             | [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
-            | select(length == 1) | .[0]
-            | select(.name == "aarch64-apple-darwin" and .conclusion == "cancelled"
-              and .runner_id == 0 and (.steps | length) == 0)
-            | .id' <<<"$jobs")
-          if [[ -z "$id" ]]; then
+            | select(length > 0 and length <= 2)
+            | select(all(.[];
+                (.name == "aarch64-apple-darwin" or .name == "macOS wheels")
+                and .conclusion == "cancelled" and .runner_id == 0 and (.steps | length) == 0))
+            | .[].id' <<<"$jobs")
+          if [[ -z "$ids" ]]; then
             echo "No isolated macOS runner allocation failure."
             exit 0
           fi
-          annotations=$(gh api "$repo/check-runs/$id/annotations")
-          if ! jq -e 'any(.[]; .message | contains("not acquired by Runner"))' <<<"$annotations" >/dev/null; then
-            echo "GitHub did not report a runner allocation failure."
-            exit 0
-          fi
+          while read -r id; do
+            annotations=$(gh api "$repo/check-runs/$id/annotations")
+            if ! jq -e 'any(.[]; .message | contains("not acquired by Runner"))' <<<"$annotations" >/dev/null; then
+              echo "GitHub did not report a runner allocation failure for $id."
+              exit 0
+            fi
+          done <<<"$ids"
           # A maintainer may already have retried while this job waited in the queue.
           attempt=$(gh api "$run" --jq .run_attempt)
           if [[ "$attempt" == 1 ]]; then
