@@ -29,3 +29,30 @@ it('hides only the requested field when automatic selection is collapsed', async
     vi.unstubAllGlobals()
   }
 })
+
+it('expands nested fields on demand and pages long arrays without loading URLs', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<DefaultRowCard index={0}
+      row={{ metadata: { items: [...Array(20).fill('item'), 'https://example.invalid/21.jpg'] } }}
+      ctx={{ fileKey: 'demo.jsonl', storage: 'data', storageRoster: { status: 'loading' } }} />))
+    const expand = [...container.querySelectorAll('button')].find(b => b.textContent === 'Expand')!
+    act(() => expand.click())
+    const details = container.querySelector('details')!
+    expect(details.textContent).not.toContain('0 item')
+    act(() => {
+      details.open = true
+      details.dispatchEvent(new Event('toggle'))
+    })
+    expect(details.textContent).toContain('19 item')
+    expect(details.textContent).not.toContain('21.jpg')
+    act(() => details.querySelector('button')!.click())
+    expect(details.textContent).toContain('21.jpg')
+    expect(container.querySelector('img')).toBeNull()
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

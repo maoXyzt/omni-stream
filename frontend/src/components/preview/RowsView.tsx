@@ -2,7 +2,7 @@ import { nestedFields } from '@/lib/nested-fields'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, ChevronLeft, ChevronRight, Shuffle, Images, Loader2, RotateCw, Settings2 } from 'lucide-react'
+import { Ellipsis, AlertCircle, ChevronLeft, ChevronRight, Shuffle, Images, Loader2, RotateCw, Settings2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -23,6 +23,7 @@ import { PartialInfoNotice } from '@/components/preview/PartialInfoNotice'
 import { detectImageFields, imageLocations, imageSummary, readImageSetup, withImageSetup } from '@/lib/image-setup'
 import { ImageSetupDialog } from './ImageSetupDialog'
 import { ViewPresets } from './ViewPresets'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CardControls } from './CardControls'
 import { type CardView, readCardView, withCardView } from '@/lib/card-view'
 import { CardShortcuts } from './CardShortcuts'
@@ -108,6 +109,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     [fileKey, storage, storageDescriptor, storageRoster],
   )
   const columns = source.columns
+  // Wait for the menu to release its focus trap before opening another layer.
+  const pendingTool = useRef<'rules' | 'health' | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   // pageIndex lives in `?page=N` so reloads + shared links land on the
@@ -118,6 +121,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const [setup, setSetup] = useState<{ field?: string; value?: string } | null>(null)
   const view = useMemo(() => readCardView(searchParams), [searchParams])
   const [draft, setDraft] = useState<Partial<CardView> | null>(null)
+  const displayed = draft ? { ...view, ...draft } : view
   const rawImages = searchParams.get('images')
   const savedImages = useMemo(() => readImageSetup(rawImages), [rawImages])
   const repair = (field: string, value?: string) => setSetup({ field, value })
@@ -129,7 +133,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     baseFor: locations.baseFor,
     onRepair: repair,
   } : undefined
-  const [navigation, setNavigation] = useState<'jump' | 'sample' | null>(null)
+  const [navigation, setNavigation] = useState<'jump' | 'sample' | 'health' | null>(null)
   const navigatorOpen = navigation !== null
   const position = readPosition(searchParams)
   const { pageIndex, row: rowNumber } = position
@@ -468,15 +472,26 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
           <span className="mx-1 hidden h-4 border-l sm:block" />
           <ViewPresets key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
             columns={[...fieldNames, ...nested]} pageReady={pageSettled} storages={storagesData?.storages} />
-          <Button variant="ghost" size="sm" className="max-sm:px-1" onClick={() => setDialogOpen(true)} title="Customize with advanced rules" aria-label="Advanced rules">
-            <Settings2 />
-            <span className="hidden xl:inline">Rules</span>
-            {rules.length > 0 && (
-              <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
-                {rules.length}
-              </span>
-            )}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" className="max-sm:px-1" aria-label="More card tools" title="More card tools">
+                <Ellipsis />
+                {rules.length > 0 && <span className="text-xs text-primary">{rules.length}<span className="hidden sm:inline"> {rules.length === 1 ? 'rule' : 'rules'}</span></span>}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+              const tool = pendingTool.current
+              pendingTool.current = null
+              if (!tool) return
+              event.preventDefault()
+              if (tool === 'rules') setDialogOpen(true)
+              else setNavigation('health')
+            }}>
+              <DropdownMenuItem onSelect={() => { pendingTool.current = 'rules' }}><Settings2 />Advanced rules</DropdownMenuItem>
+              {images && <DropdownMenuItem disabled={!pageSettled || !rows.length}
+                onSelect={() => { pendingTool.current = 'health' }}><Images />Check images</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -522,11 +537,11 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
               Empty file
             </div>
           ) : (
-            <div className={cn('grid min-w-0 items-start gap-2', view.layout === 'grid' ? {
+            <div className={cn('grid min-w-0 items-start gap-2', displayed.layout === 'grid' ? {
               s: 'grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))]',
               m: 'grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))]',
               l: 'grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))]',
-            }[view.size] : 'grid-cols-1')}>
+            }[displayed.size] : 'grid-cols-1')}>
               {rows.map((row, i) => {
                 const absoluteIndex = renderedPageIndex * ROWS_PAGE + i
                 return (
@@ -536,7 +551,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
                     onFocusRecord={(image, comparison) => showImage(absoluteIndex + 1, image, comparison, true)}
                     onChange={change => setSearchParams(params => withCardView(params, change), { replace: true })}
                     index={absoluteIndex} images={images} onRepair={repair}
-                    view={draft ? { ...view, ...draft } : view} row={row} ctx={renderCtx}>
+                    view={displayed} row={row} ctx={renderCtx}>
                     {rules.length ? rules.map((node, j) => (
                       <RowNode key={j} node={node} row={row} ctx={renderCtx} />
                     )) : null}

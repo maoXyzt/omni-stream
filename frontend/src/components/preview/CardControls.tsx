@@ -74,27 +74,28 @@ export function CardControls(props: Props) {
 
 function FieldsDialog({ preview, nested = [], view, onChange, names, images, custom, close }: Props & { close: () => void }) {
   const [search, setSearch] = useState('')
-  const [selected, updateSelected] = useState(() =>
-    view.fields ?? (custom || view.layout === 'conversation' ? [] : rankFields(names, images).slice(0, fieldLimits[view.layout])))
-  const [changed, setChanged] = useState(false)
-  const [pins, setPins] = useState(view.pins ?? [])
+  const [draft, setDraft] = useState(view)
+  const { layout, size, fields } = draft
+  const pins = draft.pins ?? []
+  const selected = fields ?? (custom || layout === 'conversation' ? [] : rankFields(names, images).slice(0, fieldLimits[layout]))
+  function update(change: Partial<CardView>) {
+    const next = { ...draft, ...change }
+    setDraft(next)
+    preview?.(next)
+  }
   function setSelected(fields: string[]) {
-    setChanged(true)
-    updateSelected(fields)
-    preview?.({ fields, pins })
+    update({ fields })
   }
   function pin(name: string) {
-    const next = pins.includes(name) ? pins.filter(n => n !== name) : [...pins, name]
-    setPins(next)
-    preview?.({ fields: changed ? selected : view.fields, pins: next })
+    update({ pins: pins.includes(name) ? pins.filter(n => n !== name) : [...pins, name] })
   }
   const [drag, setDrag] = useState<number | null>(null)
   const checked = new Map(selected.map((name, i) => [name, i]))
   const options = [...new Set([...selected, ...pins, ...names])]
   const visible = options.filter((name) => name.toLowerCase().includes(search.trim().toLowerCase()))
   const nestedMatches = nested.filter(name => name.toLowerCase().includes(search.trim().toLowerCase()))
-  function apply(fields: string[] | null) {
-    onChange({ fields: fields && !changed ? view.fields : fields, pins: fields === null ? [] : pins })
+  function apply() {
+    onChange({ ...draft, pins })
     close()
   }
 
@@ -107,6 +108,20 @@ function FieldsDialog({ preview, nested = [], view, onChange, names, images, cus
           {' '}Pin up to three values in the header. Apply to update the link.
         </DialogDescription>
       </DialogHeader>
+      <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+        <label>Layout
+          <select value={layout} className="mt-1 block h-8 w-full rounded-md border bg-background px-2 text-foreground capitalize"
+            onChange={e => update({ layout: e.target.value as CardView['layout'] })}>
+            {layouts.map(([value]) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>Card size
+          <select value={size} className="mt-1 block h-8 w-full rounded-md border bg-background px-2 text-foreground"
+            onChange={e => update({ size: e.target.value as CardView['size'] })}>
+            {Object.entries(sizes).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+          </select>
+        </label>
+      </div>
       <Input type="search" aria-label="Search fields" placeholder="Search fields" value={search}
         onChange={(e) => setSearch(e.target.value)} />
       <div className="flex items-center gap-1 text-xs">
@@ -158,9 +173,9 @@ function FieldsDialog({ preview, nested = [], view, onChange, names, images, cus
       <NestedFields names={nested} selected={selected} search={search}
         toggle={name => setSelected(checked.has(name) ? selected.filter(n => n !== name) : [...selected, name])} />
       <DialogFooter className="mt-auto flex-row items-center">
-        <Button variant="ghost" className="mr-auto" onClick={() => apply(null)}>Reset</Button>
+        <Button variant="ghost" className="mr-auto" onClick={() => update({ fields: null, pins: [] })}>Reset</Button>
         <Button variant="outline" onClick={close}>Cancel</Button>
-        <Button onClick={() => apply(selected)} disabled={!selected.length && !custom && view.layout !== 'conversation' && !images?.length}>Apply</Button>
+        <Button onClick={apply} disabled={fields !== null && !selected.length && !custom && layout !== 'conversation' && !images?.length}>Apply</Button>
       </DialogFooter>
     </DialogContent>
   )

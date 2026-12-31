@@ -18,7 +18,12 @@ it.each(['Apply', 'Cancel'])('previews fields without changing the link before %
     const dialog = document.querySelector<HTMLElement>('[role=dialog]')!
     act(() => dialog.querySelector<HTMLButtonElement>('[aria-label="Pin score to header"]')!.click())
     act(() => dialog.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[1].click())
-    const draft = { pins: ['score'], fields: ['caption'] }
+    const layout = dialog.querySelector('select')!
+    act(() => {
+      layout.value = 'grid'
+      layout.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const draft = { ...defaultView, layout: 'grid', pins: ['score'], fields: ['caption'] }
     expect(preview).toHaveBeenLastCalledWith(draft)
     expect(change).not.toHaveBeenCalled()
     await act(async () => [...dialog.querySelectorAll('button')].find(b => b.textContent === action)!.click())

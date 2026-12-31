@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Ellipsis } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -23,6 +24,7 @@ async function copy(text: string) {
 
 export function FieldActions({ name, value, keys, pins, change, image }: Props) {
   const imageCandidate = Array.isArray(value) ? value.slice(0, 24).some(cellValueToPath) : !!cellValueToPath(value)
+  const openImage = useRef(false)
   const pinned = pins.includes(name)
   return (
     <DropdownMenu>
@@ -30,7 +32,12 @@ export function FieldActions({ name, value, keys, pins, change, image }: Props) 
         className="shrink-0 rounded px-1 hover:bg-muted focus-visible:text-primary pointer-fine:opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:min-h-8">
         <Ellipsis className="size-3.5" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="start" onCloseAutoFocus={event => {
+        if (!openImage.current) return
+        openImage.current = false
+        event.preventDefault()
+        image?.(name)
+      }}>
         <DropdownMenuItem disabled={value === undefined} onSelect={() => void copy(value === null ? 'null' : formatCellExpanded(value))}>Copy value</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void copy(name)}>Copy field path</DropdownMenuItem>
         <DropdownMenuItem disabled={!pinned && pins.length >= 3}
@@ -39,7 +46,7 @@ export function FieldActions({ name, value, keys, pins, change, image }: Props) 
         </DropdownMenuItem>
         <DropdownMenuItem disabled={keys.length <= 1}
           onSelect={() => change({ fields: keys.filter(key => key !== name) })}>Hide field</DropdownMenuItem>
-        {image && imageCandidate && name && <DropdownMenuItem onSelect={() => image(name)}>Use as image field</DropdownMenuItem>}
+        {image && imageCandidate && name && <DropdownMenuItem onSelect={() => { openImage.current = true }}>Use as image field</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
   )

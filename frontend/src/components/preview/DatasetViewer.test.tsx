@@ -140,3 +140,13 @@ it('respects locally prevented viewer shortcuts without blocking the next keypre
   press('v')
   expect(target.querySelector('[aria-label="Exit immersive view"]')).not.toBeNull()
 })
+
+it('switches a single image between fit and original resolution on double-click', () => {
+  render(3)
+  act(() => { original()!.dispatchEvent(new Event('load')) })
+  const toggle = () => act(() => { original()!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+  toggle()
+  expect(document.querySelector('[aria-label="Original resolution"]')?.getAttribute('aria-pressed')).toBe('true')
+  toggle()
+  expect(document.querySelector('[aria-label="Fit to window"]')?.getAttribute('aria-pressed')).toBe('true')
+})
