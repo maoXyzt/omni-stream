@@ -5,7 +5,7 @@ import { DefaultRowCard } from './DefaultRowCard'
 import { CardImages } from './CardImages'
 
 const base = imageBase('/train', { name: 'media', type: 'local', valid: true, writeable: false }, 'data/test.jsonl', 'dataset')
-const settings = { fields: ['image.path'], base, onRepair: vi.fn() }
+const settings = { fields: ['image.path'], baseFor: () => base, onRepair: vi.fn() }
 
 it('shows configured fields outside the first eight without fetching before viewport admission', () => {
   const row = Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['column' + i, i]))

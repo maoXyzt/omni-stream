@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { useViewPresets } from '@/hooks/use-view-presets'
 import { applyView, assignFolder, folderKey, matchView, snapshotOf, type Snapshot } from '@/lib/view-presets'
 import { defaultView } from '@/lib/card-view'
-import { imageBase } from '@/lib/image-setup'
+import { imageLocations, imageSummary } from '@/lib/image-setup'
 import type { StorageDescriptor } from '@/types/storage'
 
 interface Props {
@@ -24,7 +24,7 @@ function summary(view: Snapshot) {
   return [
     layout[0].toUpperCase() + layout.slice(1) + ' ' + size.toUpperCase(),
     fields ? fields.length ? fields.join(', ') : 'No selected fields' : 'Auto fields',
-    images && images.fields.join(', ') + ' → ' + images.storage + ':' + (images.root || './'),
+    images && imageSummary(images),
     rules.length > 0 && rules.length + (rules.length === 1 ? ' rule' : ' rules'),
   ].filter(Boolean).join(' · ')
 }
@@ -43,10 +43,10 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
     const { images } = view.snapshot
     const { recommended, missing, unavailable } = matchView(view.snapshot, columns,
       storages?.filter(s => s.valid).map(s => s.name))
-    const base = images && imageBase(images.root, storages?.find(s => s.name === images.storage), file, storage)
+    const invalid = images && imageLocations(images, storages ?? [], file, storage).problem
     const problem = missing.length ? 'Missing fields: ' + missing.join(', ') :
       unavailable ? 'Unavailable storage: ' + unavailable :
-      base && !base.ok ? base.reason : ''
+      invalid ? invalid.field + ' · ' + invalid.reason : ''
     return { view, problem, recommended: recommended && !problem, auto: view.folders.includes(folder) }
   }).sort((a, b) => Number(b.recommended) - Number(a.recommended)), [views, columns, storages, file, storage, folder])
   const assigned = matches.find(m => m.auto)

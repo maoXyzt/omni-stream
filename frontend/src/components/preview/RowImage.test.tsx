@@ -3,6 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CardImageContext, useCardImages } from '@/hooks/use-card-images'
+import { imageLocations } from '@/lib/image-setup'
+import { CardImages } from './CardImages'
 import { RowImage } from './RowImage'
 import { ImageRetryBanner } from './RowsView'
 
@@ -86,4 +88,24 @@ it('shows a singular retry banner and unregisters a removed failure', async () =
   expect(container.textContent).toContain('1 image failed to load')
   await act(async () => root.render(<Cards count={0} ext="jpg" />))
   expect(container.querySelector('[role=status]')).toBeNull()
+})
+
+it('routes identical keys to the correct storage and isolates unavailable fields', async () => {
+  const setup = {
+    fields: ['input', 'mask', 'missing'], storage: 'media', root: '/train',
+    overrides: [{ field: 'mask', storage: 'labels' }, { field: 'missing', storage: 'offline' }],
+  }
+  const storages = ['media', 'labels'].map(name => ({ name, type: 'local' as const, valid: true, writeable: false }))
+  const { baseFor } = imageLocations(setup, storages, 'file.jsonl', 'data')
+  const onRepair = vi.fn()
+  await act(async () => root.render(<CardImages settings={{ fields: setup.fields, baseFor, onRepair }}
+    row={{ input: 'a.jpg', mask: 'a.jpg', missing: 'a.jpg' }} />))
+  await act(async () => observers.forEach(show => show(true)))
+  expect([...container.querySelectorAll('img')].map(img => img.getAttribute('src'))).toEqual([
+    '/api/thumb/train/a.jpg?storage=media&w=320',
+    '/api/thumb/train/a.jpg?storage=labels&w=320',
+  ])
+  const repair = [...container.querySelectorAll('button')].find(button => button.textContent === 'Configure image root')
+  repair!.click()
+  expect(onRepair).toHaveBeenCalledWith('missing', 'a.jpg')
 })

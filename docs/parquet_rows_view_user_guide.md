@@ -6,9 +6,9 @@ Rows View 将 Parquet、CSV、TSV、JSONL 或 JSON 对象数组中的每一行�
 
 例如，`train.jsonl` 在 `metadata` 存储中，`file_name` 列的值为 `000123.jpg`，实际图片在 `media` 存储的 `datasets/coco/train2017/` 目录。无需编辑规则：
 
-1. 点击 **Browse as cards** → **Images**。界面根据当前页的列名和样本值建议图片字段。确认选中了 `file_name`，也可以多选共享同一目录的字段。
+1. 点击 **Browse as cards** → **Images**。界面根据当前页的列名和样本值建议图片字段。确认选中了 `file_name`，也可以选择多个图片字段。
 2. 在 **Storage** 选择 `media`。在 **Image root** 输入 `/datasets/coco/train2017/`，或者点击 **Browse**，进入目标目录后点击 **Use this directory**。
-3. 在 **Live preview** 核对样本图片和最终路径 `media:/datasets/coco/train2017/000123.jpg`。多选时可切换预览字段。点击 **Apply** 应用到所有页。加载失败时，点击卡片的 **Configure image root**，用出错的图片重新检查路径。
+3. 在 **Field settings** 选择要预览的字段，在 **Live preview** 核对样本图片和最终路径 `media:/datasets/coco/train2017/000123.jpg`。点击 **Apply** 应用到所有页。加载失败时，点击卡片的 **Configure image root**，用出错的图片重新检查路径。
 4. 点击 **Copy link** 或复制地址栏链接。拥有相应访问权限的人打开链接即可还原页码、图片配置和已有规则。链接中包含字段名、存储名和目录，分享前请确认这些信息适合接收方。**Reset** 只移除图片配置，**Cancel** 放弃本次修改。
 
 图片加载失败时，可点击 **Retry image** 重试单张，或用 **Copy image path** 核对路径。卡片图片开始加载后若超过 60 秒仍未完成，会释放加载名额并显示重试入口。当前页有图片加载失败时，**Retry failed** 只重试失败项。缩略图请求失败后不会自动下载大图，点击 **Open original** 可单独查看原图。
@@ -25,6 +25,20 @@ Rows View 将 Parquet、CSV、TSV、JSONL 或 JSON 对象数组中的每一行�
 | `s3://bucket/images/` | 按所选 S3 存储的桶配置解析 |
 
 字段可以是路径字符串、含 `path`、`uri`、`url` 或 `src` 的对象，也可以是这些值的数组。字段中的绝对路径或 S3 URI 使用自身位置。快速配置中的外部 HTTP(S) 图片需点击 **Load external image** 才会请求。已有高级规则的路径语义不变。
+
+### 不同字段的图片位于不同目录或存储
+
+假设同一条记录里有原图 `source`、处理结果 `target` 和蒙版 `mask`，三个字段都只写了文件名。先勾选这三列，在 **Shared defaults** 选择 `media` 和 `/inputs/`。再从 **Field settings** 的下拉框切换字段。
+
+| 字段 | 勾选项 | Storage | Image root |
+|---|---|---|---|
+| `source` | 无 | 继承 `media` | 继承 `/inputs/` |
+| `target` | **Custom image root** | 继承 `media` | `/outputs/` |
+| `mask` | **Custom storage** 和 **Custom image root** | `annotations` | `/masks/` |
+
+- 两项可独立勾选。只改存储时，公共目录会按新存储重新解析。勾选自定义目录后留空表示使用数据文件所在目录（同存储）或存储根目录（跨存储），取消勾选才会恢复继承。
+- 在字段设置中用 **Browse** 选择该字段的目录，核对 **Resolved path** 后点 **Apply**。同一字段的数组图片共用这项设置，调整字段顺序不会改变对应关系。
+- **Views** 和分享链接都会保留字段设置。原有视图和链接仍可使用。某个存储不可用时，其他字段仍可预览，点击 **Configure image root** 可修复出错的字段。
 
 ## 调整布局与字段
 

@@ -26,7 +26,7 @@ afterEach(() => {
 function Page({ columns, ready, roster }: { columns: string[]; ready: boolean; roster: boolean }) {
   const [params, setParams] = useSearchParams()
   return <>
-    <ViewPresets storage="data" file="a/test.jsonl" columns={columns} pageReady={ready} storages={roster ? [] : undefined} />
+    <ViewPresets storage="data" file="a/test.jsonl" columns={columns} pageReady={ready} storages={roster ? [{ name: 'data', type: 'local', valid: true, writeable: false }] : undefined} />
     <button id="clear" onClick={() => setParams({})}>Clear</button>
     <output>{params.toString()}</output>
   </>
@@ -83,4 +83,14 @@ it('preserves explicit settings in browsers without URLSearchParams.size', async
 it('applies the folder view after an initially unavailable roster becomes ready', async () => {
   expect((await render('', ['caption'], true, false)).toString()).toBe('')
   expect(snapshotOf(await render())).toEqual(snapshot)
+})
+
+it('does not auto-apply a view with an unavailable field override', async () => {
+  const images = { storage: 'data', root: '/', fields: ['photo', 'mask'],
+    overrides: [{ field: 'mask', storage: 'missing' }] }
+  localStorage.setItem(viewsKey, serializeViews([{
+    name: 'Masks', snapshot: { ...snapshot, images }, folders: [folderKey('data', 'a/train.csv')],
+  }]))
+  expect((await render('', ['photo', 'mask', 'caption'])).toString()).toBe('layout=list')
+  expect(container.querySelector('[aria-label="1 recommended"]')).toBeNull()
 })

@@ -95,10 +95,10 @@ export function DatasetViewer({ number, total, row, images, preferred, fields, h
               <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
                 {current ? (
                   <ViewerImage key={JSON.stringify([number, current.field, current.index, current.path])}
-                    image={current} base={images.base} />
+                    image={current} base={images.baseFor(current.field)} />
                 ) : <p className="text-sm text-muted-foreground">No image path in this record</p>}
               </div>
-              {items.length > 1 && <Filmstrip items={items} base={images.base} offset={offset} select={select} />}
+              {items.length > 1 && <Filmstrip items={items} baseFor={images.baseFor} offset={offset} select={select} />}
             </div>
             {details && <RecordDetails key={number} row={row} fields={fields ?? rankFields(Object.keys(row), images.fields).slice(0, fieldLimits.list)} />}
           </div>
@@ -123,10 +123,10 @@ function ViewerImage({ image, base }: { image: DatasetImage; base: ImageBase }) 
   return <ImagePreview src={result.url} fileKey={result.key ?? ''} storage={base.ok ? base.target.name : undefined} />
 }
 
-function Filmstrip({ items, offset, base, select }: {
+function Filmstrip({ items, offset, baseFor, select }: {
   items: DatasetImage[]
   offset: number
-  base: ImageBase
+  baseFor: CardImageSettings['baseFor']
   select: (index: number) => void
 }) {
   const sizes = useContext(CardImageContext)?.sizes
@@ -138,6 +138,7 @@ function Filmstrip({ items, offset, base, select }: {
         onClick={() => select(offset - 1)}><ArrowUp /></Button>
       {items.slice(start, start + 5).map((item, i) => {
         const n = start + i
+        const base = baseFor(item.field)
         const result = resolveImage(base, item.path)
         const key = result.ok && result.key
         const label = item.field + ' · ' + item.index
@@ -146,7 +147,7 @@ function Filmstrip({ items, offset, base, select }: {
             className="relative h-12 min-w-0 max-w-20 flex-1 overflow-hidden rounded border bg-muted text-xs aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
             onClick={() => select(n)}>
             {sizes !== null && sizes?.length !== 0 && base.ok && key && canThumbnail(extensionOf(key)) && (
-              <img key={key} className="h-full w-full object-contain" alt="" onError={(e) => { e.currentTarget.hidden = true }}
+              <img key={JSON.stringify([base.target.name, key])} className="h-full w-full object-contain" alt="" onError={(e) => { e.currentTarget.hidden = true }}
                 src={thumbUrl(key, { storage: base.target.name, width: sizes?.[0] ?? 160 })} />
             )}
             <span className="absolute inset-x-0 bottom-0 truncate bg-background/80 text-[10px]">
