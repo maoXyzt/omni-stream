@@ -25,6 +25,9 @@ type RecordData = Record<string, unknown>
 
 interface Props {
   number: number
+  sample?: { sequence: number[]; cursor: number }
+  navigationOpen?: boolean
+  navigate?: () => void
   total: number | null
   row?: RecordData
   nextRow?: RecordData
@@ -39,7 +42,7 @@ interface Props {
   close: () => void
 }
 
-export function DatasetViewer({ number, total, row, nextRow, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
+export function DatasetViewer({ sample, navigationOpen, navigate, number, total, row, nextRow, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
   const surface = useRef<HTMLDivElement>(null)
   const [help, setHelp] = useState(false)
   const [inspect, setInspect] = useState(false)
@@ -70,7 +73,9 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
   }, [selection, ready])
   const [warmed, setWarmed] = useState<string>()
   const fallback = current && (preferred.field !== current.field || current.index !== preferred.index)
-  const title = '#' + number.toLocaleString() + (total === null ? '' : ' / ' + total.toLocaleString())
+  const canBack = sample ? sample.cursor > 0 : number > 1
+  const canNext = sample ? sample.cursor + 1 < sample.sequence.length : hasNext
+  const title = (sample ? (sample.cursor + 1) + '/' + sample.sequence.length + ' · ' : '') + '#' + number.toLocaleString() + (total === null ? '' : ' / ' + total.toLocaleString())
 
   function startCompare() {
     const other = items.find(item => item.field !== current.field) ?? items[offset === 0 ? 1 : 0]
@@ -78,11 +83,11 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
   }
 
   function step(delta: number) {
-    if (!row || (delta < 0 ? number === 1 : !hasNext)) return
-    go(number + delta, preferred.field ? preferred : (current ?? preferred), comparison)
+    if (!row || navigationOpen || (delta < 0 ? !canBack : !canNext)) return
+    go(sample ? sample.sequence[sample.cursor + delta] : number + delta, preferred.field ? preferred : (current ?? preferred), comparison)
   }
   function select(index: number) {
-    if (items[index]) go(number, items[index])
+    if (!navigationOpen && items[index]) go(number, items[index])
   }
   useGlobalShortcut('arrowleft', (e) => { e.preventDefault(); step(-1) })
   useGlobalShortcut('arrowright', (e) => { e.preventDefault(); step(1) })
@@ -109,12 +114,14 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
           aria-label="Exit immersive view" onClick={() => setImmersive(false)}><Minimize /></Button>}
         <header hidden={immersive} className="flex items-center border-b px-1 py-1.5 sm:gap-1 sm:px-3">
           <Button size="icon-sm" variant="ghost" aria-label="Previous row" title="Previous row (←)"
-            disabled={!row || number === 1} onClick={() => step(-1)}><ChevronLeft /></Button>
+            disabled={!row || !canBack} onClick={() => step(-1)}><ChevronLeft /></Button>
           <DialogTitle className="min-w-0 truncate text-sm tabular-nums" aria-live="polite" title={title}>
-            <span className="sr-only">Dataset viewer · Row </span>{title}
+            <button type="button" className="block max-w-full truncate hover:underline" onClick={navigate} title="Go to row (G)" disabled={!row}>
+              <span className="sr-only">Dataset viewer · Row </span>{title}
+            </button>
           </DialogTitle>
           <Button size="icon-sm" variant="ghost" aria-label="Next row" title="Next row (→)"
-            disabled={!row || !hasNext} onClick={() => step(1)}><ChevronRight /></Button>
+            disabled={!row || !canNext} onClick={() => step(1)}><ChevronRight /></Button>
           <Button variant="ghost" size="icon-sm" className="ml-auto" title="Copy image link" aria-label="Copy image link"
             disabled={!row || (!comparison && !current)} onClick={async () => {
               if (await copyText(shareUrl(window.location.href, number, comparison ? preferred : current, comparison))) toast.success('Image link copied')
@@ -131,7 +138,7 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
           <Button size="icon-sm" variant="ghost" aria-label="Close viewer" title="Close (Esc)" onClick={close}><X /></Button>
         </header>
         {help && <div className="flex items-center gap-2 border-b bg-muted px-3 py-1 text-xs">
-          <span className="flex-1">← → Rows · + − Zoom · 0 Fit · 1 Actual size · I Details · V Immersive · ? Help · Esc Back
+          <span className="flex-1">G Go to row · ← → Rows · + − Zoom · 0 Fit · 1 Actual size · I Details · V Immersive · ? Help · Esc Back
             {comparison ? ' · Space Peek in Toggle' : ' · ↑ ↓ Images · R Rotate · F Fullscreen'}</span>
           <Button size="icon-xs" variant="ghost" aria-label="Hide shortcuts" onClick={() => setHelp(false)}><X /></Button>
         </div>}
