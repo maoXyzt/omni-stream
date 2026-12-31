@@ -244,3 +244,15 @@ it('samples only the visible Toggle panel while both originals are mounted', asy
     canvas.mockRestore()
   }
 })
+
+it('follows sample order instead of adjacent records while preserving the comparison', async () => {
+  const comparison: Comparison = { mode: 'mask', second, divider: 50, showB: false, opacity: 30 }
+  await act(async () => root.render(<DatasetViewer number={20} total={20} hasNext={false} fields={null} error={null}
+    sample={{ sequence: [20, 3, 14], cursor: 0 }}
+    retry={vi.fn()} close={vi.fn()} go={go} preferred={first} comparison={comparison} images={images}
+    row={{ input: 'a.png', mask: [null, 'b.png'] }} />))
+  key('ArrowLeft')
+  expect(go).not.toHaveBeenCalled()
+  key('ArrowRight')
+  expect(go).toHaveBeenCalledExactlyOnceWith(3, first, comparison)
+})

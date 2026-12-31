@@ -28,6 +28,9 @@ import { DefaultRowCard } from './DefaultRowCard'
 import { RowNode } from '@/components/preview/rows-render'
 import { RulesDialog } from '@/components/preview/rows-rules-dialog'
 import { pageParams, readComparison, readPosition, rowParams, ROWS_PAGE, type Comparison, type ImagePosition } from '@/lib/dataset-viewer'
+import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
+import { encodeSample, lastRowKey, readSample, sampleRows, type Sample } from '@/lib/sampling'
+import { RowNavigator } from './RowNavigator'
 import { DatasetViewer } from './DatasetViewer'
 
 interface RowsViewProps {
@@ -40,7 +43,7 @@ export function RowsView(props: RowsViewProps) {
   const loading = useCardImages()
   return (
     <CardImageContext.Provider value={loading.context}>
-      <RowsContent {...props} loading={loading} />
+      <RowsContent key={JSON.stringify([props.storage, props.fileKey])} {...props} loading={loading} />
     </CardImageContext.Provider>
   )
 }
@@ -123,12 +126,18 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     baseFor: locations.baseFor,
     onRepair: repair,
   } : undefined
+  const [navigatorOpen, setNavigatorOpen] = useState(false)
   const position = readPosition(searchParams)
   const { pageIndex, row: rowNumber } = position
   const navigate = useNavigate()
   const location = useLocation()
   const action = useNavigationType()
   const viewing = position.viewer && !!images
+  const rawSample = searchParams.get('sample')
+  const sample = readSample(rawSample)
+  const sequence = sample ? sampleRows(sample) : []
+  const cursor = sequence.indexOf(rowNumber ?? -1)
+  const sampling = cursor >= 0
   const queue = loading.context.queue
   useLayoutEffect(() => {
     if (viewing) {
@@ -140,18 +149,34 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     return () => cancelAnimationFrame(frame)
   }, [queue, viewing])
   const focusedRow = useRef<string | null>(null)
-  const lastViewed = useRef<{ path: string; row: number } | null>(null)
+  const lastViewed = useRef<{ path: string; row: number; sample: string | null } | null>(null)
+  const historyKey = lastRowKey(storage, fileKey)
+  const [resume] = useState(() => {
+    try { return Number(localStorage.getItem(historyKey)) || null } catch { return null }
+  })
+  function visit(n: number, next?: Sample) {
+    setNavigatorOpen(false)
+    const params = rowParams(searchParams, n, viewing ? position : undefined,
+      images && viewing ? readComparison(searchParams, images.fields) : undefined)
+    if (next) params.set('sample', encodeSample(next))
+    else params.delete('sample')
+    setSearchParams(params, { replace: true, state: location.state })
+  }
   const setPageIndex = useCallback(
     (next: number | ((prev: number) => number)) => {
-      setSearchParams((params) => pageParams(params,
-        typeof next === 'function' ? next(readPosition(params).pageIndex) : next,
-      ), { replace: true })
+      setSearchParams((params) => {
+        const result = pageParams(params, typeof next === 'function' ? next(readPosition(params).pageIndex) : next)
+        result.delete('sample')
+        return result
+      }, { replace: true })
     }, [setSearchParams],
   )
 
   function showImage(number: number, image: ImagePosition, comparison?: Comparison) {
     // Only opening the viewer adds history. Replacing within it keeps Back predictable.
-    setSearchParams(rowParams(searchParams, number, image, comparison), {
+    const params = rowParams(searchParams, number, image, comparison)
+    if (!sequence.includes(number)) params.delete('sample')
+    setSearchParams(params, {
       replace: viewing,
       state: viewing ? location.state : { fromCards: true },
       flushSync: true,
@@ -216,7 +241,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   // for streaming sources the static `totalRows` may still be `null`.
   const queryClient = useQueryClient()
   useEffect(() => {
-    if (!pageSettled) return
+    if (!pageSettled || sampling) return
     if (!rowsQuery.data?.page.hasMore) return
     const next = pageIndex + 1
     void queryClient.prefetchQuery({
@@ -232,6 +257,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     })
   }, [
     queryClient,
+    sampling,
     source,
     storage,
     fileKey,
@@ -298,16 +324,30 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   // Ignore previous-page placeholders while crossing a page boundary.
   const activeRow = rowNumber && renderedPageIndex === pageIndex
     ? rows[(rowNumber - 1) % ROWS_PAGE] : undefined
+  const pageStart = renderedPageIndex * ROWS_PAGE + 1
+  const nextNumber = sampling ? sequence[cursor + 1] : (rowNumber ?? 0) + 1
+  useGlobalShortcut('g', e => {
+    if (!viewing && document.querySelector('[role=dialog]')) return
+    e.preventDefault()
+    setNavigatorOpen(true)
+  }, { active: !navigatorOpen && pageSettled && !!rows.length })
+  useEffect(() => {
+    if (!pageSettled || !rows.length || (!activeRow && pageStart === 1)) return
+    try { localStorage.setItem(historyKey, String(activeRow && rowNumber ? rowNumber : pageStart)) } catch { /* optional */ }
+  }, [pageSettled, rows.length, activeRow, pageStart, rowNumber, historyKey])
   useEffect(() => {
     if (!rowNumber || viewing) focusedRow.current = null
     if (viewing && rowNumber) {
-      lastViewed.current = { path: location.pathname, row: rowNumber }
+      lastViewed.current = { path: location.pathname, row: rowNumber, sample: rawSample }
       return
     }
     const previous = lastViewed.current
     lastViewed.current = null
-    if (previous?.path === location.pathname && action === 'POP' && previous.row !== rowNumber) {
-      setSearchParams(rowParams(searchParams, previous.row), { replace: true })
+    if (previous?.path === location.pathname && action === 'POP' && (previous.row !== rowNumber || previous.sample !== rawSample)) {
+      const params = rowParams(searchParams, previous.row)
+      if (previous.sample) params.set('sample', previous.sample)
+      else params.delete('sample')
+      setSearchParams(params, { replace: true })
       return
     }
     if (!activeRow || !rowNumber) return
@@ -319,7 +359,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     card.scrollIntoView({ block: 'center' })
     card.focus({ preventScroll: true })
     card.animate?.([{ outline: '2px solid currentColor' }, { outline: '2px solid transparent' }], 1500)
-  }, [viewing, rowNumber, activeRow, location.pathname, action, searchParams, setSearchParams])
+  }, [viewing, rawSample, rowNumber, activeRow, location.pathname, action, searchParams, setSearchParams])
 
   // Snap-back fallback for an URL ?page= that overshoots the actual data
   // (shared link, bookmark, or a streaming source whose stream resolved
@@ -392,6 +432,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             />
           )}
           <div className="flex flex-wrap items-center gap-1.5">
+            <Button size="sm" variant="outline" title="Navigate records and check images (G)"
+              disabled={!pageSettled || !rows.length} onClick={() => setNavigatorOpen(true)}>Navigate</Button>
             <ViewPresets key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
               columns={fieldNames} pageReady={pageSettled} storages={storagesData?.storages} />
             <CardControls view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
@@ -417,6 +459,12 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         </div>
       </div>
 
+      {sampling && sample && <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span>Sample {cursor + 1} / {sequence.length} · #{rowNumber}</span>
+        <Button size="xs" variant="outline" disabled={!pageSettled || cursor === 0} onClick={() => visit(sequence[cursor - 1], sample)}>Previous sample</Button>
+        <Button size="xs" variant="outline" disabled={!pageSettled || cursor + 1 === sequence.length} onClick={() => visit(sequence[cursor + 1], sample)}>Next sample</Button>
+        <Button size="xs" variant="ghost" onClick={() => visit(sequence[cursor])}>End sample</Button>
+      </div>}
       <ImageRetryBanner count={loading.count} retryAll={loading.retryAll} />
       {rawImages !== null && (!savedImages || locations?.problem) && (
         <Alert variant="destructive">
@@ -502,10 +550,16 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
 
       {viewing && rowNumber && images && (
         <DatasetViewer number={rowNumber} total={totalRows} row={activeRow} images={images}
-          nextRow={activeRow && rows[(rowNumber - 1) % ROWS_PAGE + 1]}
+          navigationOpen={navigatorOpen} navigate={() => setNavigatorOpen(true)}
+          sample={sampling ? { sequence, cursor } : undefined}
+          nextRow={activeRow && nextNumber ? rows[nextNumber - pageStart] : undefined}
           preferred={position} comparison={readComparison(searchParams, images.fields)} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
           error={errorMessage} retry={retry} go={showImage} close={closeViewer} />
       )}
+      {navigatorOpen && pageSettled && !!rows.length && <RowNavigator
+        previous={resume} pageStart={pageStart} current={rowNumber ?? pageStart} rows={rows}
+        sample={sampling ? sample : null} images={images} source={source} total={totalRows}
+        visit={visit} close={() => setNavigatorOpen(false)} />}
       {setup && (
         <ImageSetupDialog
           fileKey={fileKey}
