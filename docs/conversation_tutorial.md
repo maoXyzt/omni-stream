@@ -1,32 +1,28 @@
-# 在卡片中查看多模态对话和嵌套字段
+# 在对话中查看图片和评分
 
-这个示例用三条记录演示如何检查一段图文对话、核对 ShareGPT 的图片位置和比较两个候选答案。只需配置一次图片字段。
+第一条对话中，用户给出两张图片，助手描述颜色变化。卡片下方的评分来自嵌套字段 `metadata.score`。
 
-## 1. 打开示例
+![对话中的两张图片及评分 0.95](images/conversation.png)
 
-将 [conversations.jsonl](examples/image-compare/conversations.jsonl)、[source.svg](examples/image-compare/source.svg) 和 [result.svg](examples/image-compare/result.svg) 放在同一存储的同一目录。已有仓库的用户可直接打开 `docs/examples/image-compare/conversations.jsonl`。
+## 试一试
 
-点击 **Browse as cards**，在布局工具栏选对话气泡图标 **conversation layout**。当前页包含常见对话字段时，图标会高亮提示。查看器按记录识别格式，普通记录仍按常规卡片显示。切换布局不修改原始数据。
+1. 按[示例入口](examples/README.md)启动服务，打开 `conversations.jsonl` → **Browse as cards**。
+2. 点击布局栏的对话气泡图标 **conversation layout**。
+3. 点 **Images**，确认已选中 `image` 和 `↳ messages[].content[].image_url`，点 **Apply**。
+4. 点 **Fields** → **Clear**，搜索 `score`，勾选 `metadata` 下的 `score`，点 **Apply**。
+5. 核对第 1 条有青绿色和黄色两个圆，评分为 **0.95**。向下滚动查看另外两种格式。
 
-## 2. 配置两种图片来源
+| 记录 | 对话格式 | 观察重点 |
+| --- | --- | --- |
+| 第 1 条 | OpenAI Messages | 点击黄色圆形再点 **Compare**，可对比两张图。序号为 4 和 2，因为文本块也占数组位置 |
+| 第 2 条 | ShareGPT | 图片替换了提问中的 `<image>` 占位符 |
+| 第 3 条 | 偏好对比 | **Chosen** 和 **Rejected** 在宽屏并排、窄屏上下排列 |
 
-点击 **Images**。保留当前 Storage 和空的 Image root，确认选中以下两项，然后点击 **Apply**。
+<details>
+<summary>找不到嵌套图片字段？</summary>
 
-- `image` 是第二条记录的顶层图片字段。
-- `↳ messages[].content[].image_url` 是第一条记录的嵌套字段。若未自动选中，在 **Nested fields** 展开 `messages[]` 和 `content[]`，勾选 `image_url`。示例使用带 `url` 的对象，选中父项即可。
+在 **Images → Nested fields** 中展开 `messages[]` → `content[]`，勾选 `image_url` 即可，无需再选子项 `url`。`↳` 表示嵌套字段，`[]` 表示按顺序展开数组。顶层字段名中的点号保留原义。
 
-`↳` 标记嵌套选择，`[]` 按原顺序展开数组。顶层名称中的点号仍按字面含义处理。不同来源可在 **Field settings** 中独立指定 Storage 和 Image root。外部 HTTP(S) 图片仍需点击确认。
+字段树从当前页取样，最多显示 300 个嵌套字段、深入 8 层，每个数组取前 24 项发现字段。实际展开每一步最多保留 4,096 个值。可以翻到包含目标字段的页面再配置，或用 **Raw JSON** 核对结构。
 
-## 3. 添加评分并核对结果
-
-打开 **Fields**，点击 **Clear**，搜索 `score`，选中 `metadata` 下的 `score`，点击 **Apply**。评分显示在每条对话下方。
-
-![对话中的两张图片及嵌套评分](images/conversation.png)
-
-- 第一条是 OpenAI 风格的 `messages`。System 给出要求，User 的 Before 和 After 分别对应青绿色和黄色圆，Assistant 说明颜色变化。下方评分为 0.95。
-- 第二条是 ShareGPT 风格的 `conversations`。Human 和 GPT 显示为 User 和 Assistant。配置好的 `image` 或 `images` 图片按顺序替换 `<image>` 占位符。
-- 第三条的 `prompt` 下面显示 **Chosen** 和 **Rejected**。宽屏并排，窄屏上下排列。候选答案可为字符串或消息列表。
-
-点击第一条中的黄色圆，选择 **Compare**。两张图片的序号是 4 和 2，文本块也占据原数组位置。点击 **Copy image link**，在新标签页打开即可核对布局、嵌套选择和对比位置。要给其他文件复用设置，打开 **Views** 保存预设。
-
-字段树从当前页样本生成，最多显示 300 个嵌套字段，最多深入 8 层，每个数组取前 24 项做发现。实际展开每一步最多保留 4,096 个值。若某个字段未出现，可以翻到包含该字段的页面再配置。用 **Raw JSON** 核对未识别的结构或原始数组顺序。
+</details>

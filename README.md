@@ -26,7 +26,7 @@ Open **[http://127.0.0.1:28080/](http://127.0.0.1:28080/)** and click a filename
 | --- | --- |
 | Browse images and videos | Switch to grid view. Video supports range requests and optional FFmpeg playback. |
 | Read text and code | Click a JSON, Markdown, or source file for syntax highlighting. [HTML preview](docs/html_preview.md) switches between source and rendered content. |
-| Inspect tables and datasets | Open Parquet, CSV, or TSV files as tables. Click **Browse as cards** to [customize the layout of each row](docs/parquet_rows_view_user_guide.md). Try [comparing images and masks](docs/image_compare_tutorial.md) with two sample records. |
+| Inspect tables and datasets | Open Parquet, CSV, or TSV files as tables. Click **Browse as cards** to [customize the layout of each row](docs/parquet_rows_view_user_guide.md). Try the [dataset examples](docs/examples/README.md) for image comparison, sampling and conversations. |
 | Analyze data | Install the relevant plugin to [select Lance columns](docs/lance_preview.md), or enable authentication and [use DuckDB to query Parquet and convert CSV or JSONL](docs/edit_features_guide.md). |
 | Explore models and point clouds | Rotate and zoom GLB, GLTF, OBJ, PLY, STL, PCD, and FBX files, or inspect NPY / NPZ arrays and sampled point clouds. |
 | Inspect model weights | [Safetensors preview](docs/safetensors_preview.md) reads only the header to show tensor names, shapes, types, and sizes. |
