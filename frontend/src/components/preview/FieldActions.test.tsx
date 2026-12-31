@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { FieldTree } from './FieldTree'
 import { DefaultRowCard } from './DefaultRowCard'
 
 it('hides only the requested field when automatic selection is collapsed', async () => {
@@ -51,6 +52,28 @@ it('expands nested fields on demand and pages long arrays without loading URLs',
     act(() => details.querySelector('button')!.click())
     expect(details.textContent).toContain('21.jpg')
     expect(container.querySelector('img')).toBeNull()
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it('reuses the object keys across batches and refreshes them for a new record', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const ownKeys = vi.fn(Reflect.ownKeys)
+  const value = new Proxy<Record<string, number>>(Object.fromEntries(Array.from({ length: 21 }, (_, i) => ['field' + i, i])), { ownKeys })
+  try {
+    act(() => root.render(<FieldTree value={value} />))
+    expect(container.textContent).not.toContain('field20')
+    const calls = ownKeys.mock.calls.length
+    act(() => container.querySelector('button')!.click())
+    expect(container.textContent).toContain('field20')
+    expect(ownKeys).toHaveBeenCalledTimes(calls)
+    act(() => root.render(<FieldTree value={{ different: true }} />))
+    expect(container.textContent).toContain('different')
+    expect(container.textContent).not.toContain('field20')
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { formatCell } from '@/lib/parquet'
 import { isRecord } from '@/lib/nested-fields'
 
@@ -9,7 +9,7 @@ const batch = 20
 // contain thousands of entries, so never enumerate array keys up front.
 export function FieldTree({ value }: { value: Group }) {
   const [limit, setLimit] = useState(batch)
-  const names = Array.isArray(value) ? [] : Object.keys(value)
+  const names = useMemo(() => Array.isArray(value) ? [] : Object.keys(value), [value])
   const count = Array.isArray(value) ? value.length : names.length
   return (
     <div className="space-y-0.5 border-l pl-2 text-xs">
