@@ -1,3 +1,6 @@
+import { fieldValue } from '@/lib/nested-fields'
+import { conversation } from '@/lib/conversation'
+import { Conversation } from './Conversation'
 import { type CSSProperties, type ReactNode, useState } from 'react'
 import { formatCell, formatCellExpanded } from '@/lib/parquet'
 import { inferWidget } from '@/lib/row-defaults'
@@ -22,8 +25,10 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
   onRepair?: RepairImage
 }) {
   const [expanded, setExpanded] = useState(false)
+  const parsed = view.layout === 'conversation' ? conversation(row) : null
+  const chat = parsed?.found
   const auto = view.fields === null
-  const keys = view.fields ?? (children ? [] : rankFields(Object.keys(row), images?.fields))
+  const keys = view.fields ?? (children || chat ? [] : rankFields(Object.keys(row), images?.fields))
   const limit = fieldLimits[view.layout]
   const compact = view.layout === 'compact'
   const grid = view.layout === 'grid'
@@ -33,22 +38,25 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
   return (
     <article id={'dataset-row-' + (index + 1)} tabIndex={-1} className={cn('@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
       <RowActions row={row} index={index} images={images} />
+      {chat && <div className="mt-1 pb-1" style={{ '--media-height': height[view.size] } as CSSProperties}>
+        <Conversation parsed={parsed} row={row} images={images} onOpen={onOpen} />
+      </div>}
       <div className={cn('mt-1 flex min-w-0 items-start', compact ? 'gap-2' : 'gap-3',
         grid ? 'flex-col' : compact ? 'flex-col @[24rem]:flex-row' : 'flex-col @[36rem]:flex-row')}>
-        {images && (
+        {images && !chat && (
           <div style={{ '--media-width': width[view.size], '--media-height': height[view.size] } as CSSProperties}
             className={cn('w-full min-w-0 shrink-0', !grid && hasContent &&
               (compact ? '@[24rem]:w-[min(30%,var(--media-width))]' : '@[36rem]:w-[min(35%,var(--media-width))]'))}>
             <CardImages compact={compact} onOpen={onOpen} row={row} settings={images} />
           </div>
         )}
-        {(hasContent || !images) && (
+        {(hasContent || (!chat && !images)) && (
           <div className="w-full min-w-0 flex-1">
             <dl className={cn('grid gap-x-3',
               grid ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]',
               compact ? 'gap-y-0.5' : 'gap-y-2')}>
               {(expanded || !auto ? keys : keys.slice(0, limit)).map((name) => (
-                <Field key={name} name={name} value={Object.hasOwn(row, name) ? row[name] : undefined}
+                <Field key={name} name={name} value={fieldValue(row, name)}
                   ctx={ctx} onRepair={onRepair} compact={compact} />
               ))}
             </dl>

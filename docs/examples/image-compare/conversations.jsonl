@@ -1,0 +1,3 @@
+{"id":"openai","metadata":{"score":0.95},"messages":[{"role":"system","content":"Describe the color change."},{"role":"user","content":[{"type":"text","text":"Before"},{"type":"image_url","image_url":{"url":"source.svg"}},{"type":"text","text":"After"},{"type":"image_url","image_url":{"url":"result.svg"}}]},{"role":"assistant","content":"The teal circle turns yellow."}]}
+{"id":"sharegpt","metadata":{"score":0.8},"image":"source.svg","conversations":[{"from":"human","value":"<image> What shape is this?"},{"from":"gpt","value":"A circle."}]}
+{"id":"pair","metadata":{"score":1},"prompt":"Which direction did the mask move?","chosen":"Right by 80 pixels.","rejected":"Left by 80 pixels."}

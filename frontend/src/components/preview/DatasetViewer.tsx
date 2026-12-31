@@ -1,3 +1,4 @@
+import { fieldValue } from '@/lib/nested-fields'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Lock, LockOpen, Minimize, Columns2, Link2, PanelRight, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -211,7 +212,7 @@ function ViewerImage({ image, base, nextRow, warmed, onWarm, immersive, initialV
   const [loaded, setLoaded] = useState(false)
   const [initialWarm] = useState(warmed)
   const thumbnail = smallThumbnail(base, image.path, sizes)
-  const value = nextRow?.[image.field]
+  const value = nextRow && fieldValue(nextRow, image.field)
   const path = cellValueToPath(Array.isArray(value) ? value[image.index - 1] : image.index === 1 ? value : null)
   const next = smallThumbnail(base, path ?? undefined, sizes)
   useEffect(() => {
@@ -292,7 +293,7 @@ function RecordDetails({ row, fields }: { row: RecordData; fields: string[] }) {
           <div key={key}>
             <dt className="text-xs font-medium text-muted-foreground">{key || '(unnamed)'}</dt>
             <dd className="mt-0.5 text-sm whitespace-pre-wrap">
-              <DetailValue value={Object.hasOwn(row, key) ? row[key] : null} />
+              <DetailValue value={fieldValue(row, key)} />
             </dd>
           </div>
         ))}

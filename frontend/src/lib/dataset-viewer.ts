@@ -1,3 +1,4 @@
+import { fieldValue } from './nested-fields'
 import { cellValueToPath } from './rows-paths'
 
 export const ROWS_PAGE = 20
@@ -100,8 +101,7 @@ export function collectImages(row: Record<string, unknown>, fields: string[], li
   const items: DatasetImage[] = []
   let count = 0
   for (const field of fields) {
-    if (!Object.hasOwn(row, field)) continue
-    const value = row[field]
+    const value = fieldValue(row, field)
     const values = Array.isArray(value) ? value : [value]
     for (let i = 0; i < values.length; i++) {
       const path = cellValueToPath(values[i])

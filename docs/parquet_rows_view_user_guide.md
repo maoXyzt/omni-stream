@@ -44,6 +44,10 @@ Rows View 将 Parquet、CSV、TSV、JSONL 或 JSON 对象数组中的每一行�
 - 在字段设置中用 **Browse** 选择该字段的目录，核对 **Resolved path** 后点 **Apply**。同一字段的数组图片共用这项设置，调整字段顺序不会改变对应关系。
 - **Views** 和分享链接都会保留字段设置。原有视图和链接仍可使用。某个存储不可用时，其他字段仍可预览，点击 **Configure image root** 可修复出错的字段。
 
+## 对话与嵌套字段
+
+**Fields** 和 **Images** 中的 **Nested fields** 支持展开对象和数组，搜索字段名即可定位子项。用对话气泡布局查看 OpenAI Messages、ShareGPT 对话和 Chosen / Rejected 回答。参考[多模态对话教程](conversation_tutorial.md)，用三条样本练习配置、对比和分享。
+
 ## 调整布局与字段
 
 - **List** 适合核对图文。宽屏左图右文，窄屏上下排列。**Grid** 适合查看多条图片记录，**Compact** 适合快速扫读元数据。用 **S / M / L** 调整缩略图大小和网格列宽。缩略图按比例完整显示，点击可查看原图。
