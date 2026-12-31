@@ -23,20 +23,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function Page({ columns, ready }: { columns: string[]; ready: boolean }) {
+function Page({ columns, ready, roster }: { columns: string[]; ready: boolean; roster: boolean }) {
   const [params, setParams] = useSearchParams()
   return <>
-    <ViewPresets storage="data" file="a/test.jsonl" columns={columns} ready={ready} />
+    <ViewPresets storage="data" file="a/test.jsonl" columns={columns} pageReady={ready} storages={roster ? [] : undefined} />
     <button id="clear" onClick={() => setParams({})}>Clear</button>
     <output>{params.toString()}</output>
   </>
 }
 
-async function render(search = '', columns = ['caption'], ready = true) {
+async function render(search = '', columns = ['caption'], ready = true, roster = true) {
   await act(async () => root.render(
     <StrictMode>
       <MemoryRouter initialEntries={['/r/data/a/test.jsonl' + search]}>
-        <Page columns={columns} ready={ready} />
+        <Page columns={columns} ready={ready} roster={roster} />
       </MemoryRouter>
     </StrictMode>,
   ))
@@ -69,4 +69,18 @@ it('updates suggestions from other tabs without overriding the explicit view', a
   })
   expect(container.querySelector('[aria-label="1 recommended"]')).toBeNull()
   expect(container.querySelector('output')!.textContent).toBe('layout=grid')
+})
+
+it('preserves explicit settings in browsers without URLSearchParams.size', async () => {
+  const getter = vi.spyOn(URLSearchParams.prototype, 'size', 'get').mockReturnValue(undefined as unknown as number)
+  try {
+    expect((await render('?layout=grid&row=21')).toString()).toBe('layout=grid&row=21')
+  } finally {
+    getter.mockRestore()
+  }
+})
+
+it('applies the folder view after an initially unavailable roster becomes ready', async () => {
+  expect((await render('', ['caption'], true, false)).toString()).toBe('')
+  expect(snapshotOf(await render())).toEqual(snapshot)
 })

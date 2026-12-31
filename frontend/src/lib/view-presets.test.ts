@@ -66,3 +66,9 @@ it('checks storage overrides inside nested rules before recommending a view', ()
   expect(matchView(view, ['photo'], ['data']).unavailable).toBe('archive')
   expect(matchView(view, ['photo'], ['archive']).recommended).toBe(true)
 })
+
+it('normalizes nested shorthand selectors before walking rule storages', () => {
+  const rules = parseRules([['prompt']]).rules
+  expect(rules).toEqual([{ kind: 'flow', children: [{ from: 'prompt' }] }])
+  expect(matchView({ ...defaultView, images: null, rules }, ['prompt']).recommended).toBe(true)
+})

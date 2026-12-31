@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react'
 import { parseViews, serializeViews, viewsKey, type SavedView } from '@/lib/view-presets'
 
 function read() {
+  let raw: string | null = null
   try {
-    const raw = localStorage.getItem(viewsKey)
+    raw = localStorage.getItem(viewsKey)
     return { raw, views: parseViews(raw), error: '' }
   } catch {
-    return { raw: null, views: [], error: 'Could not read saved views in this browser.' }
+    // Keep the exact value for the cross-tab check, even after a parse error.
+    const error = raw === null ? 'Could not read saved views in this browser.'
+      : 'Saved views are damaged. Saving a new view will replace the unreadable data.'
+    return { raw, views: [], error }
   }
 }
 

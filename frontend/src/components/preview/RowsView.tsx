@@ -381,7 +381,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
           )}
           <div className="flex flex-wrap items-center gap-1.5">
             <ViewPresets key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
-              columns={fieldNames} ready={pageSettled && !storagesIsPending} storages={storagesData?.storages} />
+              columns={fieldNames} pageReady={pageSettled} storages={storagesData?.storages} />
             <CardControls view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
               onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
             <Button variant="outline" size="sm" onClick={() => setSetup({})}

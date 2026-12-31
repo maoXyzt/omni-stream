@@ -15,7 +15,7 @@ interface Props {
   storage: string
   file: string
   columns: string[]
-  ready: boolean
+  pageReady: boolean
   storages?: StorageDescriptor[]
 }
 
@@ -29,7 +29,9 @@ function summary(view: Snapshot) {
   ].filter(Boolean).join(' · ')
 }
 
-export function ViewPresets({ storage, file, columns, ready, storages }: Props) {
+export function ViewPresets({ storage, file, columns, pageReady, storages }: Props) {
+  // A failed initial request has no roster. A failed refresh can still use cached data.
+  const ready = pageReady && storages !== undefined
   const [params, setParams] = useSearchParams()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -54,7 +56,7 @@ export function ViewPresets({ storage, file, columns, ready, storages }: Props) 
   useEffect(() => {
     // Opening an explicit link (including a page or row link) always wins.
     // Clearing the last control later must not re-apply the folder default.
-    if (params.size) {
+    if (params.toString()) {
       phase.current = 'editing'
       return
     }
