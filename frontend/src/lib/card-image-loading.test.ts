@@ -53,3 +53,21 @@ it('does not start stale requests when a page unmounts', async () => {
   await Promise.resolve()
   expect(started).toEqual([0])
 })
+
+it('pauses scheduled and newly queued cards without restarting active images', async () => {
+  const queue = new ImageQueue(1)
+  const starts: string[] = []
+  const add = (name: string) => queue.add(() => starts.push(name), () => true)
+  const finish = add('active')
+  await Promise.resolve()
+  const remove = add('old page')
+  finish()
+  queue.setPaused(true)
+  remove()
+  add('new page')
+  await Promise.resolve()
+  expect(starts).toEqual(['active'])
+  queue.setPaused(false)
+  await Promise.resolve()
+  expect(starts).toEqual(['active', 'new page'])
+})

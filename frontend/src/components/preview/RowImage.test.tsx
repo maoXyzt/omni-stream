@@ -73,6 +73,7 @@ it('aborts stalled originals, admits the next card and retries only failures', a
   expect(images[0].hasAttribute('src')).toBe(false)
   expect(images[6].getAttribute('src')).toBe('/original/train/6.svg')
   expect(container.textContent).toContain('6 images failed to load')
+  expect(container.textContent).toContain('Request timed out')
   await act(async () => { images[6].dispatchEvent(new Event('load')) })
   await act(async () => container.querySelector('button')!.click())
   expect(container.querySelector('[role=status]')).toBeNull()

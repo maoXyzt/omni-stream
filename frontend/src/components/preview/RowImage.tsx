@@ -7,6 +7,7 @@ import { cardImageSource, defaultWidths, type Resolved } from '@/lib/card-image-
 import { copyText } from '@/lib/clipboard'
 import { basenameOf, extensionOf } from '@/lib/path'
 import { cn } from '@/lib/utils'
+import { ImageDiagnostic } from './ImageDiagnostic'
 import { MediaFrame } from './widget-shared'
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
   onOpen: () => void
 }
 
-type Status = { failed: true; thumbnail: boolean } | { failed: false; dimensions?: string }
+type Status = { failed: true; thumbnail: boolean; src: string; timedOut: boolean } | { failed: false; dimensions?: string }
 
 export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen }: Props) {
   const context = useContext(CardImageContext)
@@ -27,12 +28,13 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
   const ref = useRef<HTMLImageElement>(null)
   const sizes = context?.sizes === undefined ? defaultWidths : context.sizes
   const { key, url, rendered } = image
-  const queue = framed ? context?.queue : undefined
+  const cardQueue = context?.queue
 
   useEffect(() => {
     const img = ref.current
     if (!img || !sizes) return
     const root = img.closest('[data-rows-scroll]')
+    const queue = framed || root ? cardQueue : undefined
     let deadline: number | undefined
     let disposed = false
     let resize: ResizeObserver | undefined
@@ -53,7 +55,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
     const start = () => {
       started = true
       const source = sourceForTile()
-      const finish = (failed: boolean) => {
+      const finish = (failed: boolean, timedOut = false) => {
         if (done || disposed) return
         done = true
         window.clearTimeout(deadline)
@@ -72,7 +74,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
         release?.()
         const natural = !source.thumbnail && img.naturalWidth && img.naturalHeight
           ? img.naturalWidth + ' × ' + img.naturalHeight : undefined
-        setStatus(failed ? { failed, thumbnail: source.thumbnail } : { failed, dimensions: natural })
+        setStatus(failed ? { failed, thumbnail: source.thumbnail, src: source.src, timedOut } : { failed, dimensions: natural })
       }
       img.onload = () => finish(false)
       img.onerror = () => finish(true)
@@ -84,7 +86,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
         // admission, including stalled response bodies, but leave the viewer alone.
         deadline = window.setTimeout(() => {
           img.removeAttribute('src')
-          finish(true)
+          finish(true, true)
         }, 60_000)
       }
       img.src = source.src
@@ -95,7 +97,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
       else start()
     }
 
-    if (framed && typeof IntersectionObserver !== 'undefined') {
+    if ((framed || queue) && typeof IntersectionObserver !== 'undefined') {
       observer = new IntersectionObserver((entries) => {
         const entry = entries[entries.length - 1]
         if (started || disposed) return
@@ -117,7 +119,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
       if (!done) img.removeAttribute('src')
       release?.()
     }
-  }, [attempt, framed, key, queue, rendered, sizes, storage, url])
+  }, [attempt, framed, key, cardQueue, rendered, sizes, storage, url])
 
   const retry = useCallback(() => {
     setStatus(null)
@@ -138,6 +140,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
           <span className="sr-only">{status.thumbnail ? 'Thumbnail unavailable' : 'Image unavailable'}</span>
           <span className="truncate font-mono">{basenameOf(rendered)}</span>
         </span>
+        <ImageDiagnostic src={status.src} timedOut={status.timedOut} />
         <div className="flex max-w-full flex-wrap justify-center">
           <Button size="icon-xs" variant="ghost" title="Retry image" aria-label="Retry image" onClick={retry}><RotateCw /></Button>
           <Button size="icon-xs" variant="ghost" title="Copy image path" aria-label="Copy image path" onClick={async () => {

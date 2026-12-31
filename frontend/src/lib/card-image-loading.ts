@@ -32,11 +32,17 @@ export class ImageQueue {
   private pending = new Map<() => void, () => boolean>()
   private active = new Set<() => void>()
 
+  private paused = false
   private scheduled = false
   private readonly limit: number
 
   constructor(limit = 6) {
     this.limit = limit
+  }
+
+  setPaused(paused: boolean) {
+    this.paused = paused
+    if (!paused) this.schedule()
   }
 
   add(start: () => void, visible: () => boolean) {
@@ -60,7 +66,7 @@ export class ImageQueue {
   }
 
   private drain() {
-    while (this.active.size < this.limit && this.pending.size) {
+    while (!this.paused && this.active.size < this.limit && this.pending.size) {
       const jobs = [...this.pending]
       const [start] = jobs.find(([, visible]) => visible()) ?? jobs[0]
       this.pending.delete(start)

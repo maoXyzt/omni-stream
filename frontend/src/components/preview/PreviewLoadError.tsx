@@ -7,12 +7,13 @@ export const OBJECT_READ_PERMISSION_HINT =
   'For S3, s3:ListBucket only lists object names; previewing requires s3:GetObject (and kms:Decrypt for SSE-KMS).'
 
 interface Props {
+  children?: React.ReactNode
   kind: 'image' | 'video' | 'audio'
   onRetry?: () => void
   className?: string
 }
 
-export function PreviewLoadError({ kind, onRetry, className }: Props) {
+export function PreviewLoadError({ kind, onRetry, className, children }: Props) {
   return (
     <div
       role="alert"
@@ -24,9 +25,9 @@ export function PreviewLoadError({ kind, onRetry, className }: Props) {
       <p className="text-sm font-medium text-destructive">
         Failed to load {kind}.
       </p>
-      <p className="max-w-lg text-xs text-muted-foreground">
+      {children ?? <p className="max-w-lg text-xs text-muted-foreground">
         {OBJECT_READ_PERMISSION_HINT}
-      </p>
+      </p>}
       {onRetry && (
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           <RotateCw className="size-4" />

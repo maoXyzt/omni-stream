@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Images, Loader2, RotateCw, Settings2 } from 'lucide-react'
@@ -129,6 +129,16 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const location = useLocation()
   const action = useNavigationType()
   const viewing = position.viewer && !!images
+  const queue = loading.context.queue
+  useLayoutEffect(() => {
+    if (viewing) {
+      queue.setPaused(true)
+      return
+    }
+    // Let the restored card scroll into view before admitting queued work.
+    const frame = requestAnimationFrame(() => queue.setPaused(false))
+    return () => cancelAnimationFrame(frame)
+  }, [queue, viewing])
   const focusedRow = useRef<string | null>(null)
   const lastViewed = useRef<{ path: string; row: number } | null>(null)
   const setPageIndex = useCallback(
@@ -492,6 +502,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
 
       {viewing && rowNumber && images && (
         <DatasetViewer number={rowNumber} total={totalRows} row={activeRow} images={images}
+          nextRow={activeRow && rows[(rowNumber - 1) % ROWS_PAGE + 1]}
           preferred={position} comparison={readComparison(searchParams, images.fields)} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
           error={errorMessage} retry={retry} go={showImage} close={closeViewer} />
       )}
