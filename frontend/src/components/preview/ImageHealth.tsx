@@ -32,6 +32,7 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
   const done = report.filter(c => c.result !== pending).length
   const retryable = failures.some(c => c.url)
   async function check(numbers?: number[]) {
+    run.current?.abort()
     const controller = new AbortController()
     run.current = controller
     const { signal } = controller

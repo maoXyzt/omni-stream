@@ -91,3 +91,10 @@ it('saves locked numeric zoom even before the first original loads', () => {
   tick(120)
   expect(original()?.closest('.cursor-grab')).toBeTruthy()
 })
+
+it('keeps a readable, non-interactive row title without a navigation callback', () => {
+  render(2)
+  const title = document.querySelector('[data-slot="dialog-title"]')!
+  expect(title.textContent).toContain('#2 / 30')
+  expect(title.querySelector('button')).toBeNull()
+})

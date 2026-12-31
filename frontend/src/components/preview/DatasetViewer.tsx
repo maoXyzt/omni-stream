@@ -116,9 +116,12 @@ export function DatasetViewer({ sample, navigationOpen, navigate, number, total,
           <Button size="icon-sm" variant="ghost" aria-label="Previous row" title="Previous row (←)"
             disabled={!row || !canBack} onClick={() => step(-1)}><ChevronLeft /></Button>
           <DialogTitle className="min-w-0 truncate text-sm tabular-nums" aria-live="polite" title={title}>
-            <button type="button" className="block max-w-full truncate hover:underline" onClick={navigate} title="Go to row (G)" disabled={!row}>
-              <span className="sr-only">Dataset viewer · Row </span>{title}
-            </button>
+            <span className="sr-only">Dataset viewer · Row </span>
+            {navigate ? (
+              <button type="button" className="block max-w-full truncate hover:underline" onClick={navigate} title="Go to row (G)" disabled={!row}>
+                {title}
+              </button>
+            ) : title}
           </DialogTitle>
           <Button size="icon-sm" variant="ghost" aria-label="Next row" title="Next row (→)"
             disabled={!row || !canNext} onClick={() => step(1)}><ChevronRight /></Button>
