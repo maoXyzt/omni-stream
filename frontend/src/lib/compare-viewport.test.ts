@@ -22,3 +22,12 @@ it('bounds actual-size pan independently and recenters when the next image fits'
   expect(pan(moved, 0, 0, { w: 0.8, h: 1 })).toEqual(actual)
   expect(zoomAt(actual, 0.5)).toEqual({ ...actual, zoom: 0.5 })
 })
+
+it('projects diagonal panning onto one real image and zooms from the visible position', () => {
+  const actual = { ...fit, actual: true }
+  const sizes = [{ w: 6, h: 0.5 }, { w: 0.5, h: 6 }]
+  expect(pan(actual, 2, 1, sizes)).toEqual({ ...actual, x: 2 })
+  expect(pan(actual, 1, 2, sizes)).toEqual({ ...actual, y: 2 })
+  const smaller = { w: 2, h: 1 }
+  expect(zoomAt({ ...actual, x: 1.5 }, 2, 0, 0, smaller).x).toBe(1)
+})

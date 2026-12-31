@@ -283,6 +283,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
 
   return (
     <div
+      data-image-viewport
       ref={containerRef}
       className="relative h-full w-full overflow-hidden rounded-md bg-muted/30"
     >

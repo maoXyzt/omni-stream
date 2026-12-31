@@ -27,6 +27,14 @@ function FileActions({ storage, file, url, image, side }: {
 }) {
   const { data } = useFileStat(file, storage.name)
   const path = absolutePathOf(storage, file) ?? storage.name + ':/' + file
+  const [, refresh] = useState(0)
+  useEffect(() => {
+    if (!image) return
+    const loaded = () => refresh(v => v + 1)
+    image.addEventListener('load', loaded)
+    if (image.complete) loaded()
+    return () => image.removeEventListener('load', loaded)
+  }, [image])
   const w = image?.naturalWidth
   const h = image?.naturalHeight
   return (
@@ -107,7 +115,7 @@ export function PixelInspector({ surface }: { surface: Surface }) {
       frame = requestAnimationFrame(() => {
         const labels: string[] = []
         for (const img of el!.querySelectorAll<HTMLImageElement>('img[data-original]')) {
-          const rect = img.closest('[data-panel]')?.getBoundingClientRect()
+          const rect = img.closest('[data-panel], [data-image-viewport]')?.getBoundingClientRect()
           if (rect && (e.clientX < rect.left || e.clientX >= rect.right || e.clientY < rect.top || e.clientY >= rect.bottom)) continue
           const point = imagePoint(img.getBoundingClientRect(), img.naturalWidth, img.naturalHeight,
             e.clientX, e.clientY, Number(img.dataset.rotation ?? 0))

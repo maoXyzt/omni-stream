@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { ArrowLeftRight, Columns2, Blend, Paintbrush, GalleryHorizontal, GripVertical, Image as ImageIcon, Layers, Loader2, Minus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
@@ -107,13 +107,7 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
   const [view, setView] = useState(initialView)
   useEffect(() => saveView(view), [view, saveView])
   const [sizes, setSizes] = useState([unit, unit])
-  // Bound each axis independently. A locked pan from a larger record
-  // must never move both images completely out of the new viewport.
-  const extent = useMemo(() => ({
-    w: Math.max(...sizes.map(size => size.w)),
-    h: Math.max(...sizes.map(size => size.h)),
-  }), [sizes])
-  const visible = pan(view, 0, 0, extent)
+  const visible = pan(view, 0, 0, sizes)
   const opacity = comparison.opacity ?? 50
   const color = comparison.color ?? '#ff3366'
   const mask = mode === 'mask'
@@ -153,7 +147,7 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
   }
 
   function zoom(factor: number) {
-    setView(old => zoomAt(old, factor, 0, 0, extent))
+    setView(old => zoomAt(old, factor, 0, 0, sizes))
   }
   useGlobalShortcut('=', e => { e.preventDefault(); zoom(1.25) })
   useGlobalShortcut('+', e => { e.preventDefault(); zoom(1.25) })
@@ -187,11 +181,11 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
       e.preventDefault()
       const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
       setView(old => zoomAt(old, factor, (e.clientX - rect.left) / rect.width - 0.5,
-        (e.clientY - rect.top) / rect.height - 0.5, extent))
+        (e.clientY - rect.top) / rect.height - 0.5, sizes))
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [stage, extent])
+  }, [stage, sizes])
 
   function start(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary || e.button !== 0 || (!view.actual && view.zoom === 1)) return
@@ -205,7 +199,7 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
     if (!prev || prev.id !== e.pointerId) return
     const dx = (e.clientX - prev.x) / prev.width
     const dy = (e.clientY - prev.y) / prev.height
-    setView(old => pan(pan(old, 0, 0, extent), dx, dy, extent))
+    setView(old => pan(pan(old, 0, 0, sizes), dx, dy, sizes))
     drag.current = { ...prev, x: e.clientX, y: e.clientY }
   }
   return (

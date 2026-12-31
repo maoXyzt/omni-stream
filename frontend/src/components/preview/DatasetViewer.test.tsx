@@ -75,3 +75,10 @@ it.each(['https://other.example/a.png', 'a.svg', ''])('never speculates on %s', 
   tick(500)
   expect(preloads).toHaveLength(0)
 })
+
+it('does not sample zoomed image pixels behind the details panel', () => {
+  render(1)
+  const image = original()!
+  expect(image.closest('[data-image-viewport]')).toBeTruthy()
+  expect(image.closest('[data-image-viewport]')!.textContent).not.toContain('Raw JSON')
+})

@@ -209,3 +209,17 @@ it('keeps zoom through the loading gap only when locked', async () => {
     vi.useRealTimers()
   }
 })
+
+it('keeps comparison zoom updates local to the stage', async () => {
+  const resolve = vi.spyOn(images, 'baseFor')
+  try {
+    await render('split')
+    resolve.mockClear()
+    key('+')
+    key('+')
+    expect(document.querySelector('img')!.style.transform).toContain('scale(1.5625)')
+    expect(resolve).not.toHaveBeenCalled()
+  } finally {
+    resolve.mockRestore()
+  }
+})

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Lock, LockOpen, Minimize, Columns2, Link2, PanelRight, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { thumbUrl } from '@/api/storage'
@@ -9,7 +9,7 @@ import { CardImageContext } from '@/hooks/use-card-images'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 import { fieldLimits, rankFields, rowJson } from '@/lib/card-view'
 import { copyText } from '@/lib/clipboard'
-import { fit } from '@/lib/compare-viewport'
+import { fit, type Viewport } from '@/lib/compare-viewport'
 import { collectImages, sameImage, imageOffset, shareUrl, type Comparison, type DatasetImage, type ImagePosition } from '@/lib/dataset-viewer'
 import { resolveImage, type ImageBase } from '@/lib/image-setup'
 import { formatCellExpanded } from '@/lib/parquet'
@@ -45,8 +45,12 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
   const [inspect, setInspect] = useState(false)
   const [immersive, setImmersive] = useState(false)
   const [locked, setLocked] = useState(false)
-  const [singleView, saveSingle] = useState<SingleView>()
-  const [compareView, saveCompare] = useState(fit)
+  // Pointer and scroll events update only the active stage. Snapshot both
+  // viewports when navigation settles, before mounting the next stage.
+  const single = useRef<SingleView | undefined>(undefined)
+  const compare = useRef(fit)
+  const saveSingle = useCallback((view: SingleView) => { single.current = view }, [])
+  const saveCompare = useCallback((view: Viewport) => { compare.current = view }, [])
   const [singleDetails, setSingleDetails] = useState(true)
   const [compareDetails, setCompareDetails] = useState(false)
   const details = comparison ? compareDetails : singleDetails
@@ -57,11 +61,11 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
   // Update navigation and the share URL immediately, but avoid starting
   // image and stat requests for every record during key repeat.
   const selection = JSON.stringify([number, preferred.field, preferred.index, comparison?.second.field, comparison?.second.index])
-  const [settled, setSettled] = useState(selection)
-  const ready = selection === settled
+  const [settled, setSettled] = useState<{ selection: string; single?: SingleView; compare: Viewport }>({ selection, compare: fit })
+  const ready = selection === settled.selection
   useEffect(() => {
     if (ready) return
-    const timer = window.setTimeout(() => setSettled(selection), 100)
+    const timer = window.setTimeout(() => setSettled({ selection, single: single.current, compare: compare.current }), 100)
     return () => window.clearTimeout(timer)
   }, [selection, ready])
   const [warmed, setWarmed] = useState<string>()
@@ -153,14 +157,14 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
         ) : (
           <div ref={surface} className="flex min-h-0 flex-1 flex-col md:flex-row">
             {comparison ? (
-              <ImageCompare immersive={immersive} initialView={locked ? compareView : fit} saveView={saveCompare} ready={ready} items={items} first={preferred} comparison={comparison} baseFor={images.baseFor}
+              <ImageCompare immersive={immersive} initialView={locked ? settled.compare : fit} saveView={saveCompare} ready={ready} items={items} first={preferred} comparison={comparison} baseFor={images.baseFor}
                 change={(first, next) => go(number, first, next)} />
             ) : (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
                   {!ready ? <Skeleton className="size-full" aria-label="Loading image" /> : current ? (
                     <ViewerImage key={JSON.stringify([number, current.field, current.index, current.path])}
-                      immersive={immersive} initialView={locked ? singleView : undefined} saveView={saveSingle}
+                      immersive={immersive} initialView={locked ? settled.single : undefined} saveView={saveSingle}
                       image={current} nextRow={fallback ? undefined : nextRow} warmed={warmed} onWarm={setWarmed} base={images.baseFor(current.field)} />
                   ) : <p className="text-sm text-muted-foreground">No image path in this record</p>}
                 </div>
