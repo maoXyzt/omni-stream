@@ -21,6 +21,7 @@ import { PageControls } from '@/components/preview/PageControls'
 import { PartialInfoNotice } from '@/components/preview/PartialInfoNotice'
 import { detectImageFields, imageBase, readImageSetup, withImageSetup } from '@/lib/image-setup'
 import { ImageSetupDialog } from './ImageSetupDialog'
+import { ViewPresets } from './ViewPresets'
 import { CardControls } from './CardControls'
 import { readCardView, withCardView } from '@/lib/card-view'
 import { DefaultRowCard } from './DefaultRowCard'
@@ -379,6 +380,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             />
           )}
           <div className="flex flex-wrap items-center gap-1.5">
+            <ViewPresets key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
+              columns={fieldNames} pageReady={pageSettled} storages={storagesData?.storages} />
             <CardControls view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
               onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
             <Button variant="outline" size="sm" onClick={() => setSetup({})}
@@ -546,7 +549,7 @@ function MatchingPresets({ columns, onApplyPreset }: MatchingPresetsProps) {
   if (!fittingPresets.length) return null
   return (
     <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-      Compatible presets
+      Compatible rule presets
       {fittingPresets.map(({ preset }) => (
         <Button key={preset.id} size="sm" variant="outline" className="max-w-full"
           onClick={() => onApplyPreset(preset.rules)}>

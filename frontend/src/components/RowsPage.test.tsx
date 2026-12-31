@@ -39,3 +39,11 @@ it.each([true, false])('offers retry after the first storage request fails (shar
   expect(html).toContain('Retry</button>')
   expect(html).not.toContain('Image storage unavailable')
 })
+
+it('waits for a resolved view before offering to copy a bare link', () => {
+  const client = new QueryClient()
+  const copy = (search: string) => renderPage(client, search).match(/<button[^>]*aria-label="Copy card link"[^>]*>/)?.[0]
+  expect(copy('')).toContain(' disabled=')
+  expect(copy('?layout=grid')).not.toContain(' disabled=')
+  expect(copy('?layout=list')).not.toContain(' disabled=')
+})

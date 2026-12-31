@@ -1,4 +1,4 @@
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, ArrowLeft, Link2, Loader2, RotateCw } from 'lucide-react'
 
@@ -19,6 +19,10 @@ export function RowsPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const params = useParams()
+  // ViewPresets writes the resolved folder view (or explicit list layout)
+  // to the URL. Until then a bare link could resolve differently elsewhere.
+  const [search] = useSearchParams()
+  const canCopy = !!search.toString()
   const storageName = params.storage ?? ''
   // React Router's catch-all `*` is unescaped. Strip leading slashes so the
   // first segment is the file's top-level directory, not an empty string.
@@ -103,7 +107,8 @@ export function RowsPage() {
             {storageName} · {fileKey.slice(0, -fileName.length) || '/'}
           </span>
         </div>
-        <Button variant="outline" size="sm" aria-label="Copy card link" title="Copy card link"
+        <Button variant="outline" size="sm" aria-label="Copy card link" disabled={!canCopy}
+          title={canCopy ? 'Copy card link' : 'Waiting for card view settings'}
           onClick={async () => {
             if (await copyText(window.location.href)) {
               toast.success('Card link copied')
