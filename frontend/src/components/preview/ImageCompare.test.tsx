@@ -223,3 +223,24 @@ it('keeps comparison zoom updates local to the stage', async () => {
     resolve.mockRestore()
   }
 })
+
+it('samples only the visible Toggle panel while both originals are mounted', async () => {
+  const { PixelInspector } = await import('./ViewerTools')
+  const context = { clearRect: vi.fn(), drawImage: vi.fn(), getImageData: () => ({ data: [1, 2, 3] }) }
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+  const surface = document.createElement('div')
+  surface.innerHTML = '<div data-panel="A"><img data-original="A" src="/api/proxy/a"></div><div data-panel="B" aria-hidden="true"><img data-original="B" src="/api/proxy/b"></div>'
+  for (const el of surface.querySelectorAll('*')) {
+    el.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+    Object.defineProperties(el, { naturalWidth: { value: 100 }, naturalHeight: { value: 100 } })
+  }
+  try {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1 })
+    act(() => root.render(<PixelInspector surface={{ current: surface }} />))
+    act(() => { surface.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, clientY: 5 })) })
+    expect(context.drawImage).toHaveBeenCalledTimes(1)
+    expect(context.drawImage.mock.calls[0][0]).toBe(surface.querySelector('img'))
+  } finally {
+    canvas.mockRestore()
+  }
+})

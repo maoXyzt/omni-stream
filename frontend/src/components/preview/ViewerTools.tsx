@@ -115,6 +115,7 @@ export function PixelInspector({ surface }: { surface: Surface }) {
       frame = requestAnimationFrame(() => {
         const labels: string[] = []
         for (const img of el!.querySelectorAll<HTMLImageElement>('img[data-original]')) {
+          if (img.closest('[data-panel][aria-hidden="true"]')) continue
           const rect = img.closest('[data-panel], [data-image-viewport]')?.getBoundingClientRect()
           if (rect && (e.clientX < rect.left || e.clientX >= rect.right || e.clientY < rect.top || e.clientY >= rect.bottom)) continue
           const point = imagePoint(img.getBoundingClientRect(), img.naturalWidth, img.naturalHeight,

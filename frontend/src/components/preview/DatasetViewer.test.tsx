@@ -82,3 +82,12 @@ it('does not sample zoomed image pixels behind the details panel', () => {
   expect(image.closest('[data-image-viewport]')).toBeTruthy()
   expect(image.closest('[data-image-viewport]')!.textContent).not.toContain('Raw JSON')
 })
+
+it('saves locked numeric zoom even before the first original loads', () => {
+  render(1)
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="Lock viewport"]')!.click())
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '1' })) })
+  render(2)
+  tick(120)
+  expect(original()?.closest('.cursor-grab')).toBeTruthy()
+})

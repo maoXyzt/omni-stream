@@ -56,13 +56,14 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
   const [initial] = useState(initialView)
   const [zoom, setZoom] = useState<Zoom>(initial?.zoom ?? 'fit')
   const restored = useRef(false)
-  useEffect(() => {
-    if (zoom === 'fit') saveView?.({ zoom, x: 0, y: 0 })
-  }, [zoom, saveView])
   const [rotation, setRotation] = useState<Rotation>(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
   const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    if (zoom === 'fit') saveView?.({ zoom, x: 0, y: 0 })
+    else if (!loaded) saveView?.({ zoom, x: initial?.x ?? 0, y: initial?.y ?? 0 })
+  }, [zoom, saveView, loaded, initial])
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   // Progressive-loading placeholder state. `thumbLoaded` flips when the
