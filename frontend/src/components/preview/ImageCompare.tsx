@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { ArrowLeftRight, Columns2, GalleryHorizontal, GripVertical, Image as ImageIcon, Layers, Loader2, Minus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
@@ -28,6 +28,7 @@ function label(item: ImagePosition) {
 }
 
 export function ImageCompare({ items, first, comparison, baseFor, change }: Props) {
+  const stage = useRef<HTMLDivElement>(null)
   const { second, mode } = comparison
   const positions = [first, second]
   const indices = positions.map(pos => items.findIndex(item => sameImage(item, pos)))
@@ -64,7 +65,11 @@ export function ImageCompare({ items, first, comparison, baseFor, change }: Prop
           {modes.map(([value, name, Icon]) => (
             <Button key={value} size="sm" variant="ghost" aria-label={name} title={name}
               className="px-2 aria-pressed:bg-background aria-pressed:shadow-sm" aria-pressed={value === mode}
-              onClick={() => update({ mode: value })}>
+              onClick={e => {
+                update({ mode: value })
+                // Pointer users can hold Space immediately after choosing Toggle.
+                if (value === 'toggle' && e.detail > 0) stage.current?.focus()
+              }}>
               <Icon /><span className="hidden sm:inline">{name}</span>
             </Button>
           ))}
@@ -72,7 +77,7 @@ export function ImageCompare({ items, first, comparison, baseFor, change }: Prop
         <Button size="sm" variant="ghost" className="ml-auto" title="Exit comparison"
           onClick={() => change(first)}><ImageIcon /> Single</Button>
       </div>
-      <Stage key={JSON.stringify(sources.map(s => s?.ok ? s.url : null))}
+      <Stage stage={stage} key={JSON.stringify(sources.map(s => s?.ok ? s.url : null))}
         sources={sources} comparison={comparison} update={update} />
     </section>
   )
@@ -81,19 +86,19 @@ export function ImageCompare({ items, first, comparison, baseFor, change }: Prop
 type LoadStatus = 'missing' | 'external' | 'loading' | 'loaded' | 'error'
 
 interface StageProps {
+  stage: RefObject<HTMLDivElement | null>
   sources: (SrcResolution | undefined)[]
   comparison: Comparison
   update: (patch: Partial<Comparison>) => void
 }
 
-function Stage({ sources, comparison, update }: StageProps) {
+function Stage({ stage, sources, comparison, update }: StageProps) {
   const { mode, divider, showB } = comparison
   const [view, setView] = useState(fit)
   const [held, setHeld] = useState(false)
   const [dragDivider, setDragDivider] = useState<number | null>(null)
   const [status, setStatus] = useState<LoadStatus[]>(() => sources.map(s =>
     !s?.ok ? 'missing' : s.key ? 'loading' : 'external'))
-  const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; x: number; y: number; width: number; height: number } | null>(null)
   const blocked = status.some(s => s === 'missing' || s === 'error' || s === 'external')
   // Keep both recovery actions accessible even when a layer would be clipped or hidden.
@@ -114,7 +119,11 @@ function Stage({ sources, comparison, update }: StageProps) {
   useGlobalShortcut('+', e => { e.preventDefault(); zoom(1.25) })
   useGlobalShortcut('-', e => { e.preventDefault(); zoom(0.8) })
   useGlobalShortcut('0', e => { e.preventDefault(); setView(fit) })
-  useGlobalShortcut(' ', e => { e.preventDefault(); setHeld(true) }, { active: toggle })
+  useGlobalShortcut(' ', e => {
+    if (e.target instanceof Element && e.target.closest('button, summary, [role="button"], [role="checkbox"], [role="switch"]')) return
+    e.preventDefault()
+    setHeld(true)
+  }, { active: toggle })
   useEffect(() => {
     if (!held) return
     function release() { setHeld(false) }
@@ -132,7 +141,7 @@ function Stage({ sources, comparison, update }: StageProps) {
     if (!el) return
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || e.metaKey || !e.deltaY) return
-      const rect = (e.target as Element).closest('[data-panel]')?.getBoundingClientRect()
+      const rect = (e.target as Element).closest('[data-panel][data-loaded]')?.getBoundingClientRect()
       if (!rect?.width || !rect.height) return
       e.preventDefault()
       const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
@@ -141,11 +150,12 @@ function Stage({ sources, comparison, update }: StageProps) {
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [])
+  }, [stage])
 
   function start(e: PointerEvent<HTMLDivElement>) {
-    if (!e.isPrimary || e.button !== 0 || blocked || view.zoom === 1 || (e.target as Element).closest('button')) return
+    if (!e.isPrimary || e.button !== 0 || view.zoom === 1) return
     const { width, height } = e.currentTarget.getBoundingClientRect()
+    if (!width || !height) return
     e.currentTarget.setPointerCapture(e.pointerId)
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, width, height }
   }
@@ -159,18 +169,19 @@ function Stage({ sources, comparison, update }: StageProps) {
   }
   return (
     <>
-      <div ref={stage} className={cn('relative isolate min-h-0 flex-1 overflow-hidden bg-black select-none',
+      <div ref={stage} tabIndex={0} role="group" aria-label="Comparison surface" className={cn('relative isolate min-h-0 flex-1 overflow-hidden bg-black select-none',
         split && 'grid grid-rows-2 gap-px bg-border sm:grid-cols-2 sm:grid-rows-1')}>
         {sources.map((source, i) => {
           const side = i ? 'B' : 'A'
+          const loaded = status[i] === 'loaded'
           const hidden = toggle && Boolean(i) !== visibleB
           return (
-            <div key={i} data-panel={side} aria-hidden={hidden}
-              className={cn('overflow-hidden bg-black text-white', !blocked && 'touch-none', split ? 'relative' : 'absolute inset-0',
-                hidden && 'invisible', view.zoom > 1 && 'cursor-grab active:cursor-grabbing')}
+            <div key={i} data-panel={side} data-loaded={loaded || undefined} aria-hidden={hidden}
+              className={cn('overflow-hidden bg-black text-white', loaded && 'touch-none', split ? 'relative' : 'absolute inset-0',
+                hidden && 'invisible', loaded && view.zoom > 1 && 'cursor-grab active:cursor-grabbing')}
               style={!split && !toggle && i ? { clipPath: 'inset(0 0 0 ' + percent + '%)' } : undefined}
-              onPointerDown={start} onPointerMove={move} onLostPointerCapture={() => { drag.current = null }}
-              onDoubleClick={() => setView(view.zoom === 1 ? { ...fit, zoom: 2 } : fit)}>
+              onPointerDown={loaded ? start : undefined} onPointerMove={loaded ? move : undefined} onLostPointerCapture={() => { drag.current = null }}
+              onDoubleClick={loaded ? () => setView(view.zoom === 1 ? { ...fit, zoom: 2 } : fit) : undefined}>
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-hidden p-3 text-center text-xs">
                 {!source?.ok ? (
                   <p role="status">{side} · {source?.reason ?? 'Image missing in this record'}</p>

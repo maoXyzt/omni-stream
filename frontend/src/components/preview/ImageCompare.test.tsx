@@ -113,3 +113,44 @@ it('exposes a retry for a failed hidden layer and restores toggle mode', async (
   expect(b.querySelector('img')).not.toBeNull()
   expect(b.getAttribute('aria-hidden')).toBe('true')
 })
+
+it('leaves Space activation to focused buttons but supports holding Space on the surface', async () => {
+  await render('toggle')
+  const b = document.querySelector('[data-panel=B]')!
+  const button = document.querySelector<HTMLButtonElement>('[aria-label="Show B"]')!
+  const surface = document.querySelector<HTMLElement>('[aria-label="Comparison surface"]')!
+  function press(target: HTMLElement) {
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+    act(() => { target.focus(); target.dispatchEvent(event) })
+    return event.defaultPrevented
+  }
+  expect(press(button)).toBe(false)
+  expect(b.getAttribute('aria-hidden')).toBe('true')
+  expect(press(surface)).toBe(true)
+  expect(b.getAttribute('aria-hidden')).toBe('false')
+  key(' ', 'keyup')
+})
+
+it.each(['missing', 'failed', 'external'])('allows panning A when B is %s', async condition => {
+  await render('split', condition === 'missing' ? null : condition === 'failed' ? 'bad.png' : 'https://example.invalid/b.png')
+  const a = document.querySelector<HTMLElement>('[data-panel=A]')!
+  const b = document.querySelector<HTMLElement>('[data-panel=B]')!
+  const img = a.querySelector('img')!
+  act(() => {
+    img.dispatchEvent(new Event('load'))
+    if (condition === 'failed') b.querySelector('img')!.dispatchEvent(new Event('error'))
+  })
+  expect(a.classList.contains('touch-none')).toBe(true)
+  expect(b.classList.contains('touch-none')).toBe(false)
+  key('+')
+  a.setPointerCapture = vi.fn()
+  a.getBoundingClientRect = () => new DOMRect(0, 0, 200, 200)
+  function pointer(type: string, clientX: number) {
+    act(() => {
+      a.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, clientX }))
+    })
+  }
+  pointer('pointerdown', 10)
+  pointer('pointermove', 30)
+  expect(img.style.transform).toContain('translate(10%, 0%)')
+})
