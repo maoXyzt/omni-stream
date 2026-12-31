@@ -1,8 +1,8 @@
 import { formatCell } from '@/lib/parquet'
 import { fieldValue } from '@/lib/nested-fields'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cardPair, shareUrl, type Comparison, type ImagePosition } from '@/lib/dataset-viewer'
-import { Scan, Columns2, Braces, Copy, Link2 } from 'lucide-react'
+import { Check, Scan, Columns2, Braces, Copy, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -29,11 +29,26 @@ export function RowActions({ index, row, images, pins, onFocusRecord }: {
   images?: CardImageSettings
 }) {
   const { first, second } = cardPair(row, images?.fields ?? [])
+  const [copied, setCopied] = useState<{ kind: 'link' | 'json' } | null>(null)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(null), 1500)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+  const lastCopy = useRef(0)
+  async function copyAction(kind: 'link' | 'json', text: string) {
+    const request = ++lastCopy.current
+    setCopied(null)
+    const ok = await copyText(text)
+    if (request !== lastCopy.current) return
+    if (ok) setCopied({ kind })
+    else toast.error('Clipboard unavailable.')
+  }
   const [json, setJson] = useState<string | null>(null)
   function show(copyOnly: boolean) {
     try {
       const text = rowJson(row)
-      if (copyOnly) void copy(text)
+      if (copyOnly) void copyAction('json', text)
       else setJson(text)
     } catch {
       toast.error('Unable to convert this row to JSON.')
@@ -43,11 +58,8 @@ export function RowActions({ index, row, images, pins, onFocusRecord }: {
     <div className="flex flex-wrap items-center gap-0.5 text-xs text-muted-foreground">
       <Button type="button" size="xs" variant="ghost" className="px-1 font-mono tabular-nums"
         title="Copy link to row" aria-label={'Copy link to row ' + (index + 1)}
-        onClick={async () => {
-          if (await copyText(shareUrl(window.location.href, index + 1))) toast.success('Row link copied')
-          else toast.error('Clipboard unavailable.')
-        }}>
-        #{(index + 1).toLocaleString()} <Link2 />
+        onClick={() => void copyAction('link', shareUrl(window.location.href, index + 1))}>
+        #{(index + 1).toLocaleString()} {copied?.kind === 'link' ? <Check className="text-primary" /> : <Link2 />}
       </Button>
       <div className="flex min-w-0 flex-1 gap-2 overflow-hidden">
         {pins?.map(name => {
@@ -87,7 +99,8 @@ export function RowActions({ index, row, images, pins, onFocusRecord }: {
         )}
       </Dialog>
       <Button type="button" size="icon-xs" variant="ghost" aria-label={'Copy row ' + (index + 1) + ' JSON'}
-        title="Copy row JSON" onClick={() => show(true)}><Copy /></Button>
+        title="Copy row JSON" onClick={() => show(true)}>{copied?.kind === 'json' ? <Check className="text-primary" /> : <Copy />}</Button>
+      <span role="status" className="sr-only">{copied && (copied.kind === 'link' ? 'Row link copied' : 'Row JSON copied')}</span>
     </div>
   )
 }

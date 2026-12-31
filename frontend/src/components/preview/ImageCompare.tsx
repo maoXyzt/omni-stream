@@ -39,7 +39,7 @@ function label(item: ImagePosition) {
 
 export function ImageCompare({ ready = true, items, first, comparison, baseFor, change, ...settings }: Props) {
   const stage = useRef<HTMLDivElement>(null)
-  const { second, mode } = comparison
+  const { second } = comparison
   const positions = [first, second]
   const indices = positions.map(pos => items.findIndex(item => sameImage(item, pos)))
   const sources = indices.map(index => {
@@ -48,9 +48,9 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
   })
   const update = (patch: Partial<Comparison>) => change(first, { ...comparison, ...patch })
   return (
-    <section aria-label="Image comparison" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-label="Image comparison" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <div hidden={settings.immersive} className="flex flex-wrap items-center gap-1 border-b p-1.5">
-        <div className="flex min-w-0 basis-full items-center gap-1 lg:flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
           {positions.map((position, i) => (
             <label key={i} className={cn('flex min-w-0 flex-1 items-center gap-1.5 text-xs', i && 'order-last')}>
               <span className="rounded bg-muted px-1.5 py-1 font-semibold">{i ? 'B' : 'A'}</span>
@@ -70,19 +70,6 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
           ))}
           <Button variant="ghost" size="icon-sm" aria-label="Swap images" title="Swap images"
             onClick={() => change(second, { ...comparison, second: first })}><ArrowLeftRight /></Button>
-        </div>
-        <div role="group" aria-label="Comparison mode" className="flex rounded-lg bg-muted p-0.5 lg:ml-2">
-          {modes.map(([value, name, Icon]) => (
-            <Button key={value} size="sm" variant="ghost" aria-label={name} title={name}
-              className="px-2 aria-pressed:bg-background aria-pressed:shadow-sm" aria-pressed={value === mode}
-              onClick={e => {
-                update({ mode: value })
-                // Pointer users can hold Space immediately after choosing Toggle.
-                if (value === 'toggle' && e.detail > 0) stage.current?.focus()
-              }}>
-              <Icon /><span className="hidden xl:inline">{name}</span>
-            </Button>
-          ))}
         </div>
         <Button size="sm" variant="ghost" className="ml-auto max-[360px]:px-1" title="Exit comparison" aria-label="Single"
           onClick={() => change(first)}><ImageIcon /> <span className="max-[360px]:hidden">Single</span></Button>
@@ -287,6 +274,19 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
         )}
       </div>
       <div hidden={immersive} className="flex flex-wrap items-center justify-center gap-1 border-t p-1">
+        <div role="group" aria-label="Comparison mode" className="flex rounded-lg bg-muted p-0.5">
+          {modes.map(([value, name, Icon]) => (
+            <Button key={value} size="sm" variant="ghost" aria-label={name} title={name}
+              className="px-2 aria-pressed:bg-background aria-pressed:shadow-sm" aria-pressed={value === mode}
+              onClick={e => {
+                update({ mode: value })
+                // Pointer users can hold Space immediately after choosing Toggle.
+                if (value === 'toggle' && e.detail > 0) stage.current?.focus()
+              }}>
+              <Icon /><span className="hidden @[54rem]:inline">{name}</span>
+            </Button>
+          ))}
+        </div>
         {dimensions[0] && dimensions[1] && dimensions[0] !== dimensions[1] && status.every(s => s === 'loaded') &&
           <span className="text-xs text-amber-600 dark:text-amber-300">
             A {dimensions[0]} · B {dimensions[1]} · {view.actual ? 'Original scale' : 'Fit each separately'}

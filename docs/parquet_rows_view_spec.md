@@ -343,7 +343,7 @@ input (unknown)
 * **卡片布局**通过独立查询参数分享。`layout` 为 `list`（默认）、`grid`、`compact`，`size` 为 `s`、`m`（默认）、`l`。默认值省略，未知值回退到默认值。变更单项保留其余参数，包括 `page`、`images` 和 `rows`。
 * **字段选择**由顶层查询参数 `fields` 保存为有序 JSON 字符串数组，独立于 `images` 内的同名属性。按字面键名读取，重复只保留首次出现，缺失值显示破折号。空数组隐藏所有普通字段。未指定或解析失败时使用自动展示。显式选择的字段追加在图片之后、高级规则之前，原规则内容保持不变。URL 不写入记录值。
 * **默认卡片**优先显示文本与常用元数据，随后是普通字段、向量与元数据对象。List、Grid、Compact 分别先展示最多 8、3、4 个字段，其他字段按需展开。默认布局不写入 URL，媒体和 Markdown 内容由用户主动展开。解码失败时保留错误提示。
-* **首次点击 Rules** 时，前端按文件 schema 预填一份「每列一个 widget」的 sugar 草稿;若草稿里出现 image/video/audio/link/text widget,会在顶部加一段 JSON5 注释解释 `src` 字段省略时的默认行为 (`"{value}"`),并示范远程 URL / 同级目录 / 绝对 key 三种覆盖写法。该草稿一旦 Save 就规范化进 URL,后续行为同上。
+* **首次点击 … → Advanced rules** 时，前端按文件 schema 预填一份「每列一个 widget」的 sugar 草稿;若草稿里出现 image/video/audio/link/text widget,会在顶部加一段 JSON5 注释解释 `src` 字段省略时的默认行为 (`"{value}"`),并示范远程 URL / 同级目录 / 绝对 key 三种覆盖写法。该草稿一旦 Save 就规范化进 URL,后续行为同上。
 
 ---
 

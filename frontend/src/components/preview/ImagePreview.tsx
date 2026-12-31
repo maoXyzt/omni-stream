@@ -325,6 +325,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
           )}
           <img
             key={loadAttempt}
+            onDoubleClick={() => setZoom(1)}
             data-original="A" data-rotation={rotation} src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
             alt={fileKey}
             onLoad={onLoad}
@@ -349,6 +350,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
         <div
           className="h-full w-full cursor-grab select-none overflow-auto active:cursor-grabbing"
           ref={scroll}
+          onDoubleClick={() => setZoom('fit')}
           onPointerDown={onPanPointerDown}
           onPointerMove={onPanPointerMove}
           onPointerUp={onPanPointerUp}
@@ -423,6 +425,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
               variant={isFit ? 'secondary' : 'ghost'}
               size="icon-sm"
               onClick={() => setZoom('fit')}
+              aria-pressed={isFit}
               aria-label="Fit to window"
             >
               <Maximize className="size-4" />
@@ -436,6 +439,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
               variant={scale === 1 ? 'secondary' : 'ghost'}
               size="sm"
               onClick={() => setZoom(1)}
+              aria-pressed={scale === 1}
               aria-label="Original resolution"
               className="px-2 font-mono text-xs"
             >

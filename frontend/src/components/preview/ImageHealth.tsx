@@ -72,7 +72,7 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
   }
   return (
     <section className="space-y-2 border-t pt-3 text-xs">
-      <h3 className="text-sm font-medium">Image health</h3>
+      <h3 id="image-health-title" tabIndex={-1} className="text-sm font-medium">Image health</h3>
       <p className="text-muted-foreground">Checks storage access with HEAD, not decoding. May incur storage reads. External URLs are skipped. Up to 100 paths per field per row and 1,000 entries per run.</p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" disabled={busy} onClick={() => check(rows.map((_, i) => pageStart + i))}>Check page</Button>

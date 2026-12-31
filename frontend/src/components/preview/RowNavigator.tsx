@@ -8,7 +8,7 @@ import type { CardImageSettings } from './CardImages'
 import { ImageHealth } from './ImageHealth'
 
 interface Props {
-  initial?: 'jump' | 'sample'
+  initial?: 'jump' | 'sample' | 'health'
   source: RowsSource
   total: number | null
   pageStart: number
@@ -45,7 +45,10 @@ export function RowNavigator({ initial, source, total, current, pageStart, rows,
   return (
     <Dialog open onOpenChange={open => { if (!open) close() }}>
       <DialogContent onOpenAutoFocus={event => {
-        if (initial === 'sample') {
+        if (initial === 'health' && images) {
+          event.preventDefault()
+          document.getElementById('image-health-title')?.focus()
+        } else if (initial === 'sample') {
           event.preventDefault()
           document.getElementById('sample-method')?.focus()
         }

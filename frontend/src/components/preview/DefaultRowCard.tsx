@@ -1,5 +1,6 @@
 import { FieldActions } from './FieldActions'
-import { fieldValue } from '@/lib/nested-fields'
+import { FieldTree } from './FieldTree'
+import { fieldValue, isRecord } from '@/lib/nested-fields'
 import { conversation } from '@/lib/conversation'
 import { Conversation } from './Conversation'
 import { type CSSProperties, type ReactNode, useState } from 'react'
@@ -105,6 +106,8 @@ function Field({ name, value, ctx, onRepair, compact, actions }: { actions?: Rea
           <WidgetImage value={value} src="{value}" ctx={ctx} onRepair={() => onRepair(name, value)} />
         ) : open && widget ? (
           <RowAtom node={{ from: 'value', show: widget }} row={{ value }} ctx={ctx} />
+        ) : open && (Array.isArray(value) || isRecord(value)) ? (
+          <div className="max-h-64 overflow-auto"><FieldTree value={value} /></div>
         ) : (
           <span className={open ? 'block max-h-64 overflow-auto' : expandable ? compact ? 'line-clamp-1' : 'line-clamp-2' : 'block'}>
             {value == null ? <span className="text-muted-foreground" title={value === null ? 'Null' : 'Missing field'}>
