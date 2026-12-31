@@ -1,5 +1,5 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns2, Link2, PanelRight, X } from 'lucide-react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Lock, LockOpen, Minimize, Columns2, Link2, PanelRight, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { thumbUrl } from '@/api/storage'
 import { Button } from '@/components/ui/button'
@@ -9,14 +9,16 @@ import { CardImageContext } from '@/hooks/use-card-images'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 import { fieldLimits, rankFields, rowJson } from '@/lib/card-view'
 import { copyText } from '@/lib/clipboard'
-import { collectImages, imageOffset, shareUrl, type Comparison, type DatasetImage, type ImagePosition } from '@/lib/dataset-viewer'
+import { fit } from '@/lib/compare-viewport'
+import { collectImages, sameImage, imageOffset, shareUrl, type Comparison, type DatasetImage, type ImagePosition } from '@/lib/dataset-viewer'
 import { resolveImage, type ImageBase } from '@/lib/image-setup'
 import { formatCellExpanded } from '@/lib/parquet'
 import { extensionOf } from '@/lib/path'
 import { cellValueToPath } from '@/lib/rows-paths'
 import { canThumbnail } from '@/lib/thumbnail'
 import { ImageCompare } from './ImageCompare'
-import { ImagePreview } from './ImagePreview'
+import { PixelInspector, ViewerTools } from './ViewerTools'
+import { ImagePreview, type SingleView } from './ImagePreview'
 import type { CardImageSettings } from './CardImages'
 
 type RecordData = Record<string, unknown>
@@ -38,6 +40,13 @@ interface Props {
 }
 
 export function DatasetViewer({ number, total, row, nextRow, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
+  const surface = useRef<HTMLDivElement>(null)
+  const [help, setHelp] = useState(false)
+  const [inspect, setInspect] = useState(false)
+  const [immersive, setImmersive] = useState(false)
+  const [locked, setLocked] = useState(false)
+  const [singleView, saveSingle] = useState<SingleView>()
+  const [compareView, saveCompare] = useState(fit)
   const [singleDetails, setSingleDetails] = useState(true)
   const [compareDetails, setCompareDetails] = useState(false)
   const details = comparison ? compareDetails : singleDetails
@@ -77,12 +86,24 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
   useGlobalShortcut('arrowdown', (e) => { e.preventDefault(); select(offset + 1) }, { active: !comparison })
   useGlobalShortcut('i', (e) => { e.preventDefault(); setDetails((v) => !v) })
 
+  useGlobalShortcut('?', e => { e.preventDefault(); setHelp(v => !v) })
+  useGlobalShortcut('v', e => { e.preventDefault(); setImmersive(v => !v) })
+
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close() }}>
       <DialogContent showCloseButton={false} aria-describedby={undefined}
+        onEscapeKeyDown={e => {
+          if (help || immersive) {
+            e.preventDefault()
+            if (help) setHelp(false)
+            else setImmersive(false)
+          }
+        }}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        className="flex h-[96dvh] max-h-[96dvh] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]">
-        <header className="flex items-center gap-1 border-b px-1 py-1.5 sm:px-3">
+        className={immersive ? 'flex h-dvh max-h-dvh max-w-screen flex-col gap-0 rounded-none border-0 p-0 sm:max-w-screen' : "flex h-[96dvh] max-h-[96dvh] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]"}>
+        {immersive && <Button variant="secondary" size="icon-sm" className="absolute right-2 top-2 z-30 opacity-60 hover:opacity-100"
+          aria-label="Exit immersive view" onClick={() => setImmersive(false)}><Minimize /></Button>}
+        <header hidden={immersive} className="flex items-center border-b px-1 py-1.5 sm:gap-1 sm:px-3">
           <Button size="icon-sm" variant="ghost" aria-label="Previous row" title="Previous row (←)"
             disabled={!row || number === 1} onClick={() => step(-1)}><ChevronLeft /></Button>
           <DialogTitle className="min-w-0 truncate text-sm tabular-nums" aria-live="polite" title={title}>
@@ -97,9 +118,21 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
             }}><Link2 /></Button>
           <Button size="icon-sm" variant="ghost" aria-label="Record details" title="Record details (I)"
             aria-pressed={details} onClick={() => setDetails(!details)}><PanelRight /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Lock viewport" aria-pressed={locked}
+            className="hidden aria-pressed:bg-accent sm:inline-flex" title="Keep zoom and pan across rows"
+            onClick={() => setLocked(v => !v)}>{locked ? <Lock /> : <LockOpen />}</Button>
+          <ViewerTools key={selection} surface={surface} locked={locked} toggleLock={() => setLocked(v => !v)} baseFor={images.baseFor} inspect={inspect}
+            items={!ready ? [] : comparison ? [preferred, comparison.second].map(pos => items.find(item => sameImage(item, pos))) : [current]}
+            toggleHelp={() => setHelp(v => !v)} toggleInspect={() => setInspect(v => !v)} immerse={() => setImmersive(true)} />
           <Button size="icon-sm" variant="ghost" aria-label="Close viewer" title="Close (Esc)" onClick={close}><X /></Button>
         </header>
-        {current && !comparison && (
+        {help && <div className="flex items-center gap-2 border-b bg-muted px-3 py-1 text-xs">
+          <span className="flex-1">← → Rows · + − Zoom · 0 Fit · 1 Actual size · I Details · V Immersive · ? Help · Esc Back
+            {comparison ? ' · Space Peek in Toggle' : ' · ↑ ↓ Images · R Rotate · F Fullscreen'}</span>
+          <Button size="icon-xs" variant="ghost" aria-label="Hide shortcuts" onClick={() => setHelp(false)}><X /></Button>
+        </div>}
+        {inspect && !immersive && ready && row && !error && <PixelInspector key={selection} surface={surface} />}
+        {current && !immersive && !comparison && (
           <div className="flex min-w-0 items-center gap-2 border-b bg-muted/30 px-3 py-1 text-xs text-muted-foreground" aria-live="polite">
             <span className="min-w-0 truncate font-medium text-foreground">{current.field} · {current.index}</span>
             <span className="shrink-0">{offset + 1} / {items.length}</span>
@@ -118,22 +151,23 @@ export function DatasetViewer({ number, total, row, nextRow, images, preferred, 
         ) : !row ? (
           <Skeleton className="m-3 flex-1" role="status" aria-label="Loading record" />
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <div ref={surface} className="flex min-h-0 flex-1 flex-col md:flex-row">
             {comparison ? (
-              <ImageCompare ready={ready} items={items} first={preferred} comparison={comparison} baseFor={images.baseFor}
+              <ImageCompare immersive={immersive} initialView={locked ? compareView : fit} saveView={saveCompare} ready={ready} items={items} first={preferred} comparison={comparison} baseFor={images.baseFor}
                 change={(first, next) => go(number, first, next)} />
             ) : (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
                   {!ready ? <Skeleton className="size-full" aria-label="Loading image" /> : current ? (
                     <ViewerImage key={JSON.stringify([number, current.field, current.index, current.path])}
+                      immersive={immersive} initialView={locked ? singleView : undefined} saveView={saveSingle}
                       image={current} nextRow={fallback ? undefined : nextRow} warmed={warmed} onWarm={setWarmed} base={images.baseFor(current.field)} />
                   ) : <p className="text-sm text-muted-foreground">No image path in this record</p>}
                 </div>
-                {items.length > 1 && <Filmstrip ready={ready} items={items} baseFor={images.baseFor} offset={offset} select={select} />}
+                {!immersive && items.length > 1 && <Filmstrip ready={ready} items={items} baseFor={images.baseFor} offset={offset} select={select} />}
               </div>
             )}
-            {details && <RecordDetails key={number} row={row} fields={fields ?? rankFields(Object.keys(row), images.fields).slice(0, fieldLimits.list)} />}
+            {!immersive && details && <RecordDetails key={number} row={row} fields={fields ?? rankFields(Object.keys(row), images.fields).slice(0, fieldLimits.list)} />}
           </div>
         )}
       </DialogContent>
@@ -149,7 +183,10 @@ function smallThumbnail(base: ImageBase, path: string | undefined, sizes?: numbe
   }
 }
 
-function ViewerImage({ image, base, nextRow, warmed, onWarm }: {
+function ViewerImage({ image, base, nextRow, warmed, onWarm, immersive, initialView, saveView }: {
+  immersive: boolean
+  initialView?: SingleView
+  saveView: (view: SingleView) => void
   image: DatasetImage
   base: ImageBase
   nextRow?: RecordData
@@ -190,7 +227,7 @@ function ViewerImage({ image, base, nextRow, warmed, onWarm }: {
       </div>
     )
   }
-  return <ImagePreview onOriginalLoad={() => setLoaded(true)} warmedThumbnail={initialWarm === thumbnail ? initialWarm : undefined}
+  return <ImagePreview immersive={immersive} initialView={initialView} saveView={saveView} onOriginalLoad={() => setLoaded(true)} warmedThumbnail={initialWarm === thumbnail ? initialWarm : undefined}
     src={result.url} fileKey={result.key ?? ''} storage={base.ok ? base.target.name : undefined} />
 }
 

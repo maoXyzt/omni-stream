@@ -14,3 +14,11 @@ it('bounds shared pan and zoom and recenters both panels on fit', () => {
   expect(zoomAt(offset, 0.1)).toEqual(fit)
   expect(zoomAt(fit, 20).zoom).toBe(16)
 })
+
+it('bounds actual-size pan independently and recenters when the next image fits', () => {
+  const actual = { ...fit, actual: true }
+  const moved = pan(actual, 3, 2, { w: 4, h: 0.5 })
+  expect(moved).toEqual({ ...actual, x: 1.5, y: 0 })
+  expect(pan(moved, 0, 0, { w: 0.8, h: 1 })).toEqual(actual)
+  expect(zoomAt(actual, 0.5)).toEqual({ ...actual, zoom: 0.5 })
+})

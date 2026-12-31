@@ -16,12 +16,14 @@ function positive(raw: string | null) {
   return raw && /^\d+$/.test(raw) && Number.isSafeInteger(n) && n > 0 && n <= Number.MAX_SAFE_INTEGER - ROWS_PAGE ? n : null
 }
 
-export type CompareMode = 'split' | 'slider' | 'toggle'
+export type CompareMode = 'split' | 'slider' | 'toggle' | 'overlay' | 'mask'
 export interface Comparison {
   mode: CompareMode
   second: ImagePosition
   divider: number
   showB: boolean
+  opacity?: number
+  color?: string
 }
 
 export function sameImage(a: ImagePosition, b: ImagePosition) {
@@ -35,9 +37,14 @@ export function readComparison(params: URLSearchParams, fields: string[]): Compa
   const index = positive(params.get('indexB'))
   if (!first.viewer || !first.field || !fields.includes(first.field) ||
       !field || !fields.includes(field) || !index || sameImage(first, { field, index }) ||
-      (mode !== 'split' && mode !== 'slider' && mode !== 'toggle')) return
+      (mode !== 'split' && mode !== 'slider' && mode !== 'toggle' && mode !== 'overlay' && mode !== 'mask')) return
   const divider = positive(params.get('divider'))
-  return { mode, second: { field, index }, divider: divider && divider <= 99 ? divider : 50,
+  const opacity = params.get('opacity')
+  const color = params.get('maskColor')
+  return {
+    ...(opacity && /^(100|[1-9]?[0-9])$/.test(opacity) && { opacity: Number(opacity) }),
+    ...(color && /^[a-fA-F0-9]{6}$/.test(color) && { color: '#' + color }),
+    mode, second: { field, index }, divider: divider && divider <= 99 ? divider : 50,
     showB: params.get('side') === 'b' }
 }
 
@@ -55,7 +62,7 @@ export function readPosition(params: URLSearchParams) {
 
 export function pageParams(params: URLSearchParams, pageIndex: number) {
   const next = new URLSearchParams(params)
-  for (const key of ['row', 'viewer', 'field', 'index', 'compare', 'fieldB', 'indexB', 'divider', 'side']) next.delete(key)
+  for (const key of ['row', 'viewer', 'field', 'index', 'compare', 'fieldB', 'indexB', 'divider', 'side', 'opacity', 'maskColor']) next.delete(key)
   if (pageIndex > 0) next.set('page', String(pageIndex + 1))
   else next.delete('page')
   return next
@@ -73,6 +80,8 @@ export function rowParams(params: URLSearchParams, row: number, image?: ImagePos
       next.set('fieldB', comparison.second.field)
       next.set('indexB', String(comparison.second.index))
       if (comparison.divider !== 50) next.set('divider', String(comparison.divider))
+      if (comparison.opacity !== undefined) next.set('opacity', String(comparison.opacity))
+      if (comparison.color) next.set('maskColor', comparison.color.slice(1))
       if (comparison.showB) next.set('side', 'b')
     }
   }
