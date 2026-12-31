@@ -1,0 +1,57 @@
+name: Retry macOS release capacity
+
+on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    # Only the first failed tag push is eligible. Never check out run code or download artifacts.
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.path == '.github/workflows/build.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'v') &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Retry only a macOS runner allocation failure
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          run="$repo/actions/runs/$RUN_ID"
+          # Refuse partial results or any other failed job. The tag check must have passed.
+          jobs=$(gh api "$run/attempts/1/jobs?per_page=100")
+          id=$(jq -r '
+            select(.total_count == (.jobs | length))
+            | select(any(.jobs[]; .name == "Verify tag and release notes" and .conclusion == "success"))
+            | [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+            | select(length == 1) | .[0]
+            | select(.name == "aarch64-apple-darwin" and .conclusion == "cancelled"
+              and .runner_id == 0 and (.steps | length) == 0)
+            | .id' <<<"$jobs")
+          if [[ -z "$id" ]]; then
+            echo "No isolated macOS runner allocation failure."
+            exit 0
+          fi
+          annotations=$(gh api "$repo/check-runs/$id/annotations")
+          if ! jq -e 'any(.[]; .message | contains("not acquired by Runner"))' <<<"$annotations" >/dev/null; then
+            echo "GitHub did not report a runner allocation failure."
+            exit 0
+          fi
+          # A maintainer may already have retried while this job waited in the queue.
+          attempt=$(gh api "$run" --jq .run_attempt)
+          if [[ "$attempt" == 1 ]]; then
+            gh api --method POST "$run/rerun-failed-jobs"
+          fi
