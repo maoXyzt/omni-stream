@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns2, Link2, PanelRight, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { thumbUrl } from '@/api/storage'
@@ -13,6 +13,7 @@ import { collectImages, imageOffset, shareUrl, type Comparison, type DatasetImag
 import { resolveImage, type ImageBase } from '@/lib/image-setup'
 import { formatCellExpanded } from '@/lib/parquet'
 import { extensionOf } from '@/lib/path'
+import { cellValueToPath } from '@/lib/rows-paths'
 import { canThumbnail } from '@/lib/thumbnail'
 import { ImageCompare } from './ImageCompare'
 import { ImagePreview } from './ImagePreview'
@@ -24,6 +25,7 @@ interface Props {
   number: number
   total: number | null
   row?: RecordData
+  nextRow?: RecordData
   images: CardImageSettings
   comparison?: Comparison
   preferred: ImagePosition
@@ -35,7 +37,7 @@ interface Props {
   close: () => void
 }
 
-export function DatasetViewer({ number, total, row, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
+export function DatasetViewer({ number, total, row, nextRow, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
   const [singleDetails, setSingleDetails] = useState(true)
   const [compareDetails, setCompareDetails] = useState(false)
   const details = comparison ? compareDetails : singleDetails
@@ -43,6 +45,17 @@ export function DatasetViewer({ number, total, row, images, preferred, compariso
   const items = useMemo(() => row ? collectImages(row, images.fields).items : [], [row, images.fields])
   const offset = imageOffset(items, preferred)
   const current = items[offset]
+  // Update navigation and the share URL immediately, but avoid starting
+  // image and stat requests for every record during key repeat.
+  const selection = JSON.stringify([number, preferred.field, preferred.index, comparison?.second.field, comparison?.second.index])
+  const [settled, setSettled] = useState(selection)
+  const ready = selection === settled
+  useEffect(() => {
+    if (ready) return
+    const timer = window.setTimeout(() => setSettled(selection), 100)
+    return () => window.clearTimeout(timer)
+  }, [selection, ready])
+  const [warmed, setWarmed] = useState<string>()
   const fallback = current && (preferred.field !== current.field || current.index !== preferred.index)
   const title = '#' + number.toLocaleString() + (total === null ? '' : ' / ' + total.toLocaleString())
 
@@ -107,17 +120,17 @@ export function DatasetViewer({ number, total, row, images, preferred, compariso
         ) : (
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
             {comparison ? (
-              <ImageCompare items={items} first={preferred} comparison={comparison} baseFor={images.baseFor}
+              <ImageCompare ready={ready} items={items} first={preferred} comparison={comparison} baseFor={images.baseFor}
                 change={(first, next) => go(number, first, next)} />
             ) : (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                  {current ? (
+                  {!ready ? <Skeleton className="size-full" aria-label="Loading image" /> : current ? (
                     <ViewerImage key={JSON.stringify([number, current.field, current.index, current.path])}
-                      image={current} base={images.baseFor(current.field)} />
+                      image={current} nextRow={fallback ? undefined : nextRow} warmed={warmed} onWarm={setWarmed} base={images.baseFor(current.field)} />
                   ) : <p className="text-sm text-muted-foreground">No image path in this record</p>}
                 </div>
-                {items.length > 1 && <Filmstrip items={items} baseFor={images.baseFor} offset={offset} select={select} />}
+                {items.length > 1 && <Filmstrip ready={ready} items={items} baseFor={images.baseFor} offset={offset} select={select} />}
               </div>
             )}
             {details && <RecordDetails key={number} row={row} fields={fields ?? rankFields(Object.keys(row), images.fields).slice(0, fieldLimits.list)} />}
@@ -128,7 +141,44 @@ export function DatasetViewer({ number, total, row, images, preferred, compariso
   )
 }
 
-function ViewerImage({ image, base }: { image: DatasetImage; base: ImageBase }) {
+function smallThumbnail(base: ImageBase, path: string | undefined, sizes?: number[] | null) {
+  if (!base.ok || !path || sizes === null || sizes?.length === 0) return
+  const result = resolveImage(base, path)
+  if (result.ok && result.key && canThumbnail(extensionOf(result.key))) {
+    return thumbUrl(result.key, { storage: base.target.name, width: sizes?.[0] ?? 160 })
+  }
+}
+
+function ViewerImage({ image, base, nextRow, warmed, onWarm }: {
+  image: DatasetImage
+  base: ImageBase
+  nextRow?: RecordData
+  warmed?: string
+  onWarm: (src: string) => void
+}) {
+  const sizes = useContext(CardImageContext)?.sizes
+  const [loaded, setLoaded] = useState(false)
+  const [initialWarm] = useState(warmed)
+  const thumbnail = smallThumbnail(base, image.path, sizes)
+  const value = nextRow?.[image.field]
+  const path = cellValueToPath(Array.isArray(value) ? value[image.index - 1] : image.index === 1 ? value : null)
+  const next = smallThumbnail(base, path ?? undefined, sizes)
+  useEffect(() => {
+    if (!loaded || !thumbnail || !next || next === thumbnail || next === warmed) return
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return
+    const img = new Image()
+    const timer = window.setTimeout(() => {
+      img.fetchPriority = 'low'
+      img.onload = () => onWarm(next)
+      img.src = next
+    }, 250)
+    return () => {
+      window.clearTimeout(timer)
+      img.onload = null
+      img.removeAttribute('src')
+    }
+  }, [loaded, next, thumbnail, warmed, onWarm])
+
   const [approved, setApproved] = useState(false)
   const result = resolveImage(base, image.path)
   if (!result.ok) return <p role="alert" className="break-all p-4 text-destructive">{result.reason}</p>
@@ -140,10 +190,12 @@ function ViewerImage({ image, base }: { image: DatasetImage; base: ImageBase }) 
       </div>
     )
   }
-  return <ImagePreview src={result.url} fileKey={result.key ?? ''} storage={base.ok ? base.target.name : undefined} />
+  return <ImagePreview onOriginalLoad={() => setLoaded(true)} warmedThumbnail={initialWarm === thumbnail ? initialWarm : undefined}
+    src={result.url} fileKey={result.key ?? ''} storage={base.ok ? base.target.name : undefined} />
 }
 
-function Filmstrip({ items, offset, baseFor, select }: {
+function Filmstrip({ ready, items, offset, baseFor, select }: {
+  ready: boolean
   items: DatasetImage[]
   offset: number
   baseFor: CardImageSettings['baseFor']
@@ -158,17 +210,15 @@ function Filmstrip({ items, offset, baseFor, select }: {
         onClick={() => select(offset - 1)}><ArrowUp /></Button>
       {items.slice(start, start + 5).map((item, i) => {
         const n = start + i
-        const base = baseFor(item.field)
-        const result = resolveImage(base, item.path)
-        const key = result.ok && result.key
+        const src = ready && smallThumbnail(baseFor(item.field), item.path, sizes)
         const label = item.field + ' · ' + item.index
         return (
           <button type="button" key={n} title={label} aria-label={label} aria-pressed={n === offset}
             className="relative h-12 min-w-0 max-w-20 flex-1 overflow-hidden rounded border bg-muted text-xs aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
             onClick={() => select(n)}>
-            {sizes !== null && sizes?.length !== 0 && base.ok && key && canThumbnail(extensionOf(key)) && (
-              <img key={JSON.stringify([base.target.name, key])} className="h-full w-full object-contain" alt="" onError={(e) => { e.currentTarget.hidden = true }}
-                src={thumbUrl(key, { storage: base.target.name, width: sizes?.[0] ?? 160 })} />
+            {src && (
+              <img fetchPriority="low" key={src} className="h-full w-full object-contain" alt="" onError={(e) => { e.currentTarget.hidden = true }}
+                src={src} />
             )}
             <span className="absolute inset-x-0 bottom-0 truncate bg-background/80 text-[10px]">
               <span className="hidden sm:inline">{item.field} · </span>{item.index}

@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { Kbd } from '@/components/ui/kbd'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 
+import { ImageDiagnostic } from './ImageDiagnostic'
 import { PreviewLoadError } from './PreviewLoadError'
 import { PreviewSpinner } from './PreviewSpinner'
 import type { PreviewerProps } from './types'
@@ -28,7 +29,12 @@ const ZOOM_STEP = 1.25
 const ZOOM_MIN = 0.05
 const ZOOM_MAX = 16
 
-export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
+interface ImageProps extends PreviewerProps {
+  onOriginalLoad?: () => void
+  warmedThumbnail?: string
+}
+
+export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThumbnail }: ImageProps) {
   // File metadata for the corner overlay (resolution + size). `meta?.size`
   // is the byte count from `/api/stat`; resolution comes from the image's
   // natural dimensions after `onLoad`. Two independent sources because the
@@ -167,7 +173,7 @@ export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
   // avoid a redundant network request underneath an already-visible image.
   // Once the thumbnail IS showing (`thumbLoaded`), keep it mounted so the
   // full-image fade-in has something to cover (no blank-background flicker).
-  const showThumb = useThumb && isFit && !thumbErrored && (!loaded || thumbLoaded)
+  const showThumb = (warmedThumbnail || useThumb) && isFit && !thumbErrored && (!loaded || thumbLoaded)
 
   const onLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
     setNatural({
@@ -175,6 +181,7 @@ export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
       h: e.currentTarget.naturalHeight,
     })
     setLoaded(true)
+    onOriginalLoad?.()
     setLoadFailed(false)
   }
 
@@ -266,7 +273,8 @@ export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
           {showThumb && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-2">
               <img
-                src={thumbUrl(fileKey, {
+                fetchPriority="low"
+                src={warmedThumbnail ?? thumbUrl(fileKey, {
                   storage,
                   width: 640,
                   version: meta?.last_modified,
@@ -283,7 +291,7 @@ export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
           )}
           <img
             key={loadAttempt}
-            src={imageSrc}
+            src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
             alt={fileKey}
             onLoad={onLoad}
             onError={() => setLoadFailed(true)}
@@ -314,7 +322,7 @@ export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
           <div className="flex min-h-full min-w-full items-center justify-center p-2">
             <img
               key={loadAttempt}
-              src={imageSrc}
+              src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
               alt={fileKey}
               onLoad={onLoad}
               onError={() => setLoadFailed(true)}
@@ -342,7 +350,9 @@ export function ImagePreview({ fileKey, src, storage }: PreviewerProps) {
           kind="image"
           onRetry={retryLoad}
           className="absolute inset-0 z-20 bg-muted/95"
-        />
+        >
+          <ImageDiagnostic src={imageSrc} />
+        </PreviewLoadError>
       )}
 
       <div

@@ -7,9 +7,11 @@ import { sameImage, type Comparison, type DatasetImage, type ImagePosition } fro
 import { resolveImage } from '@/lib/image-setup'
 import type { SrcResolution } from '@/lib/rows-paths'
 import { cn } from '@/lib/utils'
+import { ImageDiagnostic } from './ImageDiagnostic'
 import type { CardImageSettings } from './CardImages'
 
 interface Props {
+  ready?: boolean
   items: DatasetImage[]
   first: ImagePosition
   comparison: Comparison
@@ -27,7 +29,7 @@ function label(item: ImagePosition) {
   return item.field + ' · ' + item.index
 }
 
-export function ImageCompare({ items, first, comparison, baseFor, change }: Props) {
+export function ImageCompare({ ready = true, items, first, comparison, baseFor, change }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const { second, mode } = comparison
   const positions = [first, second]
@@ -77,8 +79,8 @@ export function ImageCompare({ items, first, comparison, baseFor, change }: Prop
         <Button size="sm" variant="ghost" className="ml-auto" title="Exit comparison"
           onClick={() => change(first)}><ImageIcon /> Single</Button>
       </div>
-      <Stage stage={stage} key={JSON.stringify(sources.map(s => s?.ok ? s.url : null))}
-        sources={sources} comparison={comparison} update={update} />
+      {ready ? <Stage stage={stage} key={JSON.stringify(sources.map(s => s?.ok ? s.url : null))}
+        sources={sources} comparison={comparison} update={update} /> : <Loader2 className="m-auto animate-spin" aria-label="Loading comparison" />}
     </section>
   )
 }
@@ -191,11 +193,14 @@ function Stage({ stage, sources, comparison, update }: StageProps) {
                     <Button size="sm" onClick={() => mark(i, 'loading')}>Load external image {side}</Button>
                   </>
                 ) : status[i] === 'error' ? (
-                  <Button size="sm" onClick={() => mark(i, 'loading')}>Retry image {side}</Button>
+                  <>
+                    <Button size="sm" onClick={() => mark(i, 'loading')}>Retry image {side}</Button>
+                    <ImageDiagnostic src={source.url} />
+                  </>
                 ) : (
                   <>
                     {status[i] === 'loading' && <Loader2 className="animate-spin" aria-label={'Loading ' + side} />}
-                    <img className="pointer-events-none absolute inset-0 h-full w-full object-contain" draggable={false}
+                    <img fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-contain" draggable={false}
                       alt={'Image ' + side} src={source.url} decoding="async"
                       style={{ transform }}
                       onLoad={() => mark(i, 'loaded')} onError={() => mark(i, 'error')} />

@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { imageLocations } from '@/lib/image-setup'
+import { DatasetViewer } from './DatasetViewer'
+
+vi.mock('@/hooks/use-storage', () => ({ useFileStat: () => ({}) }))
+
+const setup = { fields: ['mask'], storage: 'labels', root: '/masks' }
+const { baseFor } = imageLocations(setup, [{ name: 'labels', type: 'local', valid: true, writeable: false }], 'train.jsonl', 'labels')
+const images = { fields: setup.fields, baseFor, onRepair: vi.fn() }
+let root: Root
+let preloads: HTMLImageElement[]
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.useFakeTimers()
+  preloads = []
+  vi.stubGlobal('Image', class {
+    constructor() {
+      const img = document.createElement('img')
+      preloads.push(img)
+      return img
+    }
+  })
+  root = createRoot(document.createElement('div'))
+})
+afterEach(() => {
+  act(() => root.unmount())
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+function render(number: number, next = 'next.png') {
+  act(() => root.render(<DatasetViewer number={number} total={30} hasNext fields={null} error={null}
+    retry={vi.fn()} close={vi.fn()} go={vi.fn()} preferred={{ field: 'mask', index: 2 }} images={images}
+    row={{ mask: [null, number + '.png'] }} nextRow={{ mask: ['wrong.png', next] }} />))
+}
+const original = () => document.querySelector<HTMLImageElement>('img[src^="/api/proxy/"]')
+const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+
+it('loads a direct link immediately and skips intermediate records during rapid navigation', () => {
+  render(2)
+  expect(original()?.getAttribute('fetchpriority')).toBe('high')
+  act(() => { original()!.dispatchEvent(new Event('load')) })
+  render(3)
+  tick(80)
+  render(4)
+  tick(80)
+  expect(original()).toBeNull()
+  tick(100)
+  expect(original()?.src).toContain('/masks/4.png')
+  expect(preloads.some(img => img.src)).toBe(false)
+})
+
+it('warms only the matching next thumbnail after success and reuses it as a placeholder', () => {
+  render(2, '3.png')
+  tick(500)
+  expect(preloads).toHaveLength(0)
+  act(() => { original()!.dispatchEvent(new Event('load')) })
+  tick(250)
+  expect(preloads).toHaveLength(1)
+  const img = preloads[0]
+  expect(img.fetchPriority).toBe('low')
+  expect(img.getAttribute('src')).toBe('/api/thumb/masks/3.png?storage=labels&w=160')
+  act(() => { img.dispatchEvent(new Event('load')) })
+  render(3)
+  tick(100)
+  expect(document.querySelector('img[src^="/api/thumb/masks/3.png"]')).toBeTruthy()
+})
+
+it.each(['https://other.example/a.png', 'a.svg', ''])('never speculates on %s', next => {
+  render(2, next)
+  act(() => { original()!.dispatchEvent(new Event('load')) })
+  tick(500)
+  expect(preloads).toHaveLength(0)
+})
