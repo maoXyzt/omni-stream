@@ -32,14 +32,14 @@ export function CardControls(props: Props) {
               onClick={() => onChange({ layout })}><Icon /></Button>
           ))}
         </div>
-        <select aria-label="Card size" title="Card size" value={view.size}
+        <select aria-label="Card size" title="Card size: small, medium or large" value={view.size}
           className="h-7 rounded-md border bg-background px-1 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           onChange={(e) => onChange({ size: e.target.value as CardView['size'] })}>
-          {['s', 'm', 'l'].map((size) => <option key={size} value={size}>{size.toUpperCase()}</option>)}
+          {['s', 'm', 'l'].map((size) => <option key={size} value={size}>{{ s: 'Small', m: 'Medium', l: 'Large' }[size]}</option>)}
         </select>
       </div>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className={view.fields ? 'border-primary/50 text-primary' : undefined}>
+        <Button size="sm" variant="ghost" className={view.fields ? 'border-primary/50 text-primary' : undefined}>
           <ListFilter /> Fields {view.fields?.length}
         </Button>
       </DialogTrigger>
