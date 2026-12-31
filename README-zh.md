@@ -26,7 +26,7 @@ uvx omni-stream serve .
 | --- | --- |
 | 浏览图片和视频 | 切换网格视图。视频支持按范围读取，可选用 FFmpeg 兼容播放。 |
 | 阅读文本和代码 | 点击 JSON、Markdown 或源码文件查看高亮内容。[HTML 预览](docs/html_preview.md)支持在源码和页面间切换。 |
-| 检查表格和数据集 | 打开 Parquet、CSV 或 TSV 查看表格。点击 **Browse as cards** [自定义每行的卡片布局](docs/parquet_rows_view_user_guide.md)。用两条示例记录练习[对比图片和检查蒙版](docs/image_compare_tutorial.md)。 |
+| 检查表格和数据集 | 打开 Parquet、CSV 或 TSV 查看表格。点击 **Browse as cards** [自定义每行的卡片布局](docs/parquet_rows_view_user_guide.md)。用[数据集示例](docs/examples/README.md)体验图片对比、抽样和多模态对话。 |
 | 分析数据 | 安装对应插件后可[选择 Lance 列](docs/lance_preview.md)，或开启鉴权后用 [DuckDB 查询 Parquet、转换 CSV 和 JSONL](docs/edit_features_guide.md)。 |
 | 查看模型和点云 | 旋转、缩放 GLB、GLTF、OBJ、PLY、STL、PCD、FBX，或查看 NPY / NPZ 数组和抽样点云。 |
 | 检查模型权重 | [Safetensors 预览](docs/safetensors_preview.md)只读文件头，列出张量名称、形状、类型和大小。 |
