@@ -101,10 +101,10 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
   return (
     <Dialog open={open} onOpenChange={value => { setOpen(value); setDeleting(null); setName('') }}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" title="Save or apply a card view">
-          <BookMarked /> <span className="max-w-32 truncate">{matching?.name ?? 'Views'}</span>
+        <Button variant="outline" size="sm" aria-label={matching ? 'Views: ' + matching.name + (modified ? ' (modified)' : '') : 'Views'} title="Save or apply a card view">
+          <BookMarked /> <span className="hidden max-w-32 truncate sm:inline">{matching?.name ?? 'Views'}</span>
           {modified && <span className="text-primary" aria-label="Modified" title="Modified">•</span>}
-          {count > 0 && <span className="text-xs text-primary" aria-label={count + ' recommended'}>{count}</span>}
+          {count > 0 && <span className="hidden text-xs text-primary sm:inline" aria-label={count + ' recommended'}>{count}</span>}
         </Button>
       </DialogTrigger>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-3 overflow-y-auto sm:max-w-md">

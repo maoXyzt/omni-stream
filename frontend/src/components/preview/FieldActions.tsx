@@ -1,0 +1,46 @@
+import { Ellipsis } from 'lucide-react'
+import { toast } from 'sonner'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { copyText } from '@/lib/clipboard'
+import { formatCellExpanded } from '@/lib/parquet'
+import { cellValueToPath } from '@/lib/rows-paths'
+import type { CardView } from '@/lib/card-view'
+import type { RepairImage } from './CardImages'
+
+interface Props {
+  name: string
+  value: unknown
+  keys: string[]
+  pins: string[]
+  change: (change: Partial<CardView>) => void
+  image?: RepairImage
+}
+
+async function copy(text: string) {
+  if (await copyText(text)) toast.success('Copied')
+  else toast.error('Clipboard unavailable')
+}
+
+export function FieldActions({ name, value, keys, pins, change, image }: Props) {
+  const imageCandidate = Array.isArray(value) ? value.slice(0, 24).some(cellValueToPath) : !!cellValueToPath(value)
+  const pinned = pins.includes(name)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger type="button" aria-label={'Actions for ' + name}
+        className="shrink-0 rounded px-1 hover:bg-muted focus-visible:text-primary pointer-fine:opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:min-h-8">
+        <Ellipsis className="size-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem disabled={value === undefined} onSelect={() => void copy(value === null ? 'null' : formatCellExpanded(value))}>Copy value</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void copy(name)}>Copy field path</DropdownMenuItem>
+        <DropdownMenuItem disabled={!pinned && pins.length >= 3}
+          onSelect={() => change({ pins: pinned ? pins.filter(n => n !== name) : [...pins, name] })}>
+          {pinned ? 'Unpin from header' : 'Pin to header'}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={keys.length <= 1}
+          onSelect={() => change({ fields: keys.filter(key => key !== name) })}>Hide field</DropdownMenuItem>
+        {image && imageCandidate && name && <DropdownMenuItem onSelect={() => image(name)}>Use as image field</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

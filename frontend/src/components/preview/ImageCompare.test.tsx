@@ -256,3 +256,18 @@ it('follows sample order instead of adjacent records while preserving the compar
   key('ArrowRight')
   expect(go).toHaveBeenCalledExactlyOnceWith(3, first, comparison)
 })
+
+it('flags different image dimensions and double-clicks between fit and actual pixels', async () => {
+  await render('overlay')
+  document.querySelectorAll('img').forEach((img, i) => {
+    Object.defineProperties(img, { naturalWidth: { value: i ? 200 : 400 }, naturalHeight: { value: 100 } })
+    act(() => { img.dispatchEvent(new Event('load')) })
+  })
+  expect(document.body.textContent).toContain('A 400×100 · B 200×100')
+  const panel = document.querySelector('[data-panel=A]')!
+  const toggle = () => act(() => { panel.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+  toggle()
+  expect(document.querySelector('[aria-label="Original resolution"]')?.getAttribute('aria-pressed')).toBe('true')
+  toggle()
+  expect(document.querySelector('[aria-label="Fit both images"]')?.getAttribute('aria-pressed')).toBe('true')
+})

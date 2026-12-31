@@ -2,7 +2,7 @@ import { nestedFields } from '@/lib/nested-fields'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Shuffle, Images, Loader2, RotateCw, Settings2 } from 'lucide-react'
+import { AlertCircle, ChevronLeft, ChevronRight, Shuffle, Images, Loader2, RotateCw, Settings2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -25,6 +25,7 @@ import { ImageSetupDialog } from './ImageSetupDialog'
 import { ViewPresets } from './ViewPresets'
 import { CardControls } from './CardControls'
 import { type CardView, readCardView, withCardView } from '@/lib/card-view'
+import { CardShortcuts } from './CardShortcuts'
 import { DefaultRowCard } from './DefaultRowCard'
 import { RowNode } from '@/components/preview/rows-render'
 import { RulesDialog } from '@/components/preview/rows-rules-dialog'
@@ -135,7 +136,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const navigate = useNavigate()
   const location = useLocation()
   const action = useNavigationType()
-  const viewing = position.viewer && !!images
+  const focus = position.viewer && searchParams.get('focus') === '1'
+  const viewing = position.viewer && (!!images || focus)
   const rawSample = searchParams.get('sample')
   const sample = readSample(rawSample)
   const sequence = sample ? sampleRows(sample) : []
@@ -163,7 +165,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       images && viewing ? readComparison(searchParams, images.fields) : undefined)
     if (next) params.set('sample', encodeSample(next))
     else params.delete('sample')
-    setSearchParams(params, { replace: true, state: location.state })
+    // Keep the next keyboard event in sync with the newly selected sample.
+    setSearchParams(params, { replace: true, state: location.state, flushSync: true })
   }
   const setPageIndex = useCallback(
     (next: number | ((prev: number) => number)) => {
@@ -175,9 +178,10 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     }, [setSearchParams],
   )
 
-  function showImage(number: number, image: ImagePosition, comparison?: Comparison) {
+  function showImage(number: number, image: ImagePosition, comparison?: Comparison, fullRecord = focus) {
     // Only opening the viewer adds history. Replacing within it keeps Back predictable.
     const params = rowParams(searchParams, number, image, comparison)
+    if (fullRecord) params.set('focus', '1')
     if (!sequence.includes(number)) params.delete('sample')
     setSearchParams(params, {
       replace: viewing,
@@ -333,7 +337,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const pageStart = renderedPageIndex * ROWS_PAGE + 1
   const nextNumber = sampling ? sequence[cursor + 1] : (rowNumber ?? 0) + 1
   useGlobalShortcut('g', e => {
-    if (!viewing && document.querySelector('[role=dialog]')) return
+    if (document.querySelector('[role=menu]') || (!viewing && document.querySelector('[role=dialog]'))) return
     e.preventDefault()
     setNavigation('jump')
   }, { active: !navigatorOpen && pageSettled && !!rows.length })
@@ -411,7 +415,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground">
           {!sampling && <span>{formatRowRange(renderedPageIndex, ROWS_PAGE, rows.length, totalRows)}</span>}
-          {source.kind !== 'parquet' && <PartialInfoNotice format={source.kind} compact />}
+          {!sampling && source.kind !== 'parquet' && <PartialInfoNotice format={source.kind} compact />}
           {diagnostics?.skippedLines && diagnostics.skippedLines > 0 && (
             <span
               className="rounded-md border border-dashed border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-300"
@@ -433,32 +437,38 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
               onJump={(p) => setPageIndex(p)}
             />
           )}
-          {sampling && sample && <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span>Sample {cursor + 1} / {sequence.length} · #{rowNumber} · {sample.method === 'random' ? 'Seed' : 'Stride'} {sample.value}</span>
-            <Button size="xs" variant="outline" disabled={!pageSettled || cursor === 0} onClick={() => visit(sequence[cursor - 1], sample)}>Previous sample</Button>
-            <Button size="xs" variant="outline" disabled={!pageSettled || cursor + 1 === sequence.length} onClick={() => visit(sequence[cursor + 1], sample)}>Next sample</Button>
-            <Button size="xs" variant="ghost" onClick={() => visit(sequence[cursor])}>End sample</Button>
+          {sampling && sample && <div className="flex flex-wrap items-center gap-1 text-xs">
+            <Button size="xs" variant="ghost" title="Edit sample" onClick={() => setNavigation('sample')}>
+              Sample {cursor + 1} / {sequence.length} · #{rowNumber}
+              <span className="hidden sm:inline">· {sample.method === 'random' ? 'Seed' : 'Stride'} {sample.value}</span>
+            </Button>
+            <Button size="icon-xs" variant="outline" aria-label="Previous sample" title="Previous sample" disabled={!pageSettled || cursor === 0} onClick={() => visit(sequence[cursor - 1], sample)}><ChevronLeft /></Button>
+            <Button size="icon-xs" variant="outline" aria-label="Next sample" title="Next sample" disabled={!pageSettled || cursor + 1 === sequence.length} onClick={() => visit(sequence[cursor + 1], sample)}><ChevronRight /></Button>
+            <Button size="xs" variant="ghost" onClick={() => visit(sequence[cursor])} aria-label="End sample">End<span className="hidden sm:inline"> sample</span></Button>
           </div>}
-          <Button size="sm" variant="ghost" title="Go to row (G)" disabled={!pageSettled || !rows.length}
+          <Button size="sm" variant="ghost" className={sampling ? "hidden sm:inline-flex" : "max-sm:px-1"} title="Go to row (G)" disabled={!pageSettled || !rows.length}
             onClick={() => setNavigation('jump')}>Go to <kbd className="hidden text-xs text-muted-foreground lg:inline">G</kbd></Button>
-          <Button size="sm" variant="ghost" title="Sample records and check images" disabled={!pageSettled || !rows.length}
-            onClick={() => setNavigation('sample')}><Shuffle />Sample</Button>
+          {!sampling && <Button size="sm" variant="ghost" className="max-sm:px-1" title="Sample records and check images" disabled={!pageSettled || !rows.length}
+            onClick={() => setNavigation('sample')}><Shuffle />Sample</Button>}
+          {pageSettled && rows.length > 0 && !viewing && <CardShortcuts start={pageStart} length={rows.length} more={hasMore}
+            current={activeRow ? rowNumber : null} sequence={sampling ? sequence : undefined}
+            visit={n => visit(n, sampling && sample ? sample : undefined)} />}
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-1">
           <CardControls preview={setDraft} nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
             onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
           <Button variant="ghost" size="sm" onClick={() => setSetup({})}
-            className={savedImages ? 'border-primary/50 text-primary' : undefined}
+            className={cn('max-sm:px-1', savedImages && 'border-primary/50 text-primary')}
             title={savedImages ? imageSummary(savedImages) : 'Set up image fields'}>
-            <Images /> Images
+            <Images /><span className="max-[360px]:sr-only">Images</span>
             {savedImages ? <span>{savedImages.fields.length}</span> : detected.length > 0 && (
-              <span className="text-xs text-muted-foreground">{detected.length} detected</span>
+              <span className="hidden text-xs text-muted-foreground sm:inline">{detected.length} detected</span>
             )}
           </Button>
           <span className="mx-1 hidden h-4 border-l sm:block" />
           <ViewPresets key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
             columns={[...fieldNames, ...nested]} pageReady={pageSettled} storages={storagesData?.storages} />
-          <Button variant="ghost" size="sm" onClick={() => setDialogOpen(true)} title="Customize with advanced rules" aria-label="Advanced rules">
+          <Button variant="ghost" size="sm" className="max-sm:px-1" onClick={() => setDialogOpen(true)} title="Customize with advanced rules" aria-label="Advanced rules">
             <Settings2 />
             <span className="hidden xl:inline">Rules</span>
             {rules.length > 0 && (
@@ -471,7 +481,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       </div>
 
       {pageSettled && !rawImages && !rules.length && !searchParams.has('fields') && !searchParams.has('rows') &&
-        !rowNumber && !pageIndex && view.layout === 'list' && (hasChat || detected.length > 0) &&
+        !rowNumber && !pageIndex && !view.pins && view.size === 'm' && view.layout === 'list' && (hasChat || detected.length > 0) &&
         <SetupHint key={historyKey} id={historyKey} chat={hasChat} fields={detected}
           configure={() => setSetup({})} conversation={() => setSearchParams(
             params => withCardView(params, { layout: 'conversation' }), { replace: true })} />}
@@ -522,6 +532,9 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
                 return (
                   <DefaultRowCard key={rowCardKey(storage, fileKey, absoluteIndex)}
                     onOpen={(image) => showImage(absoluteIndex + 1, image)}
+                    selected={absoluteIndex + 1 === rowNumber}
+                    onFocusRecord={(image, comparison) => showImage(absoluteIndex + 1, image, comparison, true)}
+                    onChange={change => setSearchParams(params => withCardView(params, change), { replace: true })}
                     index={absoluteIndex} images={images} onRepair={repair}
                     view={draft ? { ...view, ...draft } : view} row={row} ctx={renderCtx}>
                     {rules.length ? rules.map((node, j) => (
@@ -558,12 +571,13 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         </div>
       </div>
 
-      {viewing && rowNumber && images && (
-        <DatasetViewer number={rowNumber} total={totalRows} row={activeRow} images={images}
+      {viewing && rowNumber && (
+        <DatasetViewer number={rowNumber} total={totalRows} row={activeRow} focus={focus}
+          images={images ?? { fields: [], onRepair: repair, baseFor: () => ({ ok: false, reason: 'No image setup' }) }}
           navigationOpen={navigatorOpen} navigate={() => setNavigation('jump')}
           sample={sampling ? { sequence, cursor } : undefined}
           nextRow={activeRow && nextNumber ? rows[nextNumber - pageStart] : undefined}
-          preferred={position} comparison={readComparison(searchParams, images.fields)} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
+          preferred={position} comparison={readComparison(searchParams, images?.fields ?? [])} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
           error={errorMessage} retry={retry} go={showImage} close={closeViewer} />
       )}
       {navigatorOpen && pageSettled && !!rows.length && <RowNavigator initial={navigation ?? undefined}

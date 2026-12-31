@@ -1,12 +1,12 @@
 import { formatCell } from '@/lib/parquet'
 import { fieldValue } from '@/lib/nested-fields'
 import { useState } from 'react'
-import { Braces, Copy, Link2 } from 'lucide-react'
+import { cardPair, shareUrl, type Comparison, type ImagePosition } from '@/lib/dataset-viewer'
+import { Scan, Columns2, Braces, Copy, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { copyText } from '@/lib/clipboard'
-import { shareUrl } from '@/lib/dataset-viewer'
 import { rowJson } from '@/lib/card-view'
 import { imagePaths, resolveImage } from '@/lib/image-setup'
 import type { CardImageSettings } from './CardImages'
@@ -19,12 +19,16 @@ async function copy(text: string) {
   }
 }
 
-export function RowActions({ index, row, images, pins }: {
+export type RowFocus = (image: ImagePosition, comparison?: Comparison) => void
+
+export function RowActions({ index, row, images, pins, onFocusRecord }: {
   pins?: string[]
+  onFocusRecord?: RowFocus
   index: number
   row: Record<string, unknown>
   images?: CardImageSettings
 }) {
+  const { first, second } = cardPair(row, images?.fields ?? [])
   const [json, setJson] = useState<string | null>(null)
   function show(copyOnly: boolean) {
     try {
@@ -36,7 +40,7 @@ export function RowActions({ index, row, images, pins }: {
     }
   }
   return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-0.5 text-xs text-muted-foreground">
       <Button type="button" size="xs" variant="ghost" className="px-1 font-mono tabular-nums"
         title="Copy link to row" aria-label={'Copy link to row ' + (index + 1)}
         onClick={async () => {
@@ -54,10 +58,18 @@ export function RowActions({ index, row, images, pins }: {
           </span>
         })}
       </div>
+      {onFocusRecord && <>
+        {first && second && <Button type="button" variant="ghost" size="xs" data-card-action="compare"
+          aria-label="Compare images" title="Compare images (C)" onClick={() => onFocusRecord(first,
+            { mode: 'split', second, showB: false, divider: 50 })}><Columns2 /><span className="hidden @[30rem]:inline">Compare</span></Button>}
+        <Button type="button" variant="ghost" size="icon-xs" data-card-action="focus"
+          aria-label="Focus record" title="Focus record (Enter)"
+          onClick={() => onFocusRecord(first ?? { field: images?.fields[0] ?? '', index: 1 })}><Scan /></Button>
+      </>}
       <Dialog open={json !== null} onOpenChange={(open) => open ? show(false) : setJson(null)}>
         <DialogTrigger asChild>
-          <Button type="button" size="xs" variant="ghost" title="View raw JSON and image paths">
-            <Braces /> Raw JSON
+          <Button type="button" size="xs" variant="ghost" data-card-action="json" aria-label="Raw JSON" title="View raw JSON and image paths (R)">
+            <Braces /> <span className="hidden @[24rem]:inline">Raw JSON</span>
           </Button>
         </DialogTrigger>
         {json !== null && (
@@ -114,7 +126,7 @@ function ImagePaths({ settings: { fields, baseFor }, row }: { settings: CardImag
 
 function PathLine({ label, path }: { label: string; path: string }) {
   return (
-    <div className="flex items-center gap-2 text-xs">
+    <div className="flex flex-wrap items-center gap-0.5 text-xs">
       <span className="w-14 shrink-0 text-muted-foreground">{label}</span>
       <code className="min-w-0 flex-1 break-all">{path}</code>
       <Button size="icon-sm" variant="ghost" aria-label={'Copy ' + label.toLowerCase() + ' path'}

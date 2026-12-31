@@ -98,3 +98,17 @@ it('keeps a readable, non-interactive row title without a navigation callback', 
   expect(title.textContent).toContain('#2 / 30')
   expect(title.querySelector('button')).toBeNull()
 })
+
+it('focuses text-only rows with selected fields first and steps through the sample without fetching media', () => {
+  const go = vi.fn()
+  act(() => root.render(<DatasetViewer focus number={21} total={30} hasNext fields={['note']} error={null}
+    sample={{ sequence: [21, 4], cursor: 0 }} retry={vi.fn()} close={vi.fn()} go={go}
+    preferred={{ field: '', index: 1 }} images={{ ...images, fields: [] }}
+    row={{ caption: 'second', note: 'first' }} />))
+  const details = document.querySelector('[aria-label="Record fields"]')!
+  expect([...details.querySelectorAll('dt')].map(e => e.textContent)).toEqual(['note', 'caption'])
+  expect(document.querySelector('img')).toBeNull()
+  expect(preloads).toHaveLength(0)
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' })) })
+  expect(go).toHaveBeenCalledWith(4, { field: '', index: 1 }, undefined)
+})
