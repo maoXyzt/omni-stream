@@ -1,3 +1,4 @@
+import { fieldValue } from '@/lib/nested-fields'
 import { useState } from 'react'
 import { Braces, Copy, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -75,7 +76,7 @@ function ImagePaths({ settings: { fields, baseFor }, row }: { settings: CardImag
       <summary className="cursor-pointer text-sm font-medium">Image paths</summary>
       {fields.map((name) => {
         const base = baseFor(name)
-        const value = Object.hasOwn(row, name) ? row[name] : undefined
+        const value = fieldValue(row, name)
         return (
           <div key={name} className="mt-2">
             <div className="truncate text-xs font-medium">{name}</div>

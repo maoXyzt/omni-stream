@@ -1,3 +1,5 @@
+import { fieldValue } from '@/lib/nested-fields'
+import { NestedFields } from './NestedFields'
 import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Folder, FolderOpen, Loader2 } from 'lucide-react'
 import { useInfiniteListFiles } from '@/hooks/use-storage'
@@ -18,6 +20,7 @@ interface Props {
   storages: readonly StorageDescriptor[]
   rows: Record<string, unknown>[]
   columns: string[]
+  nested?: string[]
   detected: string[]
   saved: ImageSetup | null
   repair: { field?: string; value?: string }
@@ -25,7 +28,7 @@ interface Props {
   onClose: () => void
 }
 
-export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows, columns, detected, saved, repair, onApply, onClose }: Props) {
+export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows, columns, nested = [], detected, saved, repair, onApply, onClose }: Props) {
   const [storage, setStorage] = useState(saved?.storage ?? source)
   const [root, setRoot] = useState(saved?.root ?? '')
   const [fields, setFields] = useState(() => {
@@ -54,7 +57,7 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
   }
 
   const value = field && ((field === repair.field && repair.value) ||
-    rows.map((row) => Object.hasOwn(row, field) && imagePaths(row[field], 6)[0]).find(Boolean))
+    rows.map((row) => imagePaths(fieldValue(row, field), 24)[0]).find(Boolean))
   const preview = value ? resolveImage(base, value) : null
 
   function toggle(name: string) {
@@ -76,7 +79,7 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
           <div className="flex min-w-0 flex-col gap-3">
             <fieldset className="min-w-0">
               <legend className="mb-1.5 text-sm font-medium">Image fields · {fields.length} selected</legend>
-              {available.length > 8 && (
+              {available.length + nested.length > 8 && (
                 <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a field…" aria-label="Find a field" className="mb-2" />
               )}
               <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto p-0.5">
@@ -113,8 +116,9 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
                     </div>
                   )
                 })}
-                {!names.length && <span className="text-xs text-muted-foreground">No matching fields</span>}
+                {!names.length && !nested.some(name => name.toLowerCase().includes(search.trim().toLowerCase())) && <span className="text-xs text-muted-foreground">No matching fields</span>}
               </div>
+              <NestedFields names={nested} selected={fields} search={search} toggle={toggle} limit={MAX_IMAGE_FIELDS} />
               {fields.length >= MAX_IMAGE_FIELDS && <p className="text-xs text-muted-foreground">Select up to {MAX_IMAGE_FIELDS} fields.</p>}
             </fieldset>
             {storageAlert}

@@ -82,3 +82,37 @@ it('leaves custom rules in control until fields are explicitly selected', () => 
   expect(card(['id'])).toContain('sample')
   expect(card(['id'])).toContain('Custom widget')
 })
+
+it('renders conversation turns, preference pairs and nested metadata without loading external images', () => {
+  const row = {
+    messages: [{ role: 'user', content: [{ text: 'before' }, { image_url: { url: 'https://example.org/x.jpg' } }, { text: 'after' }] }],
+    chosen: 'keep', rejected: 'discard', info: { score: 0.95 },
+  }
+  const images = { fields: ['↳ messages[].content[].image_url'], baseFor: () => ({ ok: true as const, prefix: '',
+    target: { name: 'data', type: 'local' as const, valid: true, writeable: false } }), onRepair: () => {} }
+  const html = renderToStaticMarkup(<DefaultRowCard index={0} row={row} ctx={ctx} images={images}
+    view={{ layout: 'conversation', fields: ['↳ info.score'], size: 'm' }} />)
+  expect(html).not.toContain('<img')
+  expect(html).toContain('Load external image')
+  expect(html.indexOf('before')).toBeLessThan(html.indexOf('Load external image'))
+  expect(html.indexOf('after')).toBeGreaterThan(html.indexOf('Load external image'))
+  for (const value of ['Chosen', 'Rejected', 'keep', 'discard', '0.95']) expect(html).toContain(value)
+})
+
+it('falls back to regular fields when a conversation page includes a non-chat row', () => {
+  const html = renderToStaticMarkup(<DefaultRowCard index={0} row={{ note: 'other record' }} ctx={ctx}
+    view={{ layout: 'conversation', fields: null, size: 'm' }} />)
+  expect(html).toContain('other record')
+})
+
+it('only shows a non-submitting conversation overflow action when the viewer is available', () => {
+  const row = { messages: [{ role: 'user', content: 'Describe these.' }], images: Array(5).fill('a.jpg') }
+  const images = { fields: ['images'], baseFor: () => ({ ok: true as const, prefix: '',
+    target: { name: 'data', type: 'local' as const, valid: true, writeable: false } }), onRepair: () => {} }
+  function card(onOpen?: () => void) {
+    return renderToStaticMarkup(<DefaultRowCard index={0} row={row} ctx={ctx} images={images} onOpen={onOpen}
+      view={{ layout: 'conversation', fields: null, size: 'm' }} />)
+  }
+  expect(card()).not.toContain('+1 images')
+  expect(card(() => {})).toMatch(/<button type="button"[^>]*>\+1 images/)
+})

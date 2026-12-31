@@ -1,3 +1,4 @@
+import { fieldValue, nestedPrefix } from './nested-fields'
 import { proxyUrl } from '@/api/storage'
 import { hasUriScheme, resolveStorageUri } from './resolve-uri'
 import { inferWidget } from './row-defaults'
@@ -68,7 +69,7 @@ const METADATA = /(?:^|_)(?:id|width|height|size|count|index|caption|description
 
 // Inspect only already-loaded values. A path-like value is stronger evidence
 // than a column name, which may describe image dimensions or an identifier.
-export function detectImageFields(rows: Record<string, unknown>[]) {
+export function detectImageFields(rows: Record<string, unknown>[], nested: string[] = []) {
   const names = new Set<string>()
   for (const row of rows.slice(0, 20)) {
     for (const [name, value] of Object.entries(row)) {
@@ -80,6 +81,15 @@ export function detectImageFields(rows: Record<string, unknown>[]) {
         names.add(name)
       }
     }
+  }
+  for (const name of nested) {
+    const leaf = name.split('.').at(-1)!
+    const parent = name.slice(0, name.lastIndexOf('.')).replace(/\[\]$/, '')
+    if (['path', 'url', 'src', 'uri'].includes(leaf) &&
+        (names.has(parent) || names.has(parent.slice(nestedPrefix.length)))) continue
+    const samples = rows.slice(0, 20).some(row => imagePaths(fieldValue(row, name, 24), 24).some(path =>
+      !/[\r\n]/.test(path) && (IMAGE_SUFFIX.test(path) || (/^(image_url|image|photo|mask)$/i.test(leaf) && !/\s/.test(path)))))
+    if (samples) names.add(name)
   }
   return [...names]
 }

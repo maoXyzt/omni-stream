@@ -1,3 +1,4 @@
+import { nestedFields } from '@/lib/nested-fields'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -272,7 +273,10 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const fieldNames = useMemo(() => [...new Set([
     ...columns.map((c) => c.name), ...(page?.rows ?? []).flatMap(Object.keys),
   ])], [columns, page])
-  const detected = useMemo(() => detectImageFields(page?.rows ?? []), [page])
+  const nested = useMemo(() => nestedFields(page?.rows ?? []), [page])
+  const detected = useMemo(() => detectImageFields(page?.rows ?? [], nested), [page, nested])
+  const hasChat = rows.some(row => Array.isArray(row.messages) || Array.isArray(row.conversations) ||
+    (row.chosen != null && row.rejected != null) || (row.prompt != null && row.response != null))
   const totalRows = knownTotal
   const diagnostics = page?.diagnostics ?? source.diagnostics
   // First-page-in-flight is the only state that warrants the skeleton; a
@@ -435,8 +439,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             <Button size="sm" variant="outline" title="Navigate records and check images (G)"
               disabled={!pageSettled || !rows.length} onClick={() => setNavigatorOpen(true)}>Navigate</Button>
             <ViewPresets key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
-              columns={fieldNames} pageReady={pageSettled} storages={storagesData?.storages} />
-            <CardControls view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
+              columns={[...fieldNames, ...nested]} pageReady={pageSettled} storages={storagesData?.storages} />
+            <CardControls nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
               onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
             <Button variant="outline" size="sm" onClick={() => setSetup({})}
               className={savedImages ? 'border-primary/50 text-primary' : undefined}
@@ -568,6 +572,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
           storages={storagesData?.storages ?? []}
           rows={rows}
           columns={columns.map((c) => c.name)}
+          nested={nested}
           detected={detected}
           saved={savedImages}
           repair={setup}

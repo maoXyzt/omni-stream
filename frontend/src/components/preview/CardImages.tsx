@@ -1,3 +1,4 @@
+import { fieldValue } from '@/lib/nested-fields'
 import { cn } from '@/lib/utils'
 import { useMemo, useState } from 'react'
 import { recordDimensions } from '@/lib/card-image-loading'
@@ -66,7 +67,7 @@ export function CardImages({ row, settings, compact, onOpen }: {
               onOpen={onOpen && (() => onOpen(image))} />
             {resolution.ok && resolution.key && (!compact || count === 1) && (
               <span className="pointer-events-none absolute top-1 left-1 group-has-[[data-image-error]]/tile:hidden max-w-[90%] truncate rounded bg-background/80 px-1 text-[11px]">
-                {field}{Array.isArray(row[field]) && ' · ' + index}
+                {field}{Array.isArray(fieldValue(row, field)) && ' · ' + index}
               </span>
             )}
             {i === limit - 1 && count > limit && onOpen && (

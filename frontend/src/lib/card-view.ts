@@ -1,4 +1,4 @@
-export type Layout = 'list' | 'grid' | 'compact'
+export type Layout = 'list' | 'grid' | 'compact' | 'conversation'
 export type CardSize = 's' | 'm' | 'l'
 export interface CardView {
   layout: Layout
@@ -7,13 +7,13 @@ export interface CardView {
 }
 
 export const defaultView: CardView = { layout: 'list', size: 'm', fields: null }
-export const fieldLimits = { list: 8, grid: 3, compact: 4 }
+export const fieldLimits = { list: 8, grid: 3, compact: 4, conversation: 8 }
 
 export function readCardView(params: URLSearchParams): CardView {
   const layout = params.get('layout')
   const size = params.get('size')
   const view: CardView = {
-    layout: layout === 'grid' || layout === 'compact' ? layout : 'list',
+    layout: layout === 'grid' || layout === 'compact' || layout === 'conversation' ? layout : 'list',
     size: size === 's' || size === 'l' ? size : 'm',
     fields: null,
   }

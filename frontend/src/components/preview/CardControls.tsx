@@ -1,5 +1,6 @@
+import { NestedFields } from './NestedFields'
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, GripVertical, LayoutGrid, List, ListFilter, Rows3 } from 'lucide-react'
+import { ArrowDown, ArrowUp, GripVertical, LayoutGrid, MessageSquare, List, ListFilter, Rows3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -9,6 +10,8 @@ import { cn } from '@/lib/utils'
 interface Props {
   view: CardView
   onChange: (change: Partial<CardView>) => void
+  nested?: string[]
+  hasChat?: boolean
   names: string[]
   images?: string[]
   custom: boolean
@@ -21,10 +24,11 @@ export function CardControls(props: Props) {
     <Dialog open={open} onOpenChange={setOpen}>
       <div className="flex items-center gap-1">
         <div role="group" aria-label="Card layout" className="flex rounded-lg border bg-muted/40 p-0.5">
-          {([['list', List], ['grid', LayoutGrid], ['compact', Rows3]] as const).map(([layout, Icon]) => (
+          {([['list', List], ['grid', LayoutGrid], ['compact', Rows3], ['conversation', MessageSquare]] as const).map(([layout, Icon]) => (
             <Button key={layout} variant="ghost" size="icon-xs" aria-pressed={view.layout === layout}
               aria-label={layout + ' layout'} title={layout + ' layout'}
-              className="text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:shadow-sm"
+              className={cn("text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:shadow-sm",
+                layout === 'conversation' && props.hasChat && 'text-primary ring-1 ring-inset ring-primary/40')}
               onClick={() => onChange({ layout })}><Icon /></Button>
           ))}
         </div>
@@ -44,14 +48,15 @@ export function CardControls(props: Props) {
   )
 }
 
-function FieldsDialog({ view, onChange, names, images, custom, close }: Props & { close: () => void }) {
+function FieldsDialog({ nested = [], view, onChange, names, images, custom, close }: Props & { close: () => void }) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState(() =>
-    view.fields ?? (custom ? [] : rankFields(names, images).slice(0, fieldLimits[view.layout])))
+    view.fields ?? (custom || view.layout === 'conversation' ? [] : rankFields(names, images).slice(0, fieldLimits[view.layout])))
   const [drag, setDrag] = useState<number | null>(null)
   const checked = new Map(selected.map((name, i) => [name, i]))
   const options = [...selected, ...names.filter((name) => !checked.has(name))]
   const visible = options.filter((name) => name.toLowerCase().includes(search.trim().toLowerCase()))
+  const nestedMatches = nested.filter(name => name.toLowerCase().includes(search.trim().toLowerCase()))
   function apply(fields: string[] | null) {
     onChange({ fields })
     close()
@@ -69,13 +74,13 @@ function FieldsDialog({ view, onChange, names, images, custom, close }: Props & 
         onChange={(e) => setSearch(e.target.value)} />
       <div className="flex items-center gap-1 text-xs">
         <span aria-live="polite" className="mr-auto text-muted-foreground">{selected.length} selected</span>
-        <Button size="xs" variant="ghost" onClick={() => setSelected([...new Set([...selected, ...visible])])}>
+        <Button size="xs" variant="ghost" onClick={() => setSelected([...new Set([...selected, ...visible, ...nestedMatches])])}>
           {search.trim() ? 'Select matches' : 'Select all'}
         </Button>
         <Button size="xs" variant="ghost" onClick={() => setSelected([])}>Clear</Button>
       </div>
       <div className="min-h-0 overflow-auto rounded-md border">
-        {!visible.length && <p className="p-3 text-muted-foreground">No matching fields</p>}
+        {!visible.length && !nestedMatches.length && <p className="p-3 text-muted-foreground">No matching fields</p>}
         {visible.map((name) => {
           const i = checked.get(name) ?? -1
           const label = name || '(unnamed)'
@@ -109,10 +114,12 @@ function FieldsDialog({ view, onChange, names, images, custom, close }: Props & 
           )
         })}
       </div>
+      <NestedFields names={nested} selected={selected} search={search}
+        toggle={name => setSelected(checked.has(name) ? selected.filter(n => n !== name) : [...selected, name])} />
       <DialogFooter className="flex-row items-center">
         <Button variant="ghost" className="mr-auto" onClick={() => apply(null)}>Reset</Button>
         <Button variant="outline" onClick={close}>Cancel</Button>
-        <Button onClick={() => apply(selected)} disabled={!selected.length && !custom && !images?.length}>Apply</Button>
+        <Button onClick={() => apply(selected)} disabled={!selected.length && !custom && view.layout !== 'conversation' && !images?.length}>Apply</Button>
       </DialogFooter>
     </DialogContent>
   )
