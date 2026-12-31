@@ -154,3 +154,93 @@ it.each(['missing', 'failed', 'external'])('allows panning A when B is %s', asyn
   pointer('pointermove', 30)
   expect(img.style.transform).toContain('translate(10%, 0%)')
 })
+
+it('tints only B in mask mode and restores both recovery panels on error', async () => {
+  await render('mask')
+  expect(document.querySelector('[role=slider]')).toBeNull()
+  const panel = document.querySelector<HTMLElement>('[data-panel=B]')!
+  const img = panel.querySelector('img')!
+  act(() => { img.dispatchEvent(new Event('load')) })
+  expect(panel.style.opacity).toBe('0.5')
+  expect(img.style.opacity).toBe('0')
+  expect(panel.querySelector<HTMLElement>('[aria-hidden=true]')?.style.maskImage).toContain('/api/proxy/masks/b.png')
+  act(() => { img.dispatchEvent(new Event('error')) })
+  expect(panel.style.opacity).toBe('')
+  expect(panel.textContent).toContain('Retry image B')
+})
+
+it('does not fetch external masks through CSS', async () => {
+  await render('mask', 'https://example.invalid/mask.png')
+  expect(document.querySelector('[data-panel=B] img')).toBeNull()
+  expect(document.body.textContent).toContain('Choose a storage image')
+  expect(document.querySelector('[style*="mask-image"]')).toBeNull()
+})
+
+it('toggles immersive controls and shortcut help without changing the comparison link', async () => {
+  await render('overlay')
+  key('?')
+  expect(document.body.textContent).toContain('Actual size')
+  key('?')
+  key('v')
+  expect(document.querySelector('header')!.hidden).toBe(true)
+  key('v')
+  expect(document.querySelector('header')!.hidden).toBe(false)
+  expect(go).not.toHaveBeenCalled()
+})
+
+it('keeps zoom through the loading gap only when locked', async () => {
+  const comparison = await render('split')
+  const lock = document.querySelector<HTMLButtonElement>('[aria-label="Lock viewport"]')!
+  act(() => lock.click())
+  key('+')
+  const navigate = async (number: number) => {
+    await act(async () => root.render(<DatasetViewer number={number} total={30} hasNext fields={null} error={null}
+      retry={vi.fn()} close={vi.fn()} go={go} preferred={first} comparison={comparison} images={images}
+      row={{ input: number + '.png', mask: [null, 'mask.png'] }} />))
+    await act(async () => { vi.advanceTimersByTime(101) })
+    return document.querySelector('img')!.style.transform
+  }
+  vi.useFakeTimers()
+  try {
+    expect(await navigate(21)).toContain('scale(1.25)')
+    act(() => lock.click())
+    expect(await navigate(22)).toContain('scale(1)')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps comparison zoom updates local to the stage', async () => {
+  const resolve = vi.spyOn(images, 'baseFor')
+  try {
+    await render('split')
+    resolve.mockClear()
+    key('+')
+    key('+')
+    expect(document.querySelector('img')!.style.transform).toContain('scale(1.5625)')
+    expect(resolve).not.toHaveBeenCalled()
+  } finally {
+    resolve.mockRestore()
+  }
+})
+
+it('samples only the visible Toggle panel while both originals are mounted', async () => {
+  const { PixelInspector } = await import('./ViewerTools')
+  const context = { clearRect: vi.fn(), drawImage: vi.fn(), getImageData: () => ({ data: [1, 2, 3] }) }
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+  const surface = document.createElement('div')
+  surface.innerHTML = '<div data-panel="A"><img data-original="A" src="/api/proxy/a"></div><div data-panel="B" aria-hidden="true"><img data-original="B" src="/api/proxy/b"></div>'
+  for (const el of surface.querySelectorAll('*')) {
+    el.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+    Object.defineProperties(el, { naturalWidth: { value: 100 }, naturalHeight: { value: 100 } })
+  }
+  try {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { cb(0); return 1 })
+    act(() => root.render(<PixelInspector surface={{ current: surface }} />))
+    act(() => { surface.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, clientY: 5 })) })
+    expect(context.drawImage).toHaveBeenCalledTimes(1)
+    expect(context.drawImage.mock.calls[0][0]).toBe(surface.querySelector('img'))
+  } finally {
+    canvas.mockRestore()
+  }
+})

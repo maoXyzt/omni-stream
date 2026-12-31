@@ -74,3 +74,13 @@ it('allows distinct entries of the same array and ignores duplicate and invalid 
   params.set('divider', '101')
   expect(readComparison(params, fields)?.divider).toBe(50)
 })
+
+it.each(['mask', 'overlay'] as const)('restores %s settings and removes them on exit', mode => {
+  const options = { ...comparison, mode, opacity: 0, color: '#aa01ff' }
+  const url = new URL(shareUrl('https://example.org/?' + original, 42, image, options))
+  expect(readComparison(url.searchParams, fields)).toEqual(options)
+  expect(rowParams(url.searchParams, 42, image)).toEqual(rowParams(original, 42, image))
+  url.searchParams.set('opacity', '101')
+  url.searchParams.set('maskColor', 'url(https://example.org)')
+  expect(readComparison(url.searchParams, fields)).toEqual({ ...comparison, mode })
+})

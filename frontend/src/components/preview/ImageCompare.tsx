@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
-import { ArrowLeftRight, Columns2, GalleryHorizontal, GripVertical, Image as ImageIcon, Layers, Loader2, Minus, Plus } from 'lucide-react'
+import { ArrowLeftRight, Columns2, Blend, Paintbrush, GalleryHorizontal, GripVertical, Image as ImageIcon, Layers, Loader2, Minus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
-import { fit, pan, zoomAt } from '@/lib/compare-viewport'
+import { fit, pan, unit, zoomAt, type Viewport } from '@/lib/compare-viewport'
 import { sameImage, type Comparison, type DatasetImage, type ImagePosition } from '@/lib/dataset-viewer'
 import { resolveImage } from '@/lib/image-setup'
 import type { SrcResolution } from '@/lib/rows-paths'
@@ -10,7 +10,13 @@ import { cn } from '@/lib/utils'
 import { ImageDiagnostic } from './ImageDiagnostic'
 import type { CardImageSettings } from './CardImages'
 
-interface Props {
+interface ViewSettings {
+  initialView: Viewport
+  saveView: (view: Viewport) => void
+  immersive: boolean
+}
+
+interface Props extends ViewSettings {
   ready?: boolean
   items: DatasetImage[]
   first: ImagePosition
@@ -23,13 +29,15 @@ const modes = [
   ['split', 'Side by side', Columns2],
   ['slider', 'Slider', GalleryHorizontal],
   ['toggle', 'Toggle', Layers],
+  ['overlay', 'Overlay', Blend],
+  ['mask', 'Mask', Paintbrush],
 ] as const
 
 function label(item: ImagePosition) {
   return item.field + ' · ' + item.index
 }
 
-export function ImageCompare({ ready = true, items, first, comparison, baseFor, change }: Props) {
+export function ImageCompare({ ready = true, items, first, comparison, baseFor, change, ...settings }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const { second, mode } = comparison
   const positions = [first, second]
@@ -41,7 +49,7 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
   const update = (patch: Partial<Comparison>) => change(first, { ...comparison, ...patch })
   return (
     <section aria-label="Image comparison" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-1 border-b p-1.5">
+      <div hidden={settings.immersive} className="flex flex-wrap items-center gap-1 border-b p-1.5">
         <div className="flex min-w-0 basis-full items-center gap-1 lg:flex-1">
           {positions.map((position, i) => (
             <label key={i} className={cn('flex min-w-0 flex-1 items-center gap-1.5 text-xs', i && 'order-last')}>
@@ -72,14 +80,14 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
                 // Pointer users can hold Space immediately after choosing Toggle.
                 if (value === 'toggle' && e.detail > 0) stage.current?.focus()
               }}>
-              <Icon /><span className="hidden sm:inline">{name}</span>
+              <Icon /><span className="hidden xl:inline">{name}</span>
             </Button>
           ))}
         </div>
         <Button size="sm" variant="ghost" className="ml-auto" title="Exit comparison"
           onClick={() => change(first)}><ImageIcon /> Single</Button>
       </div>
-      {ready ? <Stage stage={stage} key={JSON.stringify(sources.map(s => s?.ok ? s.url : null))}
+      {ready ? <Stage {...settings} stage={stage} key={JSON.stringify(sources.map(s => s?.ok ? s.url : null))}
         sources={sources} comparison={comparison} update={update} /> : <Loader2 className="m-auto animate-spin" aria-label="Loading comparison" />}
     </section>
   )
@@ -87,16 +95,23 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
 
 type LoadStatus = 'missing' | 'external' | 'loading' | 'loaded' | 'error'
 
-interface StageProps {
+interface StageProps extends ViewSettings {
   stage: RefObject<HTMLDivElement | null>
   sources: (SrcResolution | undefined)[]
   comparison: Comparison
   update: (patch: Partial<Comparison>) => void
 }
 
-function Stage({ stage, sources, comparison, update }: StageProps) {
+function Stage({ stage, sources, comparison, update, initialView, saveView, immersive }: StageProps) {
   const { mode, divider, showB } = comparison
-  const [view, setView] = useState(fit)
+  const [view, setView] = useState(initialView)
+  useEffect(() => saveView(view), [view, saveView])
+  const [sizes, setSizes] = useState([unit, unit])
+  const visible = pan(view, 0, 0, sizes)
+  const opacity = comparison.opacity ?? 50
+  const color = comparison.color ?? '#ff3366'
+  const mask = mode === 'mask'
+  const externalMask = mask && sources[1]?.ok && !sources[1].key
   const [held, setHeld] = useState(false)
   const [dragDivider, setDragDivider] = useState<number | null>(null)
   const [status, setStatus] = useState<LoadStatus[]>(() => sources.map(s =>
@@ -104,22 +119,40 @@ function Stage({ stage, sources, comparison, update }: StageProps) {
   const drag = useRef<{ id: number; x: number; y: number; width: number; height: number } | null>(null)
   const blocked = status.some(s => s === 'missing' || s === 'error' || s === 'external')
   // Keep both recovery actions accessible even when a layer would be clipped or hidden.
-  const split = mode === 'split' || blocked
+  const split = mode === 'split' || blocked || externalMask
   const toggle = mode === 'toggle' && !blocked
   const visibleB = held ? !showB : showB
   const percent = dragDivider ?? divider
-  const transform = 'translate(' + view.x * 100 + '%, ' + view.y * 100 + '%) scale(' + view.zoom + ')'
+  const overlay = !split && (mask || mode === 'overlay')
+  useEffect(() => {
+    const el = stage.current
+    if (!el || !view.actual) return
+    function measure() {
+      setSizes(Array.from(el!.querySelectorAll('[data-panel]'), panel => {
+        const img = panel.querySelector('img')
+        const { width, height } = panel.getBoundingClientRect()
+        if (!img?.naturalWidth || !width || !height) return unit
+        return { w: img.naturalWidth / width, h: img.naturalHeight / height }
+      }))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    el.querySelectorAll('[data-panel]').forEach(panel => observer.observe(panel))
+    return () => observer.disconnect()
+  }, [stage, view.actual, status, split])
 
   function mark(index: number, state: LoadStatus) {
     setStatus(old => old.map((value, i) => i === index ? state : value))
   }
 
   function zoom(factor: number) {
-    setView(old => zoomAt(old, factor))
+    setView(old => zoomAt(old, factor, 0, 0, sizes))
   }
   useGlobalShortcut('=', e => { e.preventDefault(); zoom(1.25) })
   useGlobalShortcut('+', e => { e.preventDefault(); zoom(1.25) })
   useGlobalShortcut('-', e => { e.preventDefault(); zoom(0.8) })
+  useGlobalShortcut('1', e => { e.preventDefault(); setView({ ...fit, actual: true }) })
   useGlobalShortcut('0', e => { e.preventDefault(); setView(fit) })
   useGlobalShortcut(' ', e => {
     if (e.target instanceof Element && e.target.closest('button, summary, [role="button"], [role="checkbox"], [role="switch"]')) return
@@ -148,14 +181,14 @@ function Stage({ stage, sources, comparison, update }: StageProps) {
       e.preventDefault()
       const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
       setView(old => zoomAt(old, factor, (e.clientX - rect.left) / rect.width - 0.5,
-        (e.clientY - rect.top) / rect.height - 0.5))
+        (e.clientY - rect.top) / rect.height - 0.5, sizes))
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [stage])
+  }, [stage, sizes])
 
   function start(e: PointerEvent<HTMLDivElement>) {
-    if (!e.isPrimary || e.button !== 0 || view.zoom === 1) return
+    if (!e.isPrimary || e.button !== 0 || (!view.actual && view.zoom === 1)) return
     const { width, height } = e.currentTarget.getBoundingClientRect()
     if (!width || !height) return
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -166,7 +199,7 @@ function Stage({ stage, sources, comparison, update }: StageProps) {
     if (!prev || prev.id !== e.pointerId) return
     const dx = (e.clientX - prev.x) / prev.width
     const dy = (e.clientY - prev.y) / prev.height
-    setView(old => pan(old, dx, dy))
+    setView(old => pan(pan(old, 0, 0, sizes), dx, dy, sizes))
     drag.current = { ...prev, x: e.clientX, y: e.clientY }
   }
   return (
@@ -176,14 +209,18 @@ function Stage({ stage, sources, comparison, update }: StageProps) {
         {sources.map((source, i) => {
           const side = i ? 'B' : 'A'
           const loaded = status[i] === 'loaded'
+          const scale = view.actual ? view.zoom * Math.max(sizes[i].w, sizes[i].h) : view.zoom
+          const transform = 'translate(' + visible.x * 100 + '%, ' + visible.y * 100 + '%) scale(' + scale + ')'
+          const tint = overlay && mask && i === 1 && loaded && source?.ok
           const hidden = toggle && Boolean(i) !== visibleB
           return (
             <div key={i} data-panel={side} data-loaded={loaded || undefined} aria-hidden={hidden}
               className={cn('overflow-hidden bg-black text-white', loaded && 'touch-none', split ? 'relative' : 'absolute inset-0',
-                hidden && 'invisible', loaded && view.zoom > 1 && 'cursor-grab active:cursor-grabbing')}
-              style={!split && !toggle && i ? { clipPath: 'inset(0 0 0 ' + percent + '%)' } : undefined}
+                hidden && 'invisible', loaded && scale > 1 && 'cursor-grab active:cursor-grabbing')}
+              style={overlay && i ? { background: 'transparent', opacity: opacity / 100 }
+                : !split && mode === 'slider' && i ? { clipPath: 'inset(0 0 0 ' + percent + '%)' } : undefined}
               onPointerDown={loaded ? start : undefined} onPointerMove={loaded ? move : undefined} onLostPointerCapture={() => { drag.current = null }}
-              onDoubleClick={loaded ? () => setView(view.zoom === 1 ? { ...fit, zoom: 2 } : fit) : undefined}>
+              onDoubleClick={loaded ? () => setView(!view.actual && view.zoom === 1 ? { ...fit, zoom: 2 } : fit) : undefined}>
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-hidden p-3 text-center text-xs">
                 {!source?.ok ? (
                   <p role="status">{side} · {source?.reason ?? 'Image missing in this record'}</p>
@@ -200,10 +237,13 @@ function Stage({ stage, sources, comparison, update }: StageProps) {
                 ) : (
                   <>
                     {status[i] === 'loading' && <Loader2 className="animate-spin" aria-label={'Loading ' + side} />}
-                    <img fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-contain" draggable={false}
+                    <img data-original={side} fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-contain" draggable={false}
                       alt={'Image ' + side} src={source.url} decoding="async"
-                      style={{ transform }}
+                      style={{ transform, opacity: tint ? 0 : 1 }}
                       onLoad={() => mark(i, 'loaded')} onError={() => mark(i, 'error')} />
+                    {tint && <div aria-hidden className="pointer-events-none absolute inset-0"
+                      style={{ transform, backgroundColor: color, maskImage: 'url("' + source.url + '")',
+                        maskMode: 'luminance', maskSize: 'contain', maskPosition: 'center', maskRepeat: 'no-repeat' }} />}
                   </>
                 )}
               </div>
@@ -212,7 +252,7 @@ function Stage({ stage, sources, comparison, update }: StageProps) {
             </div>
           )
         })}
-        {!split && !toggle && (
+        {!split && mode === 'slider' && (
           <div role="slider" tabIndex={0} aria-label="Comparison divider" aria-valuemin={1} aria-valuemax={99}
             aria-valuenow={percent} style={{ left: percent + '%' }}
             className="absolute inset-y-0 flex w-9 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center focus-visible:ring-2 focus-visible:ring-primary"
@@ -240,14 +280,28 @@ function Stage({ stage, sources, comparison, update }: StageProps) {
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-1 border-t p-1">
+      <div hidden={immersive} className="flex flex-wrap items-center justify-center gap-1 border-t p-1">
+        {externalMask && <span className="text-xs">Choose a storage image for mask B.</span>}
+        {overlay && (
+          <div className="flex items-center gap-2 px-1 text-xs">
+            {mask && <input type="color" aria-label="Mask color" className="size-7 cursor-pointer" value={color}
+              onChange={e => update({ color: e.target.value })} />}
+            <label className="flex items-center gap-2">B
+              <input type="range" aria-label="Overlay opacity" min={0} max={100} className="w-24 accent-primary"
+                value={opacity} onChange={e => update({ opacity: e.target.valueAsNumber })} />
+              <span className="w-9 tabular-nums">{opacity}%</span>
+            </label>
+          </div>
+        )}
+        <Button size="sm" variant="ghost" aria-label="Original resolution" aria-pressed={!!view.actual && view.zoom === 1}
+          onClick={() => setView({ ...fit, actual: true })}>1:1</Button>
         {toggle && (
           <Button variant="secondary" size="sm" title="Hold Space to peek at the other image"
             aria-label={showB ? 'Show A' : 'Show B'} onClick={() => update({ showB: !showB })}>
             <ArrowLeftRight /> Show {showB ? 'A' : 'B'}<span className="hidden text-xs text-muted-foreground sm:inline">Hold Space</span>
           </Button>
         )}
-        <Button size="icon-sm" variant="ghost" aria-label="Zoom out" disabled={view.zoom <= 1} onClick={() => zoom(0.8)}><Minus /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label="Zoom out" disabled={view.zoom <= (view.actual ? 0.05 : 1)} onClick={() => zoom(0.8)}><Minus /></Button>
         <Button size="sm" variant="ghost" aria-label="Fit both images" title="Reset zoom and pan (0)"
           className="min-w-16 tabular-nums" onClick={() => setView(fit)}>{Math.round(view.zoom * 100)}%</Button>
         <Button size="icon-sm" variant="ghost" aria-label="Zoom in" disabled={view.zoom >= 16} onClick={() => zoom(1.25)}><Plus /></Button>

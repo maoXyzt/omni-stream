@@ -29,12 +29,21 @@ const ZOOM_STEP = 1.25
 const ZOOM_MIN = 0.05
 const ZOOM_MAX = 16
 
+export interface SingleView {
+  zoom: Zoom
+  x: number
+  y: number
+}
+
 interface ImageProps extends PreviewerProps {
+  immersive?: boolean
+  initialView?: SingleView
+  saveView?: (view: SingleView) => void
   onOriginalLoad?: () => void
   warmedThumbnail?: string
 }
 
-export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThumbnail }: ImageProps) {
+export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThumbnail, immersive, initialView, saveView }: ImageProps) {
   // File metadata for the corner overlay (resolution + size). `meta?.size`
   // is the byte count from `/api/stat`; resolution comes from the image's
   // natural dimensions after `onLoad`. Two independent sources because the
@@ -43,11 +52,18 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
   const { data: meta } = useFileStat(fileKey, storage)
 
   const containerRef = useRef<HTMLDivElement>(null)
-  const [zoom, setZoom] = useState<Zoom>('fit')
+  const scroll = useRef<HTMLDivElement>(null)
+  const [initial] = useState(initialView)
+  const [zoom, setZoom] = useState<Zoom>(initial?.zoom ?? 'fit')
+  const restored = useRef(false)
   const [rotation, setRotation] = useState<Rotation>(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
   const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    if (zoom === 'fit') saveView?.({ zoom, x: 0, y: 0 })
+    else if (!loaded) saveView?.({ zoom, x: initial?.x ?? 0, y: initial?.y ?? 0 })
+  }, [zoom, saveView, loaded, initial])
   const [loadFailed, setLoadFailed] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   // Progressive-loading placeholder state. `thumbLoaded` flips when the
@@ -132,6 +148,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
     e.preventDefault()
     setZoom((z) => clamp(typeof z === 'number' ? z / ZOOM_STEP : 1 / ZOOM_STEP))
   })
+  useGlobalShortcut('1', e => { e.preventDefault(); setZoom(1) })
   useGlobalShortcut('0', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
     e.preventDefault()
@@ -243,6 +260,22 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
 
   // Whether the image's logical width/height are swapped after rotation.
   const isRotated90 = rotation === 90 || rotation === 270
+  useEffect(() => {
+    const el = scroll.current
+    if (!el || !loaded || !saveView) return
+    if (!restored.current && initial && initial.zoom === zoom) {
+      el.scrollLeft = initial.x * (el.scrollWidth - el.clientWidth)
+      el.scrollTop = initial.y * (el.scrollHeight - el.clientHeight)
+    }
+    restored.current = true
+    function remember() {
+      if (el) saveView?.({ zoom, x: el.scrollLeft / Math.max(1, el.scrollWidth - el.clientWidth),
+        y: el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight) })
+    }
+    remember()
+    el.addEventListener('scroll', remember)
+    return () => el.removeEventListener('scroll', remember)
+  }, [zoom, loaded, initial, saveView])
   const scale = typeof zoom === 'number' ? zoom : null
   const imageSrc =
     loadAttempt === 0
@@ -251,6 +284,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
 
   return (
     <div
+      data-image-viewport
       ref={containerRef}
       className="relative h-full w-full overflow-hidden rounded-md bg-muted/30"
     >
@@ -291,7 +325,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
           )}
           <img
             key={loadAttempt}
-            src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
+            data-original="A" data-rotation={rotation} src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
             alt={fileKey}
             onLoad={onLoad}
             onError={() => setLoadFailed(true)}
@@ -314,33 +348,37 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
         // browser from highlighting the image / inner div mid-drag.
         <div
           className="h-full w-full cursor-grab select-none overflow-auto active:cursor-grabbing"
+          ref={scroll}
           onPointerDown={onPanPointerDown}
           onPointerMove={onPanPointerMove}
           onPointerUp={onPanPointerUp}
           onPointerCancel={onPanPointerUp}
         >
-          <div className="flex min-h-full min-w-full items-center justify-center p-2">
-            <img
-              key={loadAttempt}
-              src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
-              alt={fileKey}
-              onLoad={onLoad}
-              onError={() => setLoadFailed(true)}
-              decoding="async"
-              className="max-w-none rounded-md"
-              style={
-                scale !== null && natural
-                  ? {
-                      // Swap width/height at 90/270° so the allocated CSS box matches
-                      // the rotated image's visual orientation, then rotate in-place.
-                      width: (isRotated90 ? natural.h : natural.w) * scale,
-                      height: (isRotated90 ? natural.w : natural.h) * scale,
-                      transform: rotation !== 0 ? `rotate(${rotation}deg)` : undefined,
-                    }
-                  : rotation !== 0 ? { transform: `rotate(${rotation}deg)` } : undefined
-              }
-              draggable={false}
-            />
+          <div className="flex w-max min-h-full min-w-full items-center justify-center p-2">
+            <div className="flex items-center justify-center overflow-hidden" style={natural && scale ? {
+              width: (isRotated90 ? natural.h : natural.w) * scale,
+              height: (isRotated90 ? natural.w : natural.h) * scale,
+            } : undefined}>
+              <img
+                key={loadAttempt}
+                data-original="A" data-rotation={rotation} src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
+                alt={fileKey}
+                onLoad={onLoad}
+                onError={() => setLoadFailed(true)}
+                decoding="async"
+                className="max-w-none shrink-0 rounded-md"
+                style={
+                  scale !== null && natural
+                    ? {
+                        width: natural.w * scale,
+                        height: natural.h * scale,
+                        transform: rotation !== 0 ? `rotate(${rotation}deg)` : undefined,
+                      }
+                    : rotation !== 0 ? { transform: `rotate(${rotation}deg)` } : undefined
+                }
+                draggable={false}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -356,7 +394,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
       )}
 
       <div
-        hidden={loadFailed}
+        hidden={loadFailed || immersive}
         className="absolute top-2 right-2 flex max-w-[calc(100%-1rem)] items-center gap-0 overflow-x-auto rounded-md sm:gap-1 border bg-background/90 p-1 shadow-sm backdrop-blur supports-backdrop-filter:bg-background/70"
       >
         <Tooltip>
@@ -458,7 +496,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
           render either dash when the data isn't ready yet rather than
           gating the whole overlay, so the layout doesn't pop in. */}
       <div
-        hidden={loadFailed}
+        hidden={loadFailed || immersive}
         className="absolute bottom-2 left-2 flex items-center gap-2 rounded-md border bg-background/90 px-2 py-1 font-mono text-xs text-muted-foreground shadow-sm backdrop-blur supports-backdrop-filter:bg-background/70"
       >
         <span className="tabular-nums">
