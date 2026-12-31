@@ -17,13 +17,15 @@ export function fieldValue(row: Row, field: string, limit = 4096) {
   if (parts.length > maxDepth) return
   let values: unknown[] = [row]
   let expanded = false
-  for (const part of parts) {
+  for (const [depth, part] of parts.entries()) {
     const many = part.endsWith('[]')
     const key = property(many ? part.slice(0, -2) : part)
     const next: unknown[] = []
     for (const value of values) {
       const child = isRecord(value) && Object.hasOwn(value, key) ? value[key] : undefined
-      if (many) {
+      // After fan-out, a leaf can itself be an image array. Keep each
+      // original slot in traversal order, including null entries.
+      if (many || (expanded && depth === parts.length - 1 && Array.isArray(child))) {
         if (Array.isArray(child)) {
           for (const item of child) {
             next.push(item)

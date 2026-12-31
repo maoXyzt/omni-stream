@@ -73,7 +73,7 @@ export function Conversation({ row, images, onOpen, parsed }: {
   const extra = items.filter(item => !used.has(item))
   return <section aria-label="Conversation" className="min-w-0 space-y-2">
     {!!extra.length && <div className="grid grid-cols-1 gap-2 @md:grid-cols-2">{extra.slice(0, 4).map(picture)}
-      {extra.length > 4 && <button className="text-xs underline" onClick={() => onOpen?.(extra[4])}>+{extra.length - 4} images</button>}
+      {extra.length > 4 && onOpen && <button type="button" className="text-xs underline" onClick={() => onOpen(extra[4])}>+{extra.length - 4} images</button>}
     </div>}
     {main}
     {!!(good.length || bad.length) && <div className="grid gap-2 @xl:grid-cols-2">

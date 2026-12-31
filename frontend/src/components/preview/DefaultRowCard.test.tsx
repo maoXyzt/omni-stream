@@ -104,3 +104,15 @@ it('falls back to regular fields when a conversation page includes a non-chat ro
     view={{ layout: 'conversation', fields: null, size: 'm' }} />)
   expect(html).toContain('other record')
 })
+
+it('only shows a non-submitting conversation overflow action when the viewer is available', () => {
+  const row = { messages: [{ role: 'user', content: 'Describe these.' }], images: Array(5).fill('a.jpg') }
+  const images = { fields: ['images'], baseFor: () => ({ ok: true as const, prefix: '',
+    target: { name: 'data', type: 'local' as const, valid: true, writeable: false } }), onRepair: () => {} }
+  function card(onOpen?: () => void) {
+    return renderToStaticMarkup(<DefaultRowCard index={0} row={row} ctx={ctx} images={images} onOpen={onOpen}
+      view={{ layout: 'conversation', fields: null, size: 'm' }} />)
+  }
+  expect(card()).not.toContain('+1 images')
+  expect(card(() => {})).toMatch(/<button type="button"[^>]*>\+1 images/)
+})

@@ -67,3 +67,12 @@ it('bounds discovery and preserves positions across nested arrays', () => {
   const wide = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [String(i), i]))
   expect(nestedFields([{ wide }])).toHaveLength(300)
 })
+
+it('expands image lists inside object arrays without shifting missing slots', () => {
+  const album = { albums: [{ photos: ['a.jpg', null] }, { photos: ['b.jpg'] }] }
+  const name = '↳ albums[].photos'
+  expect(detectImageFields([album], nestedFields([album]))).toEqual([name])
+  expect(collectImages(album, [name]).items).toEqual([
+    { field: name, index: 1, path: 'a.jpg' }, { field: name, index: 3, path: 'b.jpg' },
+  ])
+})
