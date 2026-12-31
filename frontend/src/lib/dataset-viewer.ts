@@ -16,6 +16,31 @@ function positive(raw: string | null) {
   return raw && /^\d+$/.test(raw) && Number.isSafeInteger(n) && n > 0 && n <= Number.MAX_SAFE_INTEGER - ROWS_PAGE ? n : null
 }
 
+export type CompareMode = 'split' | 'slider' | 'toggle'
+export interface Comparison {
+  mode: CompareMode
+  second: ImagePosition
+  divider: number
+  showB: boolean
+}
+
+export function sameImage(a: ImagePosition, b: ImagePosition) {
+  return a.field === b.field && a.index === b.index
+}
+
+export function readComparison(params: URLSearchParams, fields: string[]): Comparison | undefined {
+  const first = readPosition(params)
+  const mode = params.get('compare')
+  const field = params.get('fieldB')
+  const index = positive(params.get('indexB'))
+  if (!first.viewer || !first.field || !fields.includes(first.field) ||
+      !field || !fields.includes(field) || !index || sameImage(first, { field, index }) ||
+      (mode !== 'split' && mode !== 'slider' && mode !== 'toggle')) return
+  const divider = positive(params.get('divider'))
+  return { mode, second: { field, index }, divider: divider && divider <= 99 ? divider : 50,
+    showB: params.get('side') === 'b' }
+}
+
 export function readPosition(params: URLSearchParams) {
   const row = positive(params.get('row'))
   const page = row ? Math.ceil(row / ROWS_PAGE) : positive(params.get('page')) ?? 1
@@ -30,26 +55,33 @@ export function readPosition(params: URLSearchParams) {
 
 export function pageParams(params: URLSearchParams, pageIndex: number) {
   const next = new URLSearchParams(params)
-  for (const key of ['row', 'viewer', 'field', 'index']) next.delete(key)
+  for (const key of ['row', 'viewer', 'field', 'index', 'compare', 'fieldB', 'indexB', 'divider', 'side']) next.delete(key)
   if (pageIndex > 0) next.set('page', String(pageIndex + 1))
   else next.delete('page')
   return next
 }
 
-export function rowParams(params: URLSearchParams, row: number, image?: ImagePosition) {
+export function rowParams(params: URLSearchParams, row: number, image?: ImagePosition, comparison?: Comparison) {
   const next = pageParams(params, Math.floor((row - 1) / ROWS_PAGE))
   next.set('row', String(row))
   if (image) {
     next.set('viewer', '1')
     next.set('field', image.field)
     next.set('index', String(image.index))
+    if (comparison) {
+      next.set('compare', comparison.mode)
+      next.set('fieldB', comparison.second.field)
+      next.set('indexB', String(comparison.second.index))
+      if (comparison.divider !== 50) next.set('divider', String(comparison.divider))
+      if (comparison.showB) next.set('side', 'b')
+    }
   }
   return next
 }
 
-export function shareUrl(href: string, row: number, image?: ImagePosition) {
+export function shareUrl(href: string, row: number, image?: ImagePosition, comparison?: Comparison) {
   const url = new URL(href)
-  url.search = rowParams(url.searchParams, row, image).toString()
+  url.search = rowParams(url.searchParams, row, image, comparison).toString()
   return url.href
 }
 

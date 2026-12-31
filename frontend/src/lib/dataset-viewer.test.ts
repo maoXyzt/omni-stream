@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { collectImages, imageOffset, pageParams, readPosition, rowParams, shareUrl } from './dataset-viewer'
+import { collectImages, imageOffset, pageParams, readComparison, readPosition, rowParams, shareUrl } from './dataset-viewer'
 
 const original = new URLSearchParams('page=5&rows=old%2Brules&images=mapping&layout=grid&size=s&fields=%5B%22a%22%5D')
 const image = { field: '目标.a+b', index: 3 }
@@ -45,4 +45,32 @@ it('prefers the same field and index across rows, then the same field, then the 
   expect(imageOffset(items, { field: 'b', index: 2 })).toBe(2)
   expect(imageOffset(items, { field: 'b', index: 3 })).toBe(1)
   expect(imageOffset(items, { field: 'missing', index: 2 })).toBe(0)
+})
+
+const comparison = { mode: 'slider' as const, second: { field: 'mask & label', index: 2 }, divider: 37, showB: true }
+const fields = [image.field, comparison.second.field]
+
+it.each(['split', 'slider', 'toggle'] as const)('shares %s by field and original array index across pages', mode => {
+  const second = { ...comparison.second, path: 'private.jpg' }
+  const link = shareUrl('https://example.invalid/r/data/a.jsonl?' + original, 21, image, { ...comparison, mode, second })
+  expect(link).not.toContain('private.jpg')
+  const next = new URL(link).searchParams
+  expect(next.get('page')).toBe('2')
+  expect(readComparison(next, fields)).toEqual({ ...comparison, mode })
+  expect(readPosition(next)).toMatchObject({ row: 21, ...image })
+  expect(pageParams(next, 4)).toEqual(original)
+  expect(rowParams(next, 21, image)).toEqual(rowParams(original, 21, image))
+})
+
+it('allows distinct entries of the same array and ignores duplicate and invalid selections', () => {
+  const sameField = { ...comparison, second: { ...image, index: 1 } }
+  const params = rowParams(original, 1, image, sameField)
+  expect(readComparison(params, fields)).toEqual(sameField)
+  for (const [key, value] of [['fieldB', 'unknown'], ['indexB', '3'], ['indexB', '0'], ['compare', 'unknown'], ['viewer', '0']]) {
+    const invalid = new URLSearchParams(params)
+    invalid.set(key, value)
+    expect(readComparison(invalid, fields)).toBeUndefined()
+  }
+  params.set('divider', '101')
+  expect(readComparison(params, fields)?.divider).toBe(50)
 })

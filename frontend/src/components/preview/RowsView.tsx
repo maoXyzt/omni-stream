@@ -27,7 +27,7 @@ import { readCardView, withCardView } from '@/lib/card-view'
 import { DefaultRowCard } from './DefaultRowCard'
 import { RowNode } from '@/components/preview/rows-render'
 import { RulesDialog } from '@/components/preview/rows-rules-dialog'
-import { pageParams, readPosition, rowParams, ROWS_PAGE, type ImagePosition } from '@/lib/dataset-viewer'
+import { pageParams, readComparison, readPosition, rowParams, ROWS_PAGE, type Comparison, type ImagePosition } from '@/lib/dataset-viewer'
 import { DatasetViewer } from './DatasetViewer'
 
 interface RowsViewProps {
@@ -139,9 +139,9 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     }, [setSearchParams],
   )
 
-  function showImage(number: number, image: ImagePosition) {
+  function showImage(number: number, image: ImagePosition, comparison?: Comparison) {
     // Only opening the viewer adds history. Replacing within it keeps Back predictable.
-    setSearchParams(rowParams(searchParams, number, image), {
+    setSearchParams(rowParams(searchParams, number, image, comparison), {
       replace: viewing,
       state: viewing ? location.state : { fromCards: true },
       flushSync: true,
@@ -492,7 +492,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
 
       {viewing && rowNumber && images && (
         <DatasetViewer number={rowNumber} total={totalRows} row={activeRow} images={images}
-          preferred={position} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
+          preferred={position} comparison={readComparison(searchParams, images.fields)} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
           error={errorMessage} retry={retry} go={showImage} close={closeViewer} />
       )}
       {setup && (

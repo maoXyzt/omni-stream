@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Link2, PanelRight, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns2, Link2, PanelRight, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { thumbUrl } from '@/api/storage'
 import { Button } from '@/components/ui/button'
@@ -9,11 +9,12 @@ import { CardImageContext } from '@/hooks/use-card-images'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 import { fieldLimits, rankFields, rowJson } from '@/lib/card-view'
 import { copyText } from '@/lib/clipboard'
-import { collectImages, imageOffset, shareUrl, type DatasetImage, type ImagePosition } from '@/lib/dataset-viewer'
+import { collectImages, imageOffset, shareUrl, type Comparison, type DatasetImage, type ImagePosition } from '@/lib/dataset-viewer'
 import { resolveImage, type ImageBase } from '@/lib/image-setup'
 import { formatCellExpanded } from '@/lib/parquet'
 import { extensionOf } from '@/lib/path'
 import { canThumbnail } from '@/lib/thumbnail'
+import { ImageCompare } from './ImageCompare'
 import { ImagePreview } from './ImagePreview'
 import type { CardImageSettings } from './CardImages'
 
@@ -24,34 +25,43 @@ interface Props {
   total: number | null
   row?: RecordData
   images: CardImageSettings
+  comparison?: Comparison
   preferred: ImagePosition
   fields: string[] | null
   hasNext: boolean
   error: string | null
   retry: () => void
-  go: (row: number, image: ImagePosition) => void
+  go: (row: number, image: ImagePosition, comparison?: Comparison) => void
   close: () => void
 }
 
-export function DatasetViewer({ number, total, row, images, preferred, fields, hasNext, error, retry, go, close }: Props) {
-  const [details, setDetails] = useState(true)
+export function DatasetViewer({ number, total, row, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
+  const [singleDetails, setSingleDetails] = useState(true)
+  const [compareDetails, setCompareDetails] = useState(false)
+  const details = comparison ? compareDetails : singleDetails
+  const setDetails = comparison ? setCompareDetails : setSingleDetails
   const items = useMemo(() => row ? collectImages(row, images.fields).items : [], [row, images.fields])
   const offset = imageOffset(items, preferred)
   const current = items[offset]
   const fallback = current && (preferred.field !== current.field || current.index !== preferred.index)
   const title = '#' + number.toLocaleString() + (total === null ? '' : ' / ' + total.toLocaleString())
 
+  function startCompare() {
+    const other = items.find(item => item.field !== current.field) ?? items[offset === 0 ? 1 : 0]
+    if (other) go(number, current, { mode: 'split', second: other, divider: 50, showB: false })
+  }
+
   function step(delta: number) {
     if (!row || (delta < 0 ? number === 1 : !hasNext)) return
-    go(number + delta, preferred.field ? preferred : (current ?? preferred))
+    go(number + delta, preferred.field ? preferred : (current ?? preferred), comparison)
   }
   function select(index: number) {
     if (items[index]) go(number, items[index])
   }
   useGlobalShortcut('arrowleft', (e) => { e.preventDefault(); step(-1) })
   useGlobalShortcut('arrowright', (e) => { e.preventDefault(); step(1) })
-  useGlobalShortcut('arrowup', (e) => { e.preventDefault(); select(offset - 1) })
-  useGlobalShortcut('arrowdown', (e) => { e.preventDefault(); select(offset + 1) })
+  useGlobalShortcut('arrowup', (e) => { e.preventDefault(); select(offset - 1) }, { active: !comparison })
+  useGlobalShortcut('arrowdown', (e) => { e.preventDefault(); select(offset + 1) }, { active: !comparison })
   useGlobalShortcut('i', (e) => { e.preventDefault(); setDetails((v) => !v) })
 
   return (
@@ -68,19 +78,24 @@ export function DatasetViewer({ number, total, row, images, preferred, fields, h
           <Button size="icon-sm" variant="ghost" aria-label="Next row" title="Next row (→)"
             disabled={!row || !hasNext} onClick={() => step(1)}><ChevronRight /></Button>
           <Button variant="ghost" size="icon-sm" className="ml-auto" title="Copy image link" aria-label="Copy image link"
-            disabled={!current} onClick={async () => {
-              if (await copyText(shareUrl(window.location.href, number, current))) toast.success('Image link copied')
+            disabled={!row || (!comparison && !current)} onClick={async () => {
+              if (await copyText(shareUrl(window.location.href, number, comparison ? preferred : current, comparison))) toast.success('Image link copied')
               else toast.error('Copy the link from the address bar.')
             }}><Link2 /></Button>
           <Button size="icon-sm" variant="ghost" aria-label="Record details" title="Record details (I)"
             aria-pressed={details} onClick={() => setDetails(!details)}><PanelRight /></Button>
           <Button size="icon-sm" variant="ghost" aria-label="Close viewer" title="Close (Esc)" onClick={close}><X /></Button>
         </header>
-        {current && (
-          <div className="flex min-w-0 gap-2 border-b bg-muted/30 px-3 py-1 text-xs text-muted-foreground" aria-live="polite">
+        {current && !comparison && (
+          <div className="flex min-w-0 items-center gap-2 border-b bg-muted/30 px-3 py-1 text-xs text-muted-foreground" aria-live="polite">
             <span className="min-w-0 truncate font-medium text-foreground">{current.field} · {current.index}</span>
             <span className="shrink-0">{offset + 1} / {items.length}</span>
             {fallback && <span>Requested image unavailable</span>}
+            {items.length > 1 && (
+              <Button size="xs" variant="outline" className="ml-auto shrink-0" onClick={startCompare}>
+                <Columns2 /> Compare
+              </Button>
+            )}
           </div>
         )}
         {error ? (
@@ -91,15 +106,20 @@ export function DatasetViewer({ number, total, row, images, preferred, fields, h
           <Skeleton className="m-3 flex-1" role="status" aria-label="Loading record" />
         ) : (
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                {current ? (
-                  <ViewerImage key={JSON.stringify([number, current.field, current.index, current.path])}
-                    image={current} base={images.baseFor(current.field)} />
-                ) : <p className="text-sm text-muted-foreground">No image path in this record</p>}
+            {comparison ? (
+              <ImageCompare items={items} first={preferred} comparison={comparison} baseFor={images.baseFor}
+                change={(first, next) => go(number, first, next)} />
+            ) : (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+                  {current ? (
+                    <ViewerImage key={JSON.stringify([number, current.field, current.index, current.path])}
+                      image={current} base={images.baseFor(current.field)} />
+                  ) : <p className="text-sm text-muted-foreground">No image path in this record</p>}
+                </div>
+                {items.length > 1 && <Filmstrip items={items} baseFor={images.baseFor} offset={offset} select={select} />}
               </div>
-              {items.length > 1 && <Filmstrip items={items} baseFor={images.baseFor} offset={offset} select={select} />}
-            </div>
+            )}
             {details && <RecordDetails key={number} row={row} fields={fields ?? rankFields(Object.keys(row), images.fields).slice(0, fieldLimits.list)} />}
           </div>
         )}
