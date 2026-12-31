@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 在 **Views** 中保存卡片布局、图片配置和规则，跨文件复用或在指定目录自动应用。每个图片字段都可以单独指定存储和根目录。([#97](https://github.com/maoXyzt/omni-stream/pull/97)、[#99](https://github.com/maoXyzt/omni-stream/pull/99))
+- 支持并排、滑块、切换和叠加对比图片。可同步缩放和平移、调整蒙版颜色和透明度，并在切换记录时锁定视野。([#100](https://github.com/maoXyzt/omni-stream/pull/100)、[#102](https://github.com/maoXyzt/omni-stream/pull/102))
+- 可以按抽样顺序浏览记录，通过链接分享抽样顺序和当前位置，还能批量检查图片路径是否可访问。([#103](https://github.com/maoXyzt/omni-stream/pull/103))
+- 卡片支持查看嵌套字段和多模态对话。可用[示例数据](https://github.com/maoXyzt/omni-stream/tree/v0.20.0/docs/examples)练习图片对比、抽样和对话浏览。([#104](https://github.com/maoXyzt/omni-stream/pull/104)、[#105](https://github.com/maoXyzt/omni-stream/pull/105))
+
+### 改进
+
+- 大图查看器优先加载当前图片，快速翻页时减少中间请求。图片加载失败时可查看原因、检查路径或修正根目录。([#101](https://github.com/maoXyzt/omni-stream/pull/101))
+
+### 升级提示
+
+- 原有视图和分享链接仍可使用。新链接会包含实际视图配置，分享前请检查存储路径和规则是否含敏感信息。接收者仍需具备读取权限。
+- 手动诊断或批量检查本站图片会发起 HEAD 请求，可能触发存储读取或缩略图生成。检查通过仅表示可访问，不能保证图片可解码。
+
 ## [0.19.0] - 2026-12-30
 
 ### 新增
