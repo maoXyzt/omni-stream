@@ -72,3 +72,14 @@ it('normalizes nested shorthand selectors before walking rule storages', () => {
   expect(rules).toEqual([{ kind: 'flow', children: [{ from: 'prompt' }] }])
   expect(matchView({ ...defaultView, images: null, rules }, ['prompt']).recommended).toBe(true)
 })
+
+it('shares a saved override without relying on the local preset or replacing the viewer position', () => {
+  const images = { storage: 'media', root: '/photos/', fields: ['photo', 'mask'],
+    overrides: [{ field: 'mask', storage: 'annotations', root: '/labels/' }] }
+  const saved = serializeViews([{ ...preset, snapshot: { ...snapshot, images } }])
+  const view = parseViews(saved)[0].snapshot
+  const link = applyView(new URLSearchParams('viewer=1&row=5&field=mask&index=2'), view)
+  expect(snapshotOf(new URLSearchParams(link.toString()))).toEqual({ ...snapshot, images })
+  expect(link.get('field')).toBe('mask')
+  expect(link.get('index')).toBe('2')
+})

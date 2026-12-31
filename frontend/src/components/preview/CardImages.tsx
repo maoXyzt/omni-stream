@@ -33,7 +33,7 @@ export function SetupImage({ resolution, storage, onRepair, framed, onOpen, dime
 
 export interface CardImageSettings {
   fields: string[]
-  base: ImageBase
+  baseFor: (field: string) => ImageBase
   onRepair: RepairImage
 }
 
@@ -43,7 +43,7 @@ export function CardImages({ row, settings, compact, onOpen }: {
   compact?: boolean
   onOpen?: (image: DatasetImage) => void
 }) {
-  const { fields, base, onRepair } = settings
+  const { fields, baseFor, onRepair } = settings
   const limit = compact ? 1 : 4
   const { items, count } = useMemo(() => collectImages(row, fields, limit + 1), [row, fields, limit])
   if (!count) return <span className="text-xs text-muted-foreground">No image path</span>
@@ -55,6 +55,7 @@ export function CardImages({ row, settings, compact, onOpen }: {
         const { path, field, index } = image
         const tall = visible.length === 3 && i === 0
         const half = visible.length > 2 && !tall
+        const base = baseFor(field)
         const resolution = resolveImage(base, path)
         return (
           <div key={JSON.stringify([field, index, path])}

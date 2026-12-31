@@ -19,7 +19,7 @@ import { canUseRowsPage, shouldKeepPreviousRowsPage } from '@/lib/rows-view-ux'
 import { cn } from '@/lib/utils'
 import { PageControls } from '@/components/preview/PageControls'
 import { PartialInfoNotice } from '@/components/preview/PartialInfoNotice'
-import { detectImageFields, imageBase, readImageSetup, withImageSetup } from '@/lib/image-setup'
+import { detectImageFields, imageLocations, imageSummary, readImageSetup, withImageSetup } from '@/lib/image-setup'
 import { ImageSetupDialog } from './ImageSetupDialog'
 import { ViewPresets } from './ViewPresets'
 import { CardControls } from './CardControls'
@@ -115,10 +115,12 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const rawImages = searchParams.get('images')
   const savedImages = useMemo(() => readImageSetup(rawImages), [rawImages])
   const repair = (field: string, value?: string) => setSetup({ field, value })
-  const target = storagesData?.storages.find((s) => s.name === savedImages?.storage)
-  const images = savedImages && target?.valid ? {
+  const locations = useMemo(() => savedImages && storagesData
+    ? imageLocations(savedImages, storagesData.storages, fileKey, storage) : null,
+  [savedImages, storagesData, fileKey, storage])
+  const images = savedImages && locations ? {
     fields: savedImages.fields,
-    base: imageBase(savedImages.root, target, fileKey, storage),
+    baseFor: locations.baseFor,
     onRepair: repair,
   } : undefined
   const position = readPosition(searchParams)
@@ -386,7 +388,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
               onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
             <Button variant="outline" size="sm" onClick={() => setSetup({})}
               className={savedImages ? 'border-primary/50 text-primary' : undefined}
-              title={savedImages ? savedImages.storage + ' · ' + savedImages.root : 'Set up image fields'}>
+              title={savedImages ? imageSummary(savedImages) : 'Set up image fields'}>
               <Images /> Images
               {savedImages ? <span>{savedImages.fields.length}</span> : detected.length > 0 && (
                 <span className="text-xs text-muted-foreground">{detected.length} detected</span>
@@ -406,12 +408,13 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       </div>
 
       <ImageRetryBanner count={loading.count} retryAll={loading.retryAll} />
-      {rawImages !== null && (!savedImages || (storageRoster.status === 'ready' && !images)) && (
+      {rawImages !== null && (!savedImages || locations?.problem) && (
         <Alert variant="destructive">
           <AlertCircle />
-          <AlertTitle>{savedImages ? 'Image storage unavailable' : 'Invalid image settings in this link'}</AlertTitle>
+          <AlertTitle>{savedImages ? 'Check image settings' : 'Invalid image settings in this link'}</AlertTitle>
           <AlertDescription>
-            <Button size="sm" variant="outline" onClick={() => setSetup({})}>Configure image root</Button>
+            {locations?.problem && <span className="break-all">{locations.problem.field} · {locations.problem.reason}</span>}
+            <Button size="sm" variant="outline" onClick={() => setSetup({ field: locations?.problem?.field })}>Configure image root</Button>
           </AlertDescription>
         </Alert>
       )}

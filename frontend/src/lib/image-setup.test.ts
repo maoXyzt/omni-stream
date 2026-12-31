@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StorageDescriptor } from '@/types/storage'
-import { detectImageFields, imageBase, imagePaths, readImageSetup, resolveImage, withImageSetup } from './image-setup'
+import { detectImageFields, imageBase, imageLocations, imageSummary, imagePaths, readImageSetup, resolveImage, withImageSetup } from './image-setup'
 
 const local: StorageDescriptor = { name: 'data', type: 'local', valid: true, writeable: false, local: { root_path: '/mnt/data' } }
 const media: StorageDescriptor = { name: 'media', type: 's3', valid: true, writeable: false, s3: { bucket: 'pics' } }
@@ -81,5 +81,62 @@ describe('image setup', () => {
       '{"v":2,"fields":["image"],"storage":"data","root":"/"}']) {
       expect(readImageSetup(raw)).toBeNull()
     }
+  })
+})
+
+describe('per-field image locations', () => {
+  const setup = {
+    fields: ['input', 'result.path', 'mask', '__proto__'], storage: 'data', root: 'raw',
+    overrides: [
+      { field: 'result.path', root: '' },
+      { field: 'mask', storage: 'media' },
+      { field: '__proto__', storage: 'media', root: '/labels/+ 猫/' },
+    ],
+  }
+
+  it('resolves both independent overrides, including a deliberately empty root', () => {
+    const { baseFor, problem } = imageLocations(setup, [local, media], file, 'data')
+    expect(problem).toBeUndefined()
+    const paths = setup.fields.map(field => resolveImage(baseFor(field), 'a.jpg'))
+    expect(paths[0]).toMatchObject({ url: '/api/proxy/runs/v1/raw/a.jpg?storage=data' })
+    expect(paths[1]).toMatchObject({ url: '/api/proxy/runs/v1/a.jpg?storage=data' })
+    expect(paths[2]).toMatchObject({ url: '/api/proxy/raw/a.jpg?storage=media' })
+    expect(paths[3]).toMatchObject({ key: 'labels/+ 猫/a.jpg' })
+    expect(imageSummary(setup)).toContain('mask → media:raw')
+  })
+
+  it('inherits changed defaults after reordering and never falls back from a missing storage', () => {
+    const changed = { ...setup, root: '/new', fields: [...setup.fields].reverse() }
+    const { baseFor, problem } = imageLocations(changed, [local], file, 'data')
+    expect(problem?.field).toBe('__proto__')
+    expect(resolveImage(baseFor('input'), 'a.jpg')).toMatchObject({ key: 'new/a.jpg' })
+    expect(resolveImage(baseFor('mask'), 'a.jpg')).toMatchObject({ ok: false })
+    expect(resolveImage(baseFor('result.path'), 'a.jpg')).toMatchObject({ key: 'runs/v1/a.jpg' })
+    expect(baseFor('unknown').ok).toBe(false)
+  })
+
+  it('validates S3 roots against the effective storage', () => {
+    const config = { ...setup, overrides: [{ field: 'mask', storage: 'media', root: 's3://pics/labels' }] }
+    expect(imageLocations(config, [local, media], file).baseFor('mask')).toMatchObject({ prefix: 'labels/' })
+    config.overrides[0].root = 's3://wrong/labels'
+    expect(imageLocations(config, [local, media], file).problem?.field).toBe('mask')
+  })
+
+  it('round-trips literal field names and keeps the original format for shared defaults', () => {
+    const params = new URLSearchParams('row=43&field=mask&viewer=1&index=2')
+    const shared = withImageSetup(params, setup)
+    expect(readImageSetup(shared.get('images'))).toEqual(setup)
+    expect(withImageSetup(shared, null).toString()).toBe(params.toString())
+    const legacy = withImageSetup(shared, { ...setup, overrides: [] })
+    expect(JSON.parse(legacy.get('images')!)).toEqual({ v: 1, fields: setup.fields, storage: 'data', root: 'raw' })
+  })
+
+  it('rejects ambiguous or malformed overrides', () => {
+    const valid = setup.overrides[0]
+    for (const overrides of [[], null, {}, [null], [valid, valid], [{ field: 'unknown', root: '/' }],
+      [{ field: 'mask' }], [{ field: 'mask', storage: '' }], [{ field: 'mask', root: null }]]) {
+      expect(readImageSetup(JSON.stringify({ ...setup, v: 2, overrides }))).toBeNull()
+    }
+    expect(readImageSetup(JSON.stringify({ ...setup, v: 1 }))).toBeNull()
   })
 })

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Folder, FolderOpen, Loader2 } from 'lucide-react'
 import { useInfiniteListFiles } from '@/hooks/use-storage'
-import { imageBase, imagePaths, MAX_IMAGE_FIELDS, resolveImage, type ImageSetup } from '@/lib/image-setup'
+import { fieldLocation, imageBase, imageLocations, imagePaths, type FieldOverride, MAX_IMAGE_FIELDS, resolveImage, type ImageSetup } from '@/lib/image-setup'
 import { moveField } from '@/lib/card-view'
 import { basenameOf } from '@/lib/path'
 import type { StorageDescriptor } from '@/types/storage'
@@ -34,13 +34,25 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
   })
   const [sample, setSample] = useState(repair.field ?? fields[0])
   const [search, setSearch] = useState('')
-  const [folder, setFolder] = useState<string | null>(null)
+  const [overrides, setOverrides] = useState<FieldOverride[]>(saved?.overrides ?? [])
   const [drag, setDrag] = useState<number | null>(null)
   const available = [...new Set([...fields, ...detected, ...columns, ...rows.flatMap(Object.keys)])]
   const names = available.filter((name) => name && name.toLowerCase().includes(search.toLowerCase()))
-  const target = storages.find((item) => item.name === storage)
-  const base = imageBase(root, target, fileKey, source)
   const field = fields.includes(sample) ? sample : fields[0]
+  const override = overrides.find(item => item.field === field)
+  const activeOverrides = overrides.filter(item => fields.includes(item.field))
+  const setup = { fields, storage, root, overrides: activeOverrides.length ? activeOverrides : undefined }
+  const { baseFor, problem } = imageLocations(setup, storages, fileKey, source)
+  const base = baseFor(field)
+  const { storage: fieldStorage, root: fieldRoot } = fieldLocation(setup, field)
+
+  function update(change: Partial<Pick<FieldOverride, 'storage' | 'root'>>) {
+    const next = { ...override, field, ...change }
+    const others = overrides.filter(item => item.field !== field)
+    if (next.storage !== undefined || next.root !== undefined) others.push(next)
+    setOverrides(others)
+  }
+
   const value = field && ((field === repair.field && repair.value) ||
     rows.map((row) => Object.hasOwn(row, field) && imagePaths(row[field], 6)[0]).find(Boolean))
   const preview = value ? resolveImage(base, value) : null
@@ -58,7 +70,7 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
       <DialogContent className="flex max-h-[94dvh] w-[96vw] max-w-[96vw] flex-col gap-3 overflow-hidden p-3 sm:max-w-3xl sm:p-4">
         <DialogHeader className="pr-8">
           <DialogTitle>Image setup</DialogTitle>
-          <DialogDescription>Choose a shared folder. Drag selected fields or use the arrows to change image order.</DialogDescription>
+          <DialogDescription>Set shared defaults, then override individual fields if needed. Drag or use the arrows to reorder.</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 gap-4 overflow-y-auto overscroll-contain px-1 py-1 md:grid-cols-[1.1fr_1fr]">
           <div className="flex min-w-0 flex-col gap-3">
@@ -106,69 +118,70 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
               {fields.length >= MAX_IMAGE_FIELDS && <p className="text-xs text-muted-foreground">Select up to {MAX_IMAGE_FIELDS} fields.</p>}
             </fieldset>
             {storageAlert}
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Storage
-              <select className="h-9 w-full rounded-md border bg-background px-2 text-sm font-normal pointer-coarse:min-h-11"
-                value={storage} onChange={(e) => {
-                  setStorage(e.target.value)
-                  setFolder(null)
-                }}>
-                {!target && <option disabled value={storage}>{storage} (unavailable)</option>}
-                {storages.map((s) => (
-                  <option key={s.name} value={s.name} disabled={!s.valid}>
-                    {s.name} · {s.type.toUpperCase()}{s.name === source ? ' (current)' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div>
-              <label htmlFor="image-root" className="text-sm font-medium">Image root</label>
-              <div className="mt-1 flex gap-1">
-                <Input id="image-root" value={root} placeholder={source === storage ? 'Data file directory' : '/'}
-                  className="h-9 font-mono text-xs" spellCheck={false}
-                  onChange={(e) => { setRoot(e.target.value); setFolder(null) }} />
-                <Button size="sm" variant="outline" className="h-9" disabled={!target?.valid}
-                  aria-expanded={folder !== null} onClick={() => setFolder(folder === null ? (base.ok ? base.prefix : '') : null)}>
-                  <FolderOpen /> Browse
-                </Button>
+            <fieldset className="min-w-0 space-y-2 border-t pt-2">
+              <legend className="pr-2 text-xs font-medium text-muted-foreground">Shared defaults</legend>
+              <LocationInputs fileKey={fileKey} source={source} storages={storages} storage={storage} root={root}
+                setStorage={setStorage} setRoot={setRoot} />
+            </fieldset>
+            {problem && (!storageAlert || storages.length > 0) && (
+              <div role="alert" className="break-all text-xs text-destructive">
+                <button type="button" className="font-medium underline" onClick={() => setSample(problem.field)}>{problem.field}</button>
+                {' · '}{problem.reason}
               </div>
-              <p className="mt-1.5 text-xs text-muted-foreground">
-                {source === storage ? 'Use ./ for the data file folder or / for the storage root.' : 'Paths start at the selected storage root.'}
-              </p>
-              {!base.ok && (!storageAlert || target) && <p role="alert" className="mt-1 text-xs text-destructive">{base.reason}</p>}
-              {folder !== null && (
-                <FolderPicker storage={storage} prefix={folder} onNavigate={setFolder}
-                  onSelect={() => { setRoot('/' + folder); setFolder(null) }} />
-              )}
-            </div>
+            )}
           </div>
           <div className="min-w-0 rounded-lg border bg-muted/20 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="shrink-0 text-sm font-medium">Live preview</span>
-              {fields.length > 1 && (
+              <span className="shrink-0 text-sm font-medium">Field settings</span>
+              {fields.length > 0 && (
                 <select aria-label="Preview field" className="h-8 min-w-0 rounded-md border bg-background px-1 text-xs"
                   value={field} onChange={(e) => setSample(e.target.value)}>
-                  {fields.map((name) => <option key={name}>{name}</option>)}
+                  {fields.map(name => (
+                    <option key={name} value={name}>{name}{activeOverrides.some(o => o.field === name) ? ' · custom' : ''}</option>
+                  ))}
                 </select>
               )}
             </div>
+            {field && (
+              <div className="mb-3 space-y-2 border-b pb-3">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                  <label className="flex items-center gap-1.5 pointer-coarse:min-h-10">
+                    <input type="checkbox" checked={override?.storage !== undefined}
+                      onChange={e => update({ storage: e.target.checked ? storage : undefined })} />
+                    Custom storage
+                  </label>
+                  <label className="flex items-center gap-1.5 pointer-coarse:min-h-10">
+                    <input type="checkbox" checked={override?.root !== undefined}
+                      onChange={e => update({ root: e.target.checked ? root : undefined })} />
+                    Custom image root
+                  </label>
+                </div>
+                {override && (
+                  <LocationInputs key={field} field={field} source={source} fileKey={fileKey} storages={storages}
+                    storage={fieldStorage} root={fieldRoot}
+                    setStorage={override.storage !== undefined ? value => update({ storage: value }) : undefined}
+                    setRoot={override.root !== undefined ? value => update({ root: value }) : undefined} />
+                )}
+              </div>
+            )}
+            <p className="mb-2 text-sm font-medium">Live preview</p>
             {preview && base.ok ? (
               <>
-                <div className="mb-3 flex min-h-32 items-center justify-center [&_img]:max-h-48">
-                  <DelayedPreview key={JSON.stringify([storage, field, value, root])}>
-                    <SetupImage resolution={preview} storage={storage} />
-                  </DelayedPreview>
-                </div>
-                <dl className="space-y-1 text-xs">
-                  <dt className="truncate text-muted-foreground">{field}</dt>
+                <dl className="mb-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
+                  <dt className="text-muted-foreground">Original</dt>
                   <dd className="break-all font-mono">{value}</dd>
                   {preview.ok && (
                     <>
-                      <dt className="pt-1 text-muted-foreground">Resolved path</dt>
-                      <dd className="break-all font-mono">{preview.key ? storage + ':/' + preview.key : preview.url}</dd>
+                      <dt className="text-muted-foreground">Resolved path</dt>
+                      <dd className="break-all font-mono">{preview.key ? fieldStorage + ':/' + preview.key : preview.url}</dd>
                     </>
                   )}
                 </dl>
+                <div className="flex min-h-24 items-center justify-center [&_img]:max-h-40">
+                  <DelayedPreview key={JSON.stringify([fieldStorage, field, value, fieldRoot])}>
+                    <SetupImage resolution={preview} storage={fieldStorage} />
+                  </DelayedPreview>
+                </div>
               </>
             ) : (
               <p className="py-6 text-sm text-muted-foreground">
@@ -180,11 +193,82 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
         <DialogFooter className="-mx-3 -mb-3 flex-row items-center p-3 sm:-mx-4 sm:-mb-4">
           <Button className="mr-auto" variant="ghost" onClick={() => onApply(null)}>Reset</Button>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!base.ok || !fields.length || fields.length > MAX_IMAGE_FIELDS}
-            onClick={() => onApply({ fields, storage, root })}>Apply</Button>
+          <Button disabled={!!problem || !storage || !fields.length || fields.length > MAX_IMAGE_FIELDS}
+            onClick={() => onApply(setup)}>Apply</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function LocationInputs({ fileKey, source, storages, storage, root, field, setStorage, setRoot }: {
+  fileKey: string
+  source: string
+  storages: readonly StorageDescriptor[]
+  storage: string
+  root: string
+  field?: string
+  setStorage?: (value: string) => void
+  setRoot?: (value: string) => void
+}) {
+  const target = storages.find(item => item.name === storage)
+  const base = imageBase(root, target, fileKey, source)
+  const id = field ? 'field-image-root' : 'image-root'
+  return (
+    <>
+      {setStorage && (
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          {field ? 'Field storage' : 'Storage'}
+          <select className="h-9 w-full rounded-md border bg-background px-2 text-sm font-normal pointer-coarse:min-h-11"
+            value={storage} onChange={e => setStorage(e.target.value)}>
+            {!target && <option disabled value={storage}>{storage} (unavailable)</option>}
+            {storages.map(s => (
+              <option key={s.name} value={s.name} disabled={!s.valid}>
+                {s.name} · {s.type.toUpperCase()}{s.name === source ? ' (current)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {setRoot && (
+        <RootInput key={storage} id={id} storage={storage} current={source === storage} root={root}
+          enabled={!!target?.valid} prefix={base.ok ? base.prefix : ''} setRoot={setRoot} />
+      )}
+    </>
+  )
+}
+
+function RootInput({ id, storage, current, root, enabled, prefix, setRoot }: {
+  id: string
+  storage: string
+  current: boolean
+  root: string
+  enabled: boolean
+  prefix: string
+  setRoot: (value: string) => void
+}) {
+  const [folder, setFolder] = useState<string | null>(null)
+  return (
+    <div>
+      <label htmlFor={id} className="text-sm font-medium">{id === 'image-root' ? 'Image root' : 'Field image root'}</label>
+      <div className="mt-1 flex gap-1">
+        <Input id={id} value={root} placeholder={current ? 'Data file directory' : '/'}
+          className="h-9 font-mono text-xs" spellCheck={false}
+          onChange={e => { setRoot(e.target.value); setFolder(null) }} />
+        <Button size="sm" variant="outline" className="h-9" disabled={!enabled}
+          aria-label={id === 'image-root' ? 'Browse' : 'Browse field folder'}
+          aria-expanded={folder !== null} onClick={() => setFolder(folder === null ? prefix : null)}>
+          <FolderOpen /> Browse
+        </Button>
+      </div>
+      <p className="mt-1.5 text-xs text-muted-foreground">
+        {current ? 'Use ./ for the data file folder or / for the storage root.' : 'Paths start at the selected storage root.'}
+      </p>
+      {folder !== null && enabled && (
+        <FolderPicker storage={storage} prefix={folder} onNavigate={setFolder}
+          onSelect={() => { setRoot('/' + folder); setFolder(null) }} />
+      )}
+    </div>
   )
 }
 

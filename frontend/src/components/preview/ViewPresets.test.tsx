@@ -26,7 +26,7 @@ afterEach(() => {
 function Page({ columns, ready, roster }: { columns: string[]; ready: boolean; roster: boolean }) {
   const [params, setParams] = useSearchParams()
   return <>
-    <ViewPresets storage="data" file="a/test.jsonl" columns={columns} pageReady={ready} storages={roster ? [] : undefined} />
+    <ViewPresets storage="data" file="a/test.jsonl" columns={columns} pageReady={ready} storages={roster ? [{ name: 'data', type: 'local', valid: true, writeable: false }] : undefined} />
     <button id="clear" onClick={() => setParams({})}>Clear</button>
     <output>{params.toString()}</output>
   </>
@@ -83,4 +83,29 @@ it('preserves explicit settings in browsers without URLSearchParams.size', async
 it('applies the folder view after an initially unavailable roster becomes ready', async () => {
   expect((await render('', ['caption'], true, false)).toString()).toBe('')
   expect(snapshotOf(await render())).toEqual(snapshot)
+})
+
+it('does not auto-apply a view with an unavailable field override', async () => {
+  const images = { storage: 'data', root: '/', fields: ['photo', 'mask'],
+    overrides: [{ field: 'mask', storage: 'missing' }] }
+  localStorage.setItem(viewsKey, serializeViews([{
+    name: 'Masks', snapshot: { ...snapshot, images }, folders: [folderKey('data', 'a/train.csv')],
+  }]))
+  expect((await render('', ['photo', 'mask', 'caption'])).toString()).toBe('layout=list')
+  expect(container.querySelector('[aria-label="1 recommended"]')).toBeNull()
+})
+
+it.each(['data', 'missing'])('defers storage validation until the roster arrives (%s)', async storage => {
+  const images = { storage: 'data', root: '/', fields: ['photo'], overrides: [{ field: 'photo', storage }] }
+  localStorage.setItem(viewsKey, serializeViews([{ name: 'Photos', snapshot: { ...snapshot, images }, folders: [] }]))
+  const columns = ['caption', 'photo']
+  await render('?layout=list', columns, true, false)
+  await act(async () => container.querySelector<HTMLButtonElement>('[title="Save or apply a card view"]')!.click())
+  const dialog = document.querySelector('[role=dialog]')!
+  expect(dialog.textContent).toContain('Photos')
+  expect(dialog.textContent).not.toContain('Choose an available storage')
+  expect(dialog.textContent).not.toContain('Recommended')
+  await render('?layout=list', columns)
+  expect(dialog.textContent?.includes('Choose an available storage')).toBe(storage === 'missing')
+  expect(dialog.textContent?.includes('Recommended')).toBe(storage === 'data')
 })

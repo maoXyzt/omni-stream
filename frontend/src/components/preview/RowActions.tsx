@@ -68,12 +68,13 @@ export function RowActions({ index, row, images }: {
   )
 }
 
-function ImagePaths({ settings: { fields, base }, row }: { settings: CardImageSettings; row: Record<string, unknown> }) {
+function ImagePaths({ settings: { fields, baseFor }, row }: { settings: CardImageSettings; row: Record<string, unknown> }) {
   const [limit, setLimit] = useState(6)
   return (
     <details className="mb-2 rounded-md border p-2">
       <summary className="cursor-pointer text-sm font-medium">Image paths</summary>
       {fields.map((name) => {
+        const base = baseFor(name)
         const value = Object.hasOwn(row, name) ? row[name] : undefined
         return (
           <div key={name} className="mt-2">
