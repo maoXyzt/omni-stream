@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-31
+
 ### 新增
 
 - 在 **Views** 中保存卡片布局、图片配置和规则，跨文件复用或在指定目录自动应用。每个图片字段都可以单独指定存储和根目录。([#97](https://github.com/maoXyzt/omni-stream/pull/97)、[#99](https://github.com/maoXyzt/omni-stream/pull/99))
