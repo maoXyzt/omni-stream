@@ -65,7 +65,7 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
                 const value = fieldValue(row, name)
                 return <Field key={name} name={name} value={value} ctx={ctx} onRepair={onRepair} compact={compact}
                   actions={onChange && <FieldActions name={name} value={value} pins={view.pins ?? []}
-                    change={onChange} keys={visibleKeys} image={onRepair} />} />
+                    change={onChange} keys={keys} image={onRepair} />} />
               })}
             </dl>
             {!hasContent && <span className="text-xs text-muted-foreground">{auto ? 'Empty record' : 'No fields selected'}</span>}

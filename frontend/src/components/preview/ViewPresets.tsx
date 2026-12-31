@@ -41,10 +41,11 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
   const folder = folderKey(storage, file)
   const current = useMemo(() => snapshotOf(params), [params])
   // Associate a view by configuration, never by an ID in a shared link.
-  const [applied, setApplied] = useState<string | null>(null)
-  const active = views.find(v => v.name === applied)
   const equal = (v: typeof views[number]) => JSON.stringify(v.snapshot) === JSON.stringify(current)
-  const matching = active ?? views.find(equal)
+  // RowsContent keys this component by file. Bind a matching explicit URL once,
+  // so later edits keep their baseline and reset cannot select a different view.
+  const [applied, setApplied] = useState(() => params.size ? views.find(equal)?.name ?? null : null)
+  const active = views.find(v => v.name === applied)
   const modified = active && !equal(active)
   const matches = useMemo(() => views.map(view => {
     const auto = view.folders.includes(folder)
@@ -101,8 +102,8 @@ export function ViewPresets({ storage, file, columns, pageReady, storages }: Pro
   return (
     <Dialog open={open} onOpenChange={value => { setOpen(value); setDeleting(null); setName('') }}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" aria-label={matching ? 'Views: ' + matching.name + (modified ? ' (modified)' : '') : 'Views'} title="Save or apply a card view">
-          <BookMarked /> <span className="hidden max-w-32 truncate sm:inline">{matching?.name ?? 'Views'}</span>
+        <Button variant="outline" size="sm" aria-label={active ? 'Views: ' + active.name + (modified ? ' (modified)' : '') : 'Views'} title="Save or apply a card view">
+          <BookMarked /> <span className="hidden max-w-32 truncate sm:inline">{active?.name ?? 'Views'}</span>
           {modified && <span className="text-primary" aria-label="Modified" title="Modified">•</span>}
           {count > 0 && <span className="hidden text-xs text-primary sm:inline" aria-label={count + ' recommended'}>{count}</span>}
         </Button>
