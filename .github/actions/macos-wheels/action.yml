@@ -1,0 +1,54 @@
+name: macOS wheels
+description: Build and smoke-test all three wheels on one ARM64 runner.
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: false
+    - uses: actions/setup-python@v5
+      id: alternate
+      with:
+        python-version: "3.12"
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+    - name: Build core and plugin wheels
+      shell: bash
+      run: |
+        set -euo pipefail
+        python -m pip install 'maturin>=1.13,<2'
+        # prepare.py rewrites the manifest. Start each package from the original.
+        original="$RUNNER_TEMP/omni-pyproject.toml"
+        cp pyproject.toml "$original"
+        trap 'cp "$original" pyproject.toml' EXIT
+        for kind in core duckdb lance; do
+          start=$SECONDS
+          cp "$original" pyproject.toml
+          python packaging/pypi/prepare.py "$kind"
+          maturin build --target aarch64-apple-darwin --release --locked --strip --out wheels
+          echo "macOS $kind wheel took $((SECONDS - start))s"
+        done
+    - name: Verify macOS wheels offline
+      shell: bash
+      env:
+        OMNI_TEST_ALT_PYTHON: ${{ steps.alternate.outputs.python-path }}
+      run: python packaging/pypi/smoke.py wheels
+    - uses: actions/upload-artifact@v7
+      with:
+        name: omni-stream-wheel-aarch64-apple-darwin-core
+        path: wheels/omni_stream-*.whl
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v7
+      with:
+        name: omni-stream-wheel-aarch64-apple-darwin-duckdb
+        path: wheels/omni_stream_plugin_duckdb-*.whl
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v7
+      with:
+        name: omni-stream-wheel-aarch64-apple-darwin-lance
+        path: wheels/omni_stream_plugin_lance-*.whl
+        if-no-files-found: error
+        retention-days: 14

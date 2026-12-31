@@ -161,7 +161,8 @@ omni-stream/
 ├── pyproject.toml            # maturin 打包（PyPI binary wheel）
 ├── .github/
 │   └── workflows/
-│       └── build.yml         # 唯一 CI：lint/test/多平台编译/wheel/发布
+│       ├── build.yml         # 检查、构建与发布
+│       └── retry-macos.yml   # 发版时处理 macOS 运行器分配失败
 ├── src/
 │   ├── main.rs               # 入口：CLI 分发、Config::load、路由注册、AppState
 │   ├── plugins/              # 插件发现、管理、进程通信与协议
@@ -265,7 +266,7 @@ PR 和 `main` 推送跳过纯 Markdown 或 `docs/` 改动。其余构建都执�
 | 手动运行 `build` | 三平台 | 三平台（7 个） | 执行 |
 | 推送 `v*` 标签 | 三平台 | 三平台（7 个） | 直接进入发布流程 |
 
-Linux GNU 和 macOS ARM64 各构建主包、DuckDB 插件和 Lance 插件，Linux musl 只构建主包。每次构建 wheel 后，`verify-wheels` 都会按平台验证离线安装和运行。
+Linux GNU 和 macOS ARM64 各构建主包、DuckDB 插件和 Lance 插件，Linux musl 只构建主包。Linux 由 `wheels` 构建、`verify-wheels` 验证离线安装和运行。完整构建时，macOS 的两个任务并行运行。`backend` 打包二进制，[`macos-wheels`](../.github/actions/macos-wheels/action.yml) 在另一台运行器上依次构建三个 wheel 并执行离线验证。无需打包 wheel 时只申请二进制构建所需的运行器。
 
 `prepare` 检查整个 PR 或本次推送的所有改动。Cargo 清单、锁文件、Rust 工具链和构建配置、`pyproject.toml`、`packaging/`、插件入口和通信协议、主程序入口、`tests/`、许可证、`config.example.toml` 或工作流自身变更时执行打包检查。无法确定变更范围时也会执行。具体路径见 [build.yml](../.github/workflows/build.yml)。
 

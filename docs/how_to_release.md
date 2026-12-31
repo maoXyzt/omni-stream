@@ -17,8 +17,9 @@
                             │
 GitHub Actions ←────────────┘
   ├─ frontend       (pnpm build)
-  ├─ backend (×3)   (linux-gnu / linux-musl / aarch64-darwin)
-  ├─ wheels (×7)    (核心三平台，DuckDB 与 Lance 各两个平台，随后执行 verify-wheels)
+  ├─ backend (×3)   (三个平台的二进制)
+  ├─ macos-wheels   (与 backend 并行，依次构建 3 个 wheel 并验证)
+  ├─ wheels (×4)    (Linux GNU 3 个、musl 1 个，随后执行 verify-wheels)
   ├─ release        (GitHub Release + tarball + sha256)
   ├─ publish        (cargo publish → crates.io)
   └─ publish-pypi-plugins (×2) → publish-pypi (核心包)
@@ -110,11 +111,17 @@ cargo release patch --execute
 ### 3.4 等 CI 跑完
 
 1. <https://github.com/maoXyzt/omni-stream/actions> 观察 `build` workflow
-2. 顺序：`frontend` → `backend (×3)` / `wheels (×7)` → `release`、`publish` 和 PyPI 发布链并行。PyPI 先发布两个插件，最后发布主包
+2. 顺序：`frontend` → `backend (×3)` / `macos-wheels` / `wheels (×4)` → `release`、`publish` 和 PyPI 发布链并行。PyPI 先发布两个插件，最后发布主包
 3. 全绿后：
    - GitHub Releases 出现 `v<new-version>`，挂着 3 份压缩包 + `.sha256`
    - <https://crates.io/crates/omni-stream> 出现新版本
    - <https://pypi.org/project/omni-stream/> 出现新版本，挂着 3 份 wheel（manylinux / musllinux / macosx_arm64），两个插件项目各有同版本的 2 份 wheel（manylinux / macosx_arm64）
+
+### 3.5 macOS 运行器容量不足
+
+推送 `v*` 标签后，如果标签和发布说明校验通过，且首次构建的异常仅限于 macOS 二进制或 wheel 任务未获得运行器（也可能两者都未获得），[自动重试工作流](../.github/workflows/retry-macos.yml) 会逐一核对 GitHub 的分配失败记录，自动重跑失败任务及依赖它的后续任务一次。此时所有发布任务都还没有启动。
+
+先查看原 `build` 的 **Attempt 2**。如果再次遇到容量不足，等容量恢复后选择 **Re-run failed jobs**。编译或测试失败、主动取消整个工作流以及普通分支构建均不触发自动重试。
 
 ## 4. 防呆机制
 
@@ -124,7 +131,7 @@ cargo release patch --execute
 |---|---|
 | `Cargo.toml` 版本和 tag 不一致 | `cargo release` 同一动作产出两者；CI `publish` / `publish-pypi-plugins` 都依赖 `verify-tag` job 再校验一次 tag↔manifest |
 | 本地误跑 `cargo publish` | `Cargo.toml` 的 `publish = false` 让 `cargo release` 跳过本地发布；只有 CI 用 `secrets.CARGO_REGISTRY_TOKEN` 推 |
-| 平台编译挂掉但已发包 | `publish` 依赖 `backend` 全绿；`publish-pypi-plugins` 依赖 `verify-wheels` 全绿；任一平台失败则对应 publish job 不会触发 |
+| 平台编译挂掉但已发包 | 所有发布任务都等待 `backend` 和 `macos-wheels` 成功。GitHub Release 和 PyPI 发布还会等待 Linux 的 `verify-wheels` 成功 |
 | `frontend/dist/` 漏更新 | 每个 backend / wheels / publish job 都从 `frontend` job 上传的 artifact 拉 dist，工作流内自洽 |
 | PR 引入 metadata 回归 | 涉及打包的 PR 执行 `cargo publish --dry-run` 并构建、验证 Linux GNU 主包和两个插件的 wheel。发版前可手动运行 `build` 验证三平台，不会发布。详见[构建矩阵](development_guide.md#ci-自动构建buildyml) |
 | PyPI 长期 token 泄漏 | PyPI 走 OIDC Trusted Publisher，没有长期 token；GitHub OIDC 每次发版临时签发 |

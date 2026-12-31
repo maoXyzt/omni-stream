@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      linux: ${{ steps.plan.outputs.linux }}
       wheels: ${{ steps.plan.outputs.wheels }}
       packaging: ${{ steps.plan.outputs.packaging }}
     steps:
@@ -60,11 +61,13 @@ jobs:
           fi
           echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
 
-          # Build the core on every target, plus one wheel per supported plugin.
+          # macos-wheels builds and verifies all three macOS wheels separately.
+          linux=$(jq -c '.include |= map(select(.runner == "ubuntu-latest"))' <<<"$matrix")
+          echo "linux=$linux" >>"$GITHUB_OUTPUT"
           wheels=$(jq -c '{include: [.include[] |
             (["core"] + (.features | split(",")))[] as $kind |
             . + {kind: $kind, features: (if $kind == "core" then "" else $kind end)}
-          ]}' <<<"$matrix")
+          ]}' <<<"$linux")
           echo "wheels=$wheels" >>"$GITHUB_OUTPUT"
 
           # Skip packaging only when the diff proves its inputs are unchanged.
@@ -73,7 +76,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request || ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ) ]]; then
             if git diff --quiet --no-renames "$BASE" HEAD -- \
               Cargo.toml Cargo.lock build.rs rust-toolchain rust-toolchain.toml .cargo/ \
-              pyproject.toml packaging/ .github/workflows/build.yml \
+              pyproject.toml packaging/ .github/actions/macos-wheels/ .github/workflows/build.yml \
               src/plugins/ src/duckdb_plugin.rs src/lance_plugin.rs src/main.rs \
               src/sql/exec.rs src/lance_preview/worker.rs tests/ \
               LICENSE-MIT LICENSE-APACHE config.example.toml; then
@@ -292,6 +295,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  macos-wheels:
+    name: macOS wheels
+    needs: [frontend, prepare]
+    if: github.event_name != 'pull_request' && needs.prepare.outputs.packaging == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+      - run: brew install protobuf
+      - uses: dtolnay/rust-toolchain@1.91
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: aarch64-apple-darwin-wheels
+      - uses: ./.github/actions/macos-wheels
+
   wheels:
     name: wheel (${{ matrix.target }}, ${{ matrix.kind }})
     needs: [frontend, prepare]
@@ -313,9 +334,6 @@ jobs:
         with:
           python-version: "3.11"
       - run: python packaging/pypi/prepare.py ${{ matrix.kind }}
-      - name: Install protobuf compiler on macOS
-        if: runner.os == 'macOS' && matrix.kind == 'lance'
-        run: brew install protobuf
 
       - name: Build wheel
         uses: PyO3/maturin-action@v1
@@ -340,7 +358,7 @@ jobs:
     if: needs.prepare.outputs.packaging == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
-      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.prepare.outputs.linux) }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v8
@@ -370,7 +388,7 @@ jobs:
 
   release:
     name: Release
-    needs: [verify-tag, backend, lint, verify-wheels]
+    needs: [verify-tag, backend, macos-wheels, lint, verify-wheels]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -420,7 +438,7 @@ jobs:
 
   publish:
     name: cargo publish
-    needs: [verify-tag, frontend, backend, lint]
+    needs: [verify-tag, frontend, backend, macos-wheels, lint]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -448,7 +466,7 @@ jobs:
   # Keep these environments in sync with docs/how_to_release.md.
   publish-pypi-plugins:
     name: PyPI publish (${{ matrix.plugin }})
-    needs: [verify-tag, verify-wheels, lint]
+    needs: [verify-tag, backend, macos-wheels, verify-wheels, lint]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     strategy:
