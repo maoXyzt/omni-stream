@@ -24,7 +24,7 @@ function summary(view: Snapshot) {
   return [
     layout[0].toUpperCase() + layout.slice(1) + ' ' + size.toUpperCase(),
     fields ? fields.length ? fields.join(', ') : 'No selected fields' : 'Auto fields',
-    view.pins?.length && 'Pinned: ' + view.pins.join(', '),
+    view.pins?.length ? 'Pinned: ' + view.pins.join(', ') : undefined,
     images && imageSummary(images),
     rules.length > 0 && rules.length + (rules.length === 1 ? ' rule' : ' rules'),
   ].filter(Boolean).join(' · ')

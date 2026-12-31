@@ -19,6 +19,8 @@ it('uses sample order, stays inside the sequence and respects editors and dialog
     act(() => root.render(<CardShortcuts current={11} start={1} length={20} more sequence={[11, 42]} visit={visit} />))
     key('k')
     key('j', input)
+    document.body.addEventListener('keydown', event => event.preventDefault(), { once: true })
+    key('j')
     document.body.append(dialog)
     key('j')
     dialog.remove()

@@ -112,3 +112,31 @@ it('focuses text-only rows with selected fields first and steps through the samp
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' })) })
   expect(go).toHaveBeenCalledWith(4, { field: '', index: 1 }, undefined)
 })
+
+it('respects locally prevented viewer shortcuts without blocking the next keypress', () => {
+  const go = vi.fn()
+  const preferred = { field: 'mask', index: 1 }
+  act(() => root.render(<DatasetViewer focus number={2} total={3} hasNext fields={null} error={null}
+    retry={vi.fn()} close={vi.fn()} go={go} preferred={preferred} images={images} row={{ mask: '2.png' }} />))
+  const target = document.querySelector('[role=dialog]')!
+  function press(key: string, prevent = false) {
+    if (prevent) target.addEventListener('keydown', event => event.preventDefault(), { once: true })
+    act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) })
+  }
+
+  for (const key of ['j', 'k', 'i', '?', 'v']) press(key, true)
+  expect(go).not.toHaveBeenCalled()
+  expect(target.querySelector('[aria-label="Record fields"]')).not.toBeNull()
+  expect(target.querySelector('[aria-label="Hide shortcuts"]')).toBeNull()
+  expect(target.querySelector('[aria-label="Exit immersive view"]')).toBeNull()
+
+  press('j')
+  press('k')
+  expect(go.mock.calls).toEqual([[3, preferred, undefined], [1, preferred, undefined]])
+  press('i')
+  expect(target.querySelector('[aria-label="Record fields"]')).toBeNull()
+  press('?')
+  expect(target.querySelector('[aria-label="Hide shortcuts"]')).not.toBeNull()
+  press('v')
+  expect(target.querySelector('[aria-label="Exit immersive view"]')).not.toBeNull()
+})
