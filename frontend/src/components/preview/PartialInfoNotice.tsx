@@ -7,16 +7,17 @@ const FORMAT_LABELS = {
 } as const
 
 interface PartialInfoNoticeProps {
+  compact?: boolean
   format: keyof typeof FORMAT_LABELS
 }
 
-export function PartialInfoNotice({ format }: PartialInfoNoticeProps) {
+export function PartialInfoNotice({ format, compact }: PartialInfoNoticeProps) {
   return (
     <details className="group shrink-0 text-xs text-muted-foreground">
-      <summary className="flex w-fit cursor-pointer items-center gap-1.5 rounded focus-visible:ring-2 focus-visible:ring-ring">
+      <summary aria-label={compact ? FORMAT_LABELS[format] + " parsing information" : undefined} className="flex w-fit cursor-pointer items-center gap-1.5 rounded focus-visible:ring-2 focus-visible:ring-ring">
         <Info className="size-3.5" aria-hidden />
-        {FORMAT_LABELS[format]} types are inferred. Row counts may change.
-        <ChevronDown className="size-3.5 shrink-0 group-open:rotate-180" aria-hidden />
+        <span className={compact ? 'hidden group-open:inline' : ''}>{FORMAT_LABELS[format]} types are inferred. Row counts may change.</span>
+        {!compact && <ChevronDown className="size-3.5 shrink-0 group-open:rotate-180" aria-hidden />}
       </summary>
       <p className="mt-1 max-w-prose leading-relaxed">
         The final count is available after parsing the whole file. Jumping to

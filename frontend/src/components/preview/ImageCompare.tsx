@@ -84,8 +84,8 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
             </Button>
           ))}
         </div>
-        <Button size="sm" variant="ghost" className="ml-auto" title="Exit comparison"
-          onClick={() => change(first)}><ImageIcon /> Single</Button>
+        <Button size="sm" variant="ghost" className="ml-auto max-[360px]:px-1" title="Exit comparison" aria-label="Single"
+          onClick={() => change(first)}><ImageIcon /> <span className="max-[360px]:hidden">Single</span></Button>
       </div>
       {ready ? <Stage {...settings} stage={stage} key={JSON.stringify(sources.map(s => s?.ok ? s.url : null))}
         sources={sources} comparison={comparison} update={update} /> : <Loader2 className="m-auto animate-spin" aria-label="Loading comparison" />}
@@ -112,6 +112,7 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
   const color = comparison.color ?? '#ff3366'
   const mask = mode === 'mask'
   const externalMask = mask && sources[1]?.ok && !sources[1].key
+  const [dimensions, setDimensions] = useState<string[]>([])
   const [held, setHeld] = useState(false)
   const [dragDivider, setDragDivider] = useState<number | null>(null)
   const [status, setStatus] = useState<LoadStatus[]>(() => sources.map(s =>
@@ -220,7 +221,7 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
               style={overlay && i ? { background: 'transparent', opacity: opacity / 100 }
                 : !split && mode === 'slider' && i ? { clipPath: 'inset(0 0 0 ' + percent + '%)' } : undefined}
               onPointerDown={loaded ? start : undefined} onPointerMove={loaded ? move : undefined} onLostPointerCapture={() => { drag.current = null }}
-              onDoubleClick={loaded ? () => setView(!view.actual && view.zoom === 1 ? { ...fit, zoom: 2 } : fit) : undefined}>
+              onDoubleClick={loaded ? () => setView(!view.actual && view.zoom === 1 ? { ...fit, actual: true } : fit) : undefined}>
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-hidden p-3 text-center text-xs">
                 {!source?.ok ? (
                   <p role="status">{side} · {source?.reason ?? 'Image missing in this record'}</p>
@@ -240,7 +241,12 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
                     <img data-original={side} fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-contain" draggable={false}
                       alt={'Image ' + side} src={source.url} decoding="async"
                       style={{ transform, opacity: tint ? 0 : 1 }}
-                      onLoad={() => mark(i, 'loaded')} onError={() => mark(i, 'error')} />
+                      onLoad={event => {
+                        const image = event.currentTarget
+                        const size = image.naturalWidth + '×' + image.naturalHeight
+                        setDimensions(old => i ? [old[0], size] : [size, old[1]])
+                        mark(i, 'loaded')
+                      }} onError={() => mark(i, 'error')} />
                     {tint && <div aria-hidden className="pointer-events-none absolute inset-0"
                       style={{ transform, backgroundColor: color, maskImage: 'url("' + source.url + '")',
                         maskMode: 'luminance', maskSize: 'contain', maskPosition: 'center', maskRepeat: 'no-repeat' }} />}
@@ -281,6 +287,10 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
         )}
       </div>
       <div hidden={immersive} className="flex flex-wrap items-center justify-center gap-1 border-t p-1">
+        {dimensions[0] && dimensions[1] && dimensions[0] !== dimensions[1] && status.every(s => s === 'loaded') &&
+          <span className="text-xs text-amber-600 dark:text-amber-300">
+            A {dimensions[0]} · B {dimensions[1]} · {view.actual ? 'Original scale' : 'Fit each separately'}
+          </span>}
         {externalMask && <span className="text-xs">Choose a storage image for mask B.</span>}
         {overlay && (
           <div className="flex items-center gap-2 px-1 text-xs">
@@ -293,7 +303,7 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
             </label>
           </div>
         )}
-        <Button size="sm" variant="ghost" aria-label="Original resolution" aria-pressed={!!view.actual && view.zoom === 1}
+        <Button size="sm" variant="ghost" aria-label="Original resolution" className="aria-pressed:bg-accent" aria-pressed={!!view.actual && view.zoom === 1}
           onClick={() => setView({ ...fit, actual: true })}>1:1</Button>
         {toggle && (
           <Button variant="secondary" size="sm" title="Hold Space to peek at the other image"
@@ -303,7 +313,9 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
         )}
         <Button size="icon-sm" variant="ghost" aria-label="Zoom out" disabled={view.zoom <= (view.actual ? 0.05 : 1)} onClick={() => zoom(0.8)}><Minus /></Button>
         <Button size="sm" variant="ghost" aria-label="Fit both images" title="Reset zoom and pan (0)"
-          className="min-w-16 tabular-nums" onClick={() => setView(fit)}>{Math.round(view.zoom * 100)}%</Button>
+          aria-pressed={!view.actual && view.zoom === 1}
+          className="min-w-16 tabular-nums aria-pressed:bg-accent" onClick={() => setView(fit)}>
+          {!view.actual && view.zoom === 1 ? 'Fit' : Math.round(view.zoom * 100) + '%'}</Button>
         <Button size="icon-sm" variant="ghost" aria-label="Zoom in" disabled={view.zoom >= 16} onClick={() => zoom(1.25)}><Plus /></Button>
       </div>
     </>

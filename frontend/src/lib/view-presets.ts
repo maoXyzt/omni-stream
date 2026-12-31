@@ -27,6 +27,7 @@ export function snapshotOf(params: URLSearchParams): Snapshot | null {
   const images = readImageSetup(params.get('images'))
   const { rules, decodeError } = decodeRules(params.get('rows'))
   if (decodeError || (params.has('images') && !images) ||
+      (params.has('pins') && !view.pins) ||
       (params.has('fields') && !view.fields) ||
       (params.has('layout') && params.get('layout') !== view.layout) ||
       (params.has('size') && params.get('size') !== view.size)) return null
@@ -34,7 +35,7 @@ export function snapshotOf(params: URLSearchParams): Snapshot | null {
 }
 
 export function applyView(params: URLSearchParams, view: Snapshot) {
-  const next = withImageSetup(withCardView(params, view), view.images)
+  const next = withImageSetup(withCardView(params, { ...view, pins: view.pins ?? [] }), view.images)
   // Explicitly mark even the default view so a recipient's folder default cannot override it.
   next.set('layout', view.layout)
   if (view.rules.length) next.set('rows', encodeRules(view.rules))
@@ -49,6 +50,7 @@ function ruleStorages(rules: Node[]): string[] {
 export function matchView(view: Snapshot, columns: string[], storages: readonly string[] = []) {
   const { referenced } = presetMatch(view.rules, columns)
   for (const name of view.fields ?? []) referenced.add(name)
+  for (const name of view.pins ?? []) referenced.add(name)
   for (const name of view.images?.fields ?? []) referenced.add(name)
   const available = new Set(columns)
   const missing = [...referenced].filter(name => !available.has(name))

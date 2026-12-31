@@ -4,6 +4,7 @@ export interface CardView {
   layout: Layout
   size: CardSize
   fields: string[] | null
+  pins?: string[]
 }
 
 export const defaultView: CardView = { layout: 'list', size: 'm', fields: null }
@@ -26,16 +27,25 @@ export function readCardView(params: URLSearchParams): CardView {
       }
     } catch { /* Malformed field lists fall back to automatic selection. */ }
   }
+  const pins = params.get('pins')
+  if (pins) {
+    try {
+      const parsed: unknown = JSON.parse(pins)
+      if (Array.isArray(parsed) && parsed.length && parsed.length <= 3 && parsed.every(n => typeof n === 'string')) {
+        view.pins = [...new Set<string>(parsed)]
+      }
+    } catch { /* Ignore malformed headers. */ }
+  }
   return view
 }
 
 // Change only the requested controls. Pagination, rules and image mapping belong to other editors.
 export function withCardView(params: URLSearchParams, change: Partial<CardView>) {
   const next = new URLSearchParams(params)
-  for (const key of ['layout', 'size', 'fields'] as const) {
+  for (const key of ['layout', 'size', 'fields', 'pins'] as const) {
     const value = change[key]
     if (value === undefined) continue
-    if (value === defaultView[key]) next.delete(key)
+    if (value === defaultView[key] || (key === 'pins' && !value?.length)) next.delete(key)
     else next.set(key, typeof value === 'string' ? value : JSON.stringify(value))
   }
   return next

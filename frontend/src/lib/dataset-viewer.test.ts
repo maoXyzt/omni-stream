@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { collectImages, imageOffset, pageParams, readComparison, readPosition, rowParams, shareUrl } from './dataset-viewer'
+import { cardPair, collectImages, imageOffset, pageParams, readComparison, readPosition, rowParams, shareUrl } from './dataset-viewer'
 
 const original = new URLSearchParams('page=5&rows=old%2Brules&images=mapping&layout=grid&size=s&fields=%5B%22a%22%5D')
 const image = { field: '目标.a+b', index: 3 }
@@ -83,4 +83,20 @@ it.each(['mask', 'overlay'] as const)('restores %s settings and removes them on 
   url.searchParams.set('opacity', '101')
   url.searchParams.set('maskColor', 'url(https://example.org)')
   expect(readComparison(url.searchParams, fields)).toEqual({ ...comparison, mode })
+})
+
+it('preserves focus within a viewer and drops it on exit or pagination', () => {
+  const start = new URLSearchParams('viewer=1&focus=1&row=1')
+  const link = rowParams(start, 22, image)
+  expect(link.get('focus')).toBe('1')
+  expect(rowParams(link, 22).has('focus')).toBe(false)
+  expect(pageParams(link, 2).has('focus')).toBe(false)
+})
+
+it('prefers a distinct comparison field, preserving holes in image arrays', () => {
+  const row = { a: [null, 'a.jpg', 'b.jpg'], b: [null, 'mask.png'] }
+  const pair = cardPair(row, ['a', 'b'])
+  expect(pair.first).toMatchObject({ field: 'a', index: 2 })
+  expect(pair.second).toMatchObject({ field: 'b', index: 2 })
+  expect(cardPair(row, ['a']).second?.index).toBe(3)
 })

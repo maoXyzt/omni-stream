@@ -8,6 +8,7 @@ import type { CardImageSettings } from './CardImages'
 import { ImageHealth } from './ImageHealth'
 
 interface Props {
+  initial?: 'jump' | 'sample'
   source: RowsSource
   total: number | null
   pageStart: number
@@ -20,7 +21,7 @@ interface Props {
   close: () => void
 }
 
-export function RowNavigator({ source, total, current, pageStart, rows, images, previous, sample, visit, close }: Props) {
+export function RowNavigator({ initial, source, total, current, pageStart, rows, images, previous, sample, visit, close }: Props) {
   const [target, setTarget] = useState(String(current))
   const [method, setMethod] = useState<Sample['method']>(sample?.method ?? 'random')
   const [count, setCount] = useState(String(sample?.count ?? 20))
@@ -43,7 +44,12 @@ export function RowNavigator({ source, total, current, pageStart, rows, images, 
   const canVisit = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= (total ?? Number.MAX_SAFE_INTEGER - 20)
   return (
     <Dialog open onOpenChange={open => { if (!open) close() }}>
-      <DialogContent className="max-h-[90dvh] gap-3 overflow-y-auto">
+      <DialogContent onOpenAutoFocus={event => {
+        if (initial === 'sample') {
+          event.preventDefault()
+          document.getElementById('sample-method')?.focus()
+        }
+      }} className="max-h-[90dvh] gap-3 overflow-y-auto">
         <DialogTitle>Navigate records</DialogTitle>
         <DialogDescription>
           {total === null ? 'Streaming file. Jumping forward reads intervening rows. Sampling is limited to this page.' :
@@ -69,7 +75,7 @@ export function RowNavigator({ source, total, current, pageStart, rows, images, 
           }}>Use rows {start}–{end}</Button>}
           <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-4">
             <label>Method
-              <select className="block h-9 w-full rounded-md border bg-background px-1" value={method}
+              <select id="sample-method" className="block h-9 w-full rounded-md border bg-background px-1" value={method}
                 onChange={e => setMethod(e.target.value === 'stride' ? 'stride' : 'random')}>
                 <option value="random">Random</option><option value="stride">Stride</option>
               </select>

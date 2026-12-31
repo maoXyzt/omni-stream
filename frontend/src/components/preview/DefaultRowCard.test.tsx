@@ -116,3 +116,10 @@ it('only shows a non-submitting conversation overflow action when the viewer is 
   expect(card()).not.toContain('+1 images')
   expect(card(() => {})).toMatch(/<button type="button"[^>]*>\+1 images/)
 })
+
+it('renders pinned metadata even when excluded from the body', () => {
+  const html = renderToStaticMarkup(<DefaultRowCard index={0} ctx={ctx} row={{ score: 0, caption: 'text' }}
+    view={{ layout: 'grid', fields: ['caption'], size: 's', pins: ['score'] }} />)
+  expect(html).toContain('score: 0')
+  expect(html.indexOf('score')).toBeLessThan(html.indexOf('Raw JSON'))
+})

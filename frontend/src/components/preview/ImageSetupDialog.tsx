@@ -70,12 +70,12 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="flex max-h-[94dvh] w-[96vw] max-w-[96vw] flex-col gap-3 overflow-hidden p-3 sm:max-w-3xl sm:p-4">
+      <DialogContent sidePanel className="flex flex-col gap-3 overflow-hidden p-3 sm:p-4">
         <DialogHeader className="pr-8">
           <DialogTitle>Image setup</DialogTitle>
           <DialogDescription>Set shared defaults, then override individual fields if needed. Drag or use the arrows to reorder.</DialogDescription>
         </DialogHeader>
-        <div className="grid min-h-0 gap-4 overflow-y-auto overscroll-contain px-1 py-1 md:grid-cols-[1.1fr_1fr]">
+        <div className="grid min-h-0 gap-4 overflow-y-auto overscroll-contain px-1 py-1">
           <div className="flex min-w-0 flex-col gap-3">
             <fieldset className="min-w-0">
               <legend className="mb-1.5 text-sm font-medium">Image fields · {fields.length} selected</legend>

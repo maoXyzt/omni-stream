@@ -63,7 +63,7 @@ export function readPosition(params: URLSearchParams) {
 
 export function pageParams(params: URLSearchParams, pageIndex: number) {
   const next = new URLSearchParams(params)
-  for (const key of ['row', 'viewer', 'field', 'index', 'compare', 'fieldB', 'indexB', 'divider', 'side', 'opacity', 'maskColor']) next.delete(key)
+  for (const key of ['row', 'viewer', 'focus', 'field', 'index', 'compare', 'fieldB', 'indexB', 'divider', 'side', 'opacity', 'maskColor']) next.delete(key)
   if (pageIndex > 0) next.set('page', String(pageIndex + 1))
   else next.delete('page')
   return next
@@ -74,6 +74,7 @@ export function rowParams(params: URLSearchParams, row: number, image?: ImagePos
   next.set('row', String(row))
   if (image) {
     next.set('viewer', '1')
+    if (params.get('viewer') === '1' && params.get('focus') === '1') next.set('focus', '1')
     next.set('field', image.field)
     next.set('index', String(image.index))
     if (comparison) {
@@ -117,4 +118,28 @@ export function imageOffset(items: DatasetImage[], preferred: ImagePosition) {
   const exact = items.findIndex((item) => item.field === preferred.field && item.index === preferred.index)
   if (exact >= 0) return exact
   return Math.max(0, items.findIndex((item) => item.field === preferred.field))
+}
+
+
+// Find a second field before falling back to another item of the first array.
+// Stop at the first usable pair, without materializing the whole gallery.
+export function cardPair(row: Record<string, unknown>, fields: string[]) {
+  let first: DatasetImage | undefined
+  let alternative: DatasetImage | undefined
+  for (const field of fields) {
+    const value = fieldValue(row, field)
+    const values = Array.isArray(value) ? value : [value]
+    for (let i = 0; i < values.length; i++) {
+      const path = cellValueToPath(values[i])
+      if (!path) continue
+      const item = { field, index: i + 1, path }
+      if (!first) first = item
+      else if (first.field !== field) return { first, second: item }
+      else {
+        alternative = item
+        break
+      }
+    }
+  }
+  return { first, second: alternative }
 }

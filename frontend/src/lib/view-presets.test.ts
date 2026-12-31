@@ -83,3 +83,15 @@ it('shares a saved override without relying on the local preset or replacing the
   expect(link.get('field')).toBe('mask')
   expect(link.get('index')).toBe('2')
 })
+
+it('shares up to three header pins, matches their columns and clears pins with older presets', () => {
+  const pinned = { ...snapshot, pins: ['score', 'split', 'id'] }
+  const link = applyView(new URLSearchParams('row=21'), pinned)
+  expect(snapshotOf(link)).toEqual(pinned)
+  expect(parseViews(serializeViews([{ ...preset, snapshot: pinned }]))[0].snapshot).toEqual(pinned)
+  expect(matchView(pinned, []).missing).toContain('score')
+  expect(applyView(link, snapshot).has('pins')).toBe(false)
+  expect(applyView(link, snapshot).get('row')).toBe('21')
+  link.set('pins', '["a","b","c","d"]')
+  expect(snapshotOf(link)).toBeNull()
+})

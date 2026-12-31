@@ -1,3 +1,4 @@
+import { FieldActions } from './FieldActions'
 import { fieldValue } from '@/lib/nested-fields'
 import { conversation } from '@/lib/conversation'
 import { Conversation } from './Conversation'
@@ -10,11 +11,14 @@ import { WidgetImage, type RenderContext } from './rows-widgets'
 import { defaultView, fieldLimits, isNarrative, rankFields, type CardView } from '@/lib/card-view'
 import { cn } from '@/lib/utils'
 import type { DatasetImage } from '@/lib/dataset-viewer'
-import { RowActions } from './RowActions'
+import { RowActions, type RowFocus } from './RowActions'
 
 // Use the actual keys of each record. Schemaless files can gain new fields
 // after the initial sample, and a literal column name need not be a selector.
-export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defaultView, children, onOpen }: {
+export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defaultView, children, onOpen, selected, onFocusRecord, onChange }: {
+  selected?: boolean
+  onFocusRecord?: RowFocus
+  onChange?: (change: Partial<CardView>) => void
   onOpen?: (image: DatasetImage) => void
   view?: CardView
   children?: ReactNode
@@ -30,14 +34,16 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
   const auto = view.fields === null
   const keys = view.fields ?? (children || chat ? [] : rankFields(Object.keys(row), images?.fields))
   const limit = fieldLimits[view.layout]
+  const visibleKeys = expanded || !auto ? keys : keys.slice(0, limit)
   const compact = view.layout === 'compact'
   const grid = view.layout === 'grid'
   const width = compact ? { s: '6rem', m: '8rem', l: '11rem' } : { s: '14rem', m: '21rem', l: '28rem' }
   const height = compact ? { s: '4rem', m: '5.5rem', l: '8rem' } : { s: '9rem', m: '14rem', l: '20rem' }
   const hasContent = keys.length > 0 || !!children
   return (
-    <article id={'dataset-row-' + (index + 1)} tabIndex={-1} className={cn('@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
-      <RowActions row={row} index={index} images={images} />
+    <article id={'dataset-row-' + (index + 1)} tabIndex={-1} aria-current={selected ? 'true' : undefined}
+      className={cn(selected && 'border-primary/60 shadow-[inset_3px_0_var(--primary)]', '@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
+      <RowActions onFocusRecord={onFocusRecord} pins={view.pins} row={row} index={index} images={images} />
       {chat && <div className="mt-1 pb-1" style={{ '--media-height': height[view.size] } as CSSProperties}>
         <Conversation parsed={parsed} row={row} images={images} onOpen={onOpen} />
       </div>}
@@ -55,10 +61,12 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
             <dl className={cn('grid gap-x-3',
               grid ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]',
               compact ? 'gap-y-0.5' : 'gap-y-2')}>
-              {(expanded || !auto ? keys : keys.slice(0, limit)).map((name) => (
-                <Field key={name} name={name} value={fieldValue(row, name)}
-                  ctx={ctx} onRepair={onRepair} compact={compact} />
-              ))}
+              {visibleKeys.map(name => {
+                const value = fieldValue(row, name)
+                return <Field key={name} name={name} value={value} ctx={ctx} onRepair={onRepair} compact={compact}
+                  actions={onChange && <FieldActions name={name} value={value} pins={view.pins ?? []}
+                    change={onChange} keys={keys} image={onRepair} />} />
+              })}
             </dl>
             {!hasContent && <span className="text-xs text-muted-foreground">{auto ? 'Empty record' : 'No fields selected'}</span>}
             {auto && keys.length > limit && (
@@ -75,7 +83,7 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
   )
 }
 
-function Field({ name, value, ctx, onRepair, compact }: { compact: boolean; name: string; value: unknown; ctx: RenderContext; onRepair?: RepairImage }) {
+function Field({ name, value, ctx, onRepair, compact, actions }: { actions?: ReactNode; compact: boolean; name: string; value: unknown; ctx: RenderContext; onRepair?: RepairImage }) {
   const [open, setOpen] = useState(false)
   const widget = typeof value === 'string' && value ? inferWidget(name) : undefined
   const composite = value !== null && typeof value === 'object' && !(value instanceof Date)
@@ -87,7 +95,10 @@ function Field({ name, value, ctx, onRepair, compact }: { compact: boolean; name
   const expandable = text.includes('\n') || composite || !!widget || text.length > 26
   return (
     <div className={open || long ? 'col-span-full min-w-0' : 'min-w-0'}>
-      <dt className="truncate text-xs text-muted-foreground" title={name}>{name || '(unnamed)'}</dt>
+      <dt className="group/field flex items-center gap-1 text-xs text-muted-foreground">
+        <span className="truncate" title={name}>{name || '(unnamed)'}</span>
+        {actions}
+      </dt>
       <dd className="text-sm whitespace-pre-wrap tabular-nums [overflow-wrap:anywhere]">
         {/* Never fetch URLs found in an unconfigured file until requested. */}
         {open && widget === 'image' && typeof value === 'string' && onRepair ? (
@@ -96,7 +107,9 @@ function Field({ name, value, ctx, onRepair, compact }: { compact: boolean; name
           <RowAtom node={{ from: 'value', show: widget }} row={{ value }} ctx={ctx} />
         ) : (
           <span className={open ? 'block max-h-64 overflow-auto' : expandable ? compact ? 'line-clamp-1' : 'line-clamp-2' : 'block'}>
-            {open && composite ? formatCellExpanded(value) : text}
+            {value == null ? <span className="text-muted-foreground" title={value === null ? 'Null' : 'Missing field'}>
+              — {value === null ? 'null' : 'missing'}
+            </span> : open && composite ? formatCellExpanded(value) : text}
           </span>
         )}
         {expandable && (

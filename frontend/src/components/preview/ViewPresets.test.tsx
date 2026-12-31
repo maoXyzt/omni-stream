@@ -27,6 +27,7 @@ function Page({ columns, ready, roster }: { columns: string[]; ready: boolean; r
   const [params, setParams] = useSearchParams()
   return <>
     <ViewPresets storage="data" file="a/test.jsonl" columns={columns} pageReady={ready} storages={roster ? [{ name: 'data', type: 'local', valid: true, writeable: false }] : undefined} />
+    <button id="pin" onClick={() => setParams({ ...Object.fromEntries(params), pins: '["caption"]' })}>Pin</button>
     <button id="clear" onClick={() => setParams({})}>Clear</button>
     <output>{params.toString()}</output>
   </>
@@ -108,4 +109,16 @@ it.each(['data', 'missing'])('defers storage validation until the roster arrives
   await render('?layout=list', columns)
   expect(dialog.textContent?.includes('Choose an available storage')).toBe(storage === 'missing')
   expect(dialog.textContent?.includes('Recommended')).toBe(storage === 'data')
+})
+
+it('keeps the original view after editing a matching URL and reverts only its configuration', async () => {
+  await render('?layout=compact&size=s&fields=["caption"]&row=9')
+  expect(container.querySelector('[aria-label="Views: Caption"]')).not.toBeNull()
+  await act(async () => container.querySelector<HTMLButtonElement>('#pin')!.click())
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Views: Caption (modified)"]')!.click())
+  const revert = [...document.querySelectorAll('button')].find(b => b.textContent === 'Revert')!
+  await act(async () => revert.click())
+  const params = new URLSearchParams(container.querySelector('output')!.textContent!)
+  expect(snapshotOf(params)).toEqual(snapshot)
+  expect(params.get('row')).toBe('9')
 })

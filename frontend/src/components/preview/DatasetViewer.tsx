@@ -25,6 +25,7 @@ import type { CardImageSettings } from './CardImages'
 type RecordData = Record<string, unknown>
 
 interface Props {
+  focus?: boolean
   number: number
   sample?: { sequence: number[]; cursor: number }
   navigationOpen?: boolean
@@ -43,7 +44,7 @@ interface Props {
   close: () => void
 }
 
-export function DatasetViewer({ sample, navigationOpen, navigate, number, total, row, nextRow, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
+export function DatasetViewer({ focus, sample, navigationOpen, navigate, number, total, row, nextRow, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
   const surface = useRef<HTMLDivElement>(null)
   const [help, setHelp] = useState(false)
   const [inspect, setInspect] = useState(false)
@@ -56,12 +57,14 @@ export function DatasetViewer({ sample, navigationOpen, navigate, number, total,
   const saveSingle = useCallback((view: SingleView) => { single.current = view }, [])
   const saveCompare = useCallback((view: Viewport) => { compare.current = view }, [])
   const [singleDetails, setSingleDetails] = useState(true)
-  const [compareDetails, setCompareDetails] = useState(false)
+  const [compareDetails, setCompareDetails] = useState(!!focus)
   const details = comparison ? compareDetails : singleDetails
   const setDetails = comparison ? setCompareDetails : setSingleDetails
   const items = useMemo(() => row ? collectImages(row, images.fields).items : [], [row, images.fields])
   const offset = imageOffset(items, preferred)
   const current = items[offset]
+  const textOnly = focus && !!row && !comparison && !current
+  const hideControls = immersive && !textOnly
   // Update navigation and the share URL immediately, but avoid starting
   // image and stat requests for every record during key repeat.
   const selection = JSON.stringify([number, preferred.field, preferred.index, comparison?.second.field, comparison?.second.index])
@@ -90,63 +93,69 @@ export function DatasetViewer({ sample, navigationOpen, navigate, number, total,
   function select(index: number) {
     if (!navigationOpen && items[index]) go(number, items[index])
   }
+  useGlobalShortcut('j', e => { e.preventDefault(); step(1) }, { active: !!focus })
+  useGlobalShortcut('k', e => { e.preventDefault(); step(-1) }, { active: !!focus })
   useGlobalShortcut('arrowleft', (e) => { e.preventDefault(); step(-1) })
   useGlobalShortcut('arrowright', (e) => { e.preventDefault(); step(1) })
   useGlobalShortcut('arrowup', (e) => { e.preventDefault(); select(offset - 1) }, { active: !comparison })
   useGlobalShortcut('arrowdown', (e) => { e.preventDefault(); select(offset + 1) }, { active: !comparison })
-  useGlobalShortcut('i', (e) => { e.preventDefault(); setDetails((v) => !v) })
+  useGlobalShortcut('i', (e) => { e.preventDefault(); setDetails((v) => !v) }, { active: !textOnly && !navigationOpen })
 
   useGlobalShortcut('?', e => { e.preventDefault(); setHelp(v => !v) })
-  useGlobalShortcut('v', e => { e.preventDefault(); setImmersive(v => !v) })
+  useGlobalShortcut('v', e => { e.preventDefault(); setImmersive(v => !v) }, { active: !textOnly && !navigationOpen })
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close() }}>
       <DialogContent showCloseButton={false} aria-describedby={undefined}
         onEscapeKeyDown={e => {
-          if (help || immersive) {
+          if (help || hideControls) {
             e.preventDefault()
             if (help) setHelp(false)
             else setImmersive(false)
           }
         }}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        className={immersive ? 'flex h-dvh max-h-dvh max-w-screen flex-col gap-0 rounded-none border-0 p-0 sm:max-w-screen' : "flex h-[96dvh] max-h-[96dvh] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]"}>
-        {immersive && <Button variant="secondary" size="icon-sm" className="absolute right-2 top-2 z-30 opacity-60 hover:opacity-100"
+        className={hideControls ? 'flex h-dvh max-h-dvh max-w-screen flex-col gap-0 rounded-none border-0 p-0 sm:max-w-screen' : "flex h-[96dvh] max-h-[96dvh] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]"}>
+        {hideControls && <Button variant="secondary" size="icon-sm" className="absolute right-2 top-2 z-30 opacity-60 hover:opacity-100"
           aria-label="Exit immersive view" onClick={() => setImmersive(false)}><Minimize /></Button>}
-        <header hidden={immersive} className="flex items-center border-b px-1 py-1.5 sm:gap-1 sm:px-3">
+        <header hidden={hideControls} className="flex items-center border-b px-1 py-1.5 sm:gap-1 sm:px-3">
           <Button size="icon-sm" variant="ghost" aria-label="Previous row" title="Previous row (←)"
             disabled={!row || !canBack} onClick={() => step(-1)}><ChevronLeft /></Button>
           <DialogTitle className="min-w-0 truncate text-sm tabular-nums" aria-live="polite" title={title}>
             <span className="sr-only">Dataset viewer · Row </span>
+            {focus && <span className="mr-2 hidden text-xs text-muted-foreground sm:inline">Focus</span>}
             {navigate ? (
-              <button type="button" className="block max-w-full truncate hover:underline" onClick={navigate} title="Go to row (G)" disabled={!row}>
-                {title}
+              <button type="button" className="max-w-full truncate align-middle hover:underline" onClick={navigate} title="Go to row (G)" disabled={!row}>
+                <span className="hidden sm:inline">{title}</span>
+                <span className="sm:hidden">#{number.toLocaleString()}</span>
               </button>
             ) : title}
           </DialogTitle>
           <Button size="icon-sm" variant="ghost" aria-label="Next row" title="Next row (→)"
             disabled={!row || !canNext} onClick={() => step(1)}><ChevronRight /></Button>
-          <Button variant="ghost" size="icon-sm" className="ml-auto" title="Copy image link" aria-label="Copy image link"
-            disabled={!row || (!comparison && !current)} onClick={async () => {
-              if (await copyText(shareUrl(window.location.href, number, comparison ? preferred : current, comparison))) toast.success('Image link copied')
+          <Button variant="ghost" size="icon-sm" className="ml-auto" title={focus ? 'Copy focus link' : 'Copy image link'} aria-label={focus ? 'Copy focus link' : 'Copy image link'}
+            disabled={!row || (!focus && !comparison && !current)} onClick={async () => {
+              if (await copyText(shareUrl(window.location.href, number, comparison ? preferred : (current ?? preferred), comparison))) toast.success(focus ? 'Focus link copied' : 'Image link copied')
               else toast.error('Copy the link from the address bar.')
             }}><Link2 /></Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Record details" title="Record details (I)"
-            aria-pressed={details} onClick={() => setDetails(!details)}><PanelRight /></Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Lock viewport" aria-pressed={locked}
-            className="hidden aria-pressed:bg-accent sm:inline-flex" title="Keep zoom and pan across rows"
-            onClick={() => setLocked(v => !v)}>{locked ? <Lock /> : <LockOpen />}</Button>
-          <ViewerTools key={selection} surface={surface} locked={locked} toggleLock={() => setLocked(v => !v)} baseFor={images.baseFor} inspect={inspect}
-            items={!ready ? [] : comparison ? [preferred, comparison.second].map(pos => items.find(item => sameImage(item, pos))) : [current]}
-            toggleHelp={() => setHelp(v => !v)} toggleInspect={() => setInspect(v => !v)} immerse={() => setImmersive(true)} />
+          {!textOnly && <>
+            <Button size="icon-sm" variant="ghost" className="aria-pressed:bg-accent" aria-label="Record details" title="Record details (I)"
+              aria-pressed={details} onClick={() => setDetails(!details)}><PanelRight /></Button>
+            <Button size="icon-sm" variant="ghost" aria-label="Lock viewport" aria-pressed={locked}
+              className="hidden aria-pressed:bg-accent sm:inline-flex" title="Keep zoom and pan across rows"
+              onClick={() => setLocked(v => !v)}>{locked ? <Lock /> : <LockOpen />}</Button>
+            <ViewerTools key={selection} surface={surface} locked={locked} toggleLock={() => setLocked(v => !v)} baseFor={images.baseFor} inspect={inspect}
+              items={!ready ? [] : comparison ? [preferred, comparison.second].map(pos => items.find(item => sameImage(item, pos))) : [current]}
+              toggleHelp={() => setHelp(v => !v)} toggleInspect={() => setInspect(v => !v)} immerse={() => setImmersive(true)} />
+          </>}
           <Button size="icon-sm" variant="ghost" aria-label="Close viewer" title="Close (Esc)" onClick={close}><X /></Button>
         </header>
         {help && <div className="flex items-center gap-2 border-b bg-muted px-3 py-1 text-xs">
-          <span className="flex-1">G Go to row · ← → Rows · + − Zoom · 0 Fit · 1 Actual size · I Details · V Immersive · ? Help · Esc Back
+          <span className="flex-1">G Go to row · ← → Rows · {focus && 'J / K Rows · '} + − Zoom · 0 Fit · 1 Actual size · I Details · V Immersive · ? Help · Esc Back
             {comparison ? ' · Space Peek in Toggle' : ' · ↑ ↓ Images · R Rotate · F Fullscreen'}</span>
           <Button size="icon-xs" variant="ghost" aria-label="Hide shortcuts" onClick={() => setHelp(false)}><X /></Button>
         </div>}
-        {inspect && !immersive && ready && row && !error && <PixelInspector key={selection} surface={surface} />}
+        {inspect && !textOnly && !immersive && ready && row && !error && <PixelInspector key={selection} surface={surface} />}
         {current && !immersive && !comparison && (
           <div className="flex min-w-0 items-center gap-2 border-b bg-muted/30 px-3 py-1 text-xs text-muted-foreground" aria-live="polite">
             <span className="min-w-0 truncate font-medium text-foreground">{current.field} · {current.index}</span>
@@ -163,6 +172,8 @@ export function DatasetViewer({ sample, navigationOpen, navigate, number, total,
           <div role="alert" className="m-auto max-w-full space-y-3 break-all p-4">{error}
             <Button className="block" onClick={retry}>Retry</Button>
           </div>
+        ) : textOnly && row ? (
+          <RecordDetails key={number} row={row} full fields={recordFields(row, fields)} />
         ) : !row ? (
           <Skeleton className="m-3 flex-1" role="status" aria-label="Loading record" />
         ) : (
@@ -182,7 +193,7 @@ export function DatasetViewer({ sample, navigationOpen, navigate, number, total,
                 {!immersive && items.length > 1 && <Filmstrip ready={ready} items={items} baseFor={images.baseFor} offset={offset} select={select} />}
               </div>
             )}
-            {!immersive && details && <RecordDetails key={number} row={row} fields={fields ?? rankFields(Object.keys(row), images.fields).slice(0, fieldLimits.list)} />}
+            {!immersive && details && <RecordDetails key={number} row={row} fields={focus ? recordFields(row, fields) : fields ?? rankFields(Object.keys(row), images.fields).slice(0, fieldLimits.list)} />}
           </div>
         )}
       </DialogContent>
@@ -284,10 +295,14 @@ function Filmstrip({ ready, items, offset, baseFor, select }: {
   )
 }
 
-function RecordDetails({ row, fields }: { row: RecordData; fields: string[] }) {
+function recordFields(row: RecordData, fields: string[] | null) {
+  return [...new Set([...(fields ?? []), ...rankFields(Object.keys(row))])]
+}
+
+function RecordDetails({ row, fields, full }: { row: RecordData; fields: string[]; full?: boolean }) {
   const [raw, setRaw] = useState(false)
   return (
-    <aside aria-label="Record fields" className="max-h-[32%] shrink-0 overflow-auto border-t p-3 md:max-h-none md:w-[32%] md:max-w-md md:border-t-0 md:border-l">
+    <aside aria-label="Record fields" className={full ? 'min-h-0 flex-1 overflow-auto p-4' : "max-h-[32%] shrink-0 overflow-auto border-t p-3 md:max-h-none md:w-[32%] md:max-w-md md:border-t-0 md:border-l"}>
       <dl className="space-y-3 [overflow-wrap:anywhere]">
         {fields.map((key) => (
           <div key={key}>
