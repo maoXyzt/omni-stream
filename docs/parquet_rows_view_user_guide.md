@@ -94,6 +94,12 @@ Rows View 将 Parquet、CSV、TSV、JSONL 或 JSON 对象数组中的每一行�
 
 视图保存在当前浏览器。**Copy link** 会把实际配置和当前位置写入链接，接收者不需要安装预设。之后修改或删除预设不会改变已经分享的链接。分享前请检查路径和规则是否包含敏感内容。**… → Advanced rules** 中原有的规则预设仍可单独使用。
 
+### 在线套用模板
+
+用 `samples.jsonl` 打开 **Views → Browse online templates (GitHub)**。搜索 `Inpainting`，点 **Preview**，确认原图、蒙版和结果图后点 **Apply template**。复制地址即可分享实际配置。无需安装模板或修改服务端配置。
+
+打开在线库时浏览器才访问 GitHub。推荐只在本地匹配，选择预览才下载具体文件。索引与已打开的模板缓存 24 小时，点 **Refresh** 更新索引。离线时可用已缓存的副本，或从[仓库模板目录](../templates/README.md)下载 JSON 后本地导入。
+
 ### 跨数据集复用模板
 
 1. 打开示例中的 `samples.jsonl`，点 **Views → Import template**，选择 [comparison.json](examples/comparison.json)。`caption` 会自动对应到 `note`。多个别名同时匹配时，手动选一个。

@@ -1,0 +1,26 @@
+name: Template catalog
+on:
+  push:
+    branches: [main]
+    paths: &inputs
+      - 'templates/**'
+      - 'frontend/src/lib/view-template.ts'
+      - 'frontend/src/lib/template-index.ts'
+      - '.github/workflows/templates.yml'
+      - 'frontend/.node-version'
+  pull_request:
+    paths: *inputs
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: frontend/.node-version
+      - run: node templates/index.mjs --check

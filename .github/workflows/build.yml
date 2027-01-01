@@ -1,13 +1,13 @@
 name: build
 
 on:
-  # Branch pushes and PRs skip docs-only changes. Tags always build.
+  # Branch pushes and PRs skip docs-only and template-only changes. Tags always build.
   push:
     branches: [main]
     tags: ['v*']
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths-ignore: ['**/*.md', 'docs/**', 'templates/**']
   pull_request:
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths-ignore: ['**/*.md', 'docs/**', 'templates/**']
   workflow_dispatch:
 
 # Keep manual verification independent of releases and main pushes.

@@ -1,0 +1,21 @@
+{
+  "name": "Image Quality",
+  "description": "Review images and quality scores in compact rows.",
+  "layout": "compact",
+  "images": [
+    "image"
+  ],
+  "fields": [
+    "score"
+  ],
+  "aliases": {
+    "image": [
+      "image_path",
+      "file_name"
+    ],
+    "score": [
+      "quality",
+      "aesthetic_score"
+    ]
+  }
+}

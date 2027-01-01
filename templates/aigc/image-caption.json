@@ -1,0 +1,23 @@
+{
+  "name": "Image Caption",
+  "description": "Read a caption under each image.",
+  "layout": "grid",
+  "images": [
+    "image"
+  ],
+  "fields": [
+    "caption"
+  ],
+  "aliases": {
+    "image": [
+      "image_path",
+      "file_name",
+      "source"
+    ],
+    "caption": [
+      "text",
+      "description",
+      "note"
+    ]
+  }
+}
