@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.22.0] - 2027-01-01
+
 ### Parquet 卡片预览
 
 - 在 **Fields** 中选择字段后，列表、网格和紧凑布局按需读取所选列、置顶列和图片列，减少浏览宽表时的传输量。查看 Raw JSON、复制整行或进入查看器时会补读完整记录。([#118](https://github.com/maoXyzt/omni-stream/pull/118))
