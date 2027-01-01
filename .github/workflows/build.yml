@@ -36,10 +36,11 @@ jobs:
       linux: ${{ steps.plan.outputs.linux }}
       wheels: ${{ steps.plan.outputs.wheels }}
       packaging: ${{ steps.plan.outputs.packaging }}
+      audit: ${{ steps.plan.outputs.audit }}
     steps:
       # PR HEAD is the synthetic merge commit. Its first parent is the base.
       # Main pushes can contain multiple commits, so include the full range.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
@@ -72,8 +73,17 @@ jobs:
 
           # Skip packaging only when the diff proves its inputs are unchanged.
           # Treat renames as deletion + addition, and missing bases as full builds.
+          audit=true
           packaging=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request || ( "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ) ]]; then
+            # Tags, manual builds and missing bases always audit both lockfiles.
+            if git diff --quiet --no-renames "$BASE" HEAD -- \
+              Cargo.toml Cargo.lock .cargo/ pyproject.toml \
+              frontend/package.json frontend/pnpm-lock.yaml frontend/.npmrc frontend/.node-version \
+              frontend/pnpm-workspace.yaml .github/dependabot.yml .github/actions/ \
+              .github/workflows/ .github/tests/test_dependencies.py; then
+              audit=false
+            fi
             if git diff --quiet --no-renames "$BASE" HEAD -- \
               Cargo.toml Cargo.lock build.rs rust-toolchain rust-toolchain.toml .cargo/ \
               pyproject.toml packaging/ .github/actions/macos-wheels/ .github/workflows/build.yml \
@@ -86,17 +96,24 @@ jobs:
             fi
           fi
           echo "packaging=$packaging" >>"$GITHUB_OUTPUT"
+          echo "audit=$audit" >>"$GITHUB_OUTPUT"
+
+  dependency-audit:
+    needs: prepare
+    if: needs.prepare.outputs.audit == 'true'
+    uses: ./.github/workflows/dependency-audit.yml
 
   # Cheap preflight that gates `release` and `publish`. Failing here costs ~30s
   # instead of ~20min of backend / publish work on a mistyped tag.
   verify-tag:
+    needs: dependency-audit
     name: Verify tag and release notes
     outputs:
       release_body: ${{ steps.notes.outputs.body }}
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Compare tag with manifest
         shell: bash
@@ -131,19 +148,19 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       # Version is read from `frontend/package.json` "packageManager" field —
       # don't duplicate it here, otherwise it drifts from what `pnpm install`
       # actually uses locally. The default `package_json_file: package.json`
       # is the repo root, which has no package.json in this project, so we
       # have to point at `frontend/`.
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           run_install: false
           package_json_file: frontend/package.json
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version-file: frontend/.node-version
           cache: pnpm
@@ -166,7 +183,7 @@ jobs:
         run: pnpm build
 
       - name: Upload dist
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: frontend-dist
           path: frontend/dist
@@ -180,12 +197,12 @@ jobs:
     needs: frontend
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       # `cargo fmt --check` only needs source — runs before any download/cache
       # so style violations fail fast.
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.94.1
+        uses: dtolnay/rust-toolchain@eecf45b96324731e2a3f6b1c1978aed2ee5e57db # 1.94.1
         with:
           components: rustfmt, clippy
 
@@ -195,12 +212,12 @@ jobs:
       # clippy & test compile the crate, which requires `frontend/dist/` to
       # exist (rust-embed reads it at compile time).
       - name: Pull frontend dist
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: frontend-dist
           path: frontend/dist
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: lint
 
@@ -228,10 +245,10 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Pull frontend dist
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: frontend-dist
           path: frontend/dist
@@ -246,11 +263,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.94.1
+        uses: dtolnay/rust-toolchain@eecf45b96324731e2a3f6b1c1978aed2ee5e57db # 1.94.1
         with:
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: ${{ matrix.target }}
 
@@ -288,7 +305,7 @@ jobs:
 
       - name: Upload binary
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ steps.pkg.outputs.artifact }}
           path: dist/*
@@ -301,14 +318,14 @@ jobs:
     if: github.event_name != 'pull_request' && needs.prepare.outputs.packaging == 'true'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: frontend-dist
           path: frontend/dist
       - run: brew install protobuf
-      - uses: dtolnay/rust-toolchain@1.94.1
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@eecf45b96324731e2a3f6b1c1978aed2ee5e57db # 1.94.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: aarch64-apple-darwin-wheels
       - uses: ./.github/actions/macos-wheels
@@ -322,21 +339,21 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.wheels) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Pull frontend dist
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: frontend-dist
           path: frontend/dist
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       - run: python packaging/pypi/prepare.py ${{ matrix.kind }}
 
       - name: Build wheel
-        uses: PyO3/maturin-action@v1
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           target: ${{ matrix.target }}
           args: --release --locked --strip ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
@@ -346,7 +363,7 @@ jobs:
           sccache: 'true'
 
       - name: Upload wheel
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: omni-stream-wheel-${{ matrix.target }}-${{ matrix.kind }}
           path: target/wheels/*.whl
@@ -360,23 +377,23 @@ jobs:
     strategy:
       matrix: ${{ fromJSON(needs.prepare.outputs.linux) }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: omni-stream-wheel-${{ matrix.target }}-*
           path: wheels
           merge-multiple: true
       - if: matrix.features != ''
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - if: matrix.features != ''
         id: alternate
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - if: matrix.features != ''
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       - if: matrix.features != ''
@@ -394,13 +411,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: omni-stream-v*
           path: artifacts
           merge-multiple: true
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: artifacts/*
           body: ${{ needs.verify-tag.outputs.release_body }}
@@ -415,17 +432,17 @@ jobs:
       (github.event_name == 'pull_request' && needs.prepare.outputs.packaging == 'true')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Pull frontend dist
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: frontend-dist
           path: frontend/dist
 
-      - uses: dtolnay/rust-toolchain@1.94.1
+      - uses: dtolnay/rust-toolchain@eecf45b96324731e2a3f6b1c1978aed2ee5e57db # 1.94.1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: publish-dry-run
 
@@ -442,17 +459,17 @@ jobs:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Pull frontend dist
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: frontend-dist
           path: frontend/dist
 
-      - uses: dtolnay/rust-toolchain@1.94.1
+      - uses: dtolnay/rust-toolchain@eecf45b96324731e2a3f6b1c1978aed2ee5e57db # 1.94.1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: publish
 
@@ -480,12 +497,12 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: omni-stream-wheel-*-${{ matrix.plugin }}
           path: dist
           merge-multiple: true
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: dist
 
@@ -502,11 +519,11 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: omni-stream-wheel-*-core
           path: dist
           merge-multiple: true
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: dist

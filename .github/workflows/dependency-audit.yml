@@ -1,0 +1,52 @@
+name: Dependency audit
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: RustSec and npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Check dependency policy
+        run: uv run --no-project .github/tests/test_dependencies.py
+
+      - name: Audit Cargo.lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=0.23.0
+          archive="cargo-audit-x86_64-unknown-linux-gnu-v$version"
+          dir=$(mktemp -d)
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v$version/$archive.tgz" \
+            -o "$dir/audit.tgz"
+          echo "b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  $dir/audit.tgz" | sha256sum --check
+          tar -xzf "$dir/audit.tgz" -C "$dir" "$archive/cargo-audit"
+          "$dir/$archive/cargo-audit" audit --deny unsound --deny yanked
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: frontend/package.json
+          run_install: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: frontend/.node-version
+          package-manager-cache: false
+      - name: Audit pnpm-lock.yaml against the public npm registry
+        working-directory: frontend
+        run: pnpm audit --audit-level=low --registry=https://registry.npmjs.org

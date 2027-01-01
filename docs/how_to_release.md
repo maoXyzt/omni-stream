@@ -67,6 +67,8 @@ token 只在第一次配置和需要轮换时操作，日常发版无需关心�
 
 ### 3.1 检查候选版本
 
+发布标签会触发[依赖安全检查](development_guide.md#依赖安全检查)。检查未通过时，GitHub Release、crates.io 和 PyPI 都不会发布。注册表暂时不可用时可重跑失败任务。修复漏洞需要改动锁文件时，合入修复后使用新版本号和新标签。
+
 按[发版前检查清单](release_checklist.md)核对发布范围与版本、更新日志和升级影响。可直接请 agent 执行 `$release-readiness`。发版前确保本次用户可见的改动已写入 [CHANGELOG.md](../CHANGELOG.md) 的 `## [Unreleased]` 下并合入 `main`。按需使用 `### 新增`、`### 修复`、`### 升级提示` 等小标题，每条用 `- ` 开头。
 
 从干净的工作区执行：
