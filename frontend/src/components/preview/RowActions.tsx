@@ -75,15 +75,7 @@ export function RowActions({ loadFull, index, row, images, pins, onFocusRecord }
         onClick={() => void copyAction('link', shareUrl(window.location.href, index + 1))}>
         #{(index + 1).toLocaleString()} {copied?.kind === 'link' ? <Check className="text-primary" /> : <Link2 />}
       </Button>
-      <div className="flex min-w-0 flex-1 gap-2 overflow-hidden">
-        {pins?.map(name => {
-          const value = fieldValue(row, name)
-          const text = value == null ? '—' : typeof value === 'object' ? Array.isArray(value) ? '[' + value.length + ']' : '{…}' : formatCell(value)
-          return <span key={name} className="truncate" title={name + ': ' + text}>
-            {name} <strong className="font-medium text-foreground tabular-nums">{text}</strong>
-          </span>
-        })}
-      </div>
+      <PinnedFields pins={pins} row={row} />
       {onFocusRecord && <>
         {first && second && <Button type="button" variant="ghost" size="xs" data-card-action="compare"
           aria-label="Compare images" title="Compare images (C)" onClick={() => onFocusRecord(first,
@@ -158,6 +150,20 @@ function PathLine({ label, path }: { label: string; path: string }) {
       <code className="min-w-0 flex-1 break-all">{path}</code>
       <Button size="icon-sm" variant="ghost" aria-label={'Copy ' + label.toLowerCase() + ' path'}
         onClick={() => void copy(path)}><Copy /></Button>
+    </div>
+  )
+}
+
+export function PinnedFields({ pins, row }: { pins?: string[]; row: Record<string, unknown> }) {
+  return (
+    <div className="flex min-w-0 flex-1 gap-2 overflow-hidden text-xs text-muted-foreground">
+      {pins?.map(name => {
+        const value = fieldValue(row, name)
+        const text = value == null ? '—' : typeof value === 'object' ? Array.isArray(value) ? '[' + value.length + ']' : '{…}' : formatCell(value)
+        return <span key={name} className="truncate" title={name + ': ' + text}>
+          {name} <strong className="font-medium text-foreground tabular-nums">{text}</strong>
+        </span>
+      })}
     </div>
   )
 }

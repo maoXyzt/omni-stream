@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { loadEntry, loadIndex, recommendations } from './template-gallery'
+import { loadEntry, loadIndex, recommendations, previewEntry, TemplateChanged } from './template-gallery'
 import { indexLimit, parseIndex } from './template-index'
 
 const summary = { name: 'Gallery', images: ['image'], aliases: { image: ['photo'] } }
-const entry = { path: 'general/gallery.json', version: '1234567890abcdef', summary }
+const entry = { path: 'general/gallery.json', version: createHash('sha256').update(JSON.stringify(summary)).digest('hex').slice(0, 16), summary }
 const catalog = JSON.stringify([entry])
 const signal = new AbortController().signal
 const request = vi.fn<typeof fetch>()
@@ -55,4 +56,26 @@ it('rejects oversized streams, duplicate entries, unsafe paths and unsupported t
   }
   request.mockResolvedValueOnce(new Response(JSON.stringify({ ...summary, rules: ['code'] })))
   await expect(loadEntry(entry, signal)).rejects.toThrow()
+})
+
+it('rejects a changed body with the same name before caching and refreshes only once', async () => {
+  const changed = JSON.stringify({ ...summary, layout: 'grid' })
+  const refresh = vi.fn(async () => [entry])
+  request.mockResolvedValueOnce(new Response(changed)).mockResolvedValueOnce(new Response(changed))
+  await expect(previewEntry(entry, signal, refresh)).rejects.toThrow(TemplateChanged)
+  expect(refresh).toHaveBeenCalledOnce()
+  expect(request).toHaveBeenCalledTimes(2)
+  expect(localStorage.getItem('omni-stream:gallery:v1:' + entry.path)).toBeUndefined()
+})
+
+it('rejects inconsistent legacy cache entries and normalizes CRLF over HTTP without Web Crypto', async () => {
+  vi.stubGlobal('crypto', undefined)
+  const text = JSON.stringify(summary, null, 2)
+  const version = createHash('sha256').update(text).digest('hex').slice(0, 16)
+  localStorage.setItem('omni-stream:gallery:v1:' + entry.path, JSON.stringify({
+    version, time: Date.now(), text: JSON.stringify({ ...summary, layout: 'grid' }),
+  }))
+  request.mockResolvedValueOnce(new Response(text.replaceAll('\n', '\r\n')))
+  expect((await loadEntry({ ...entry, version }, signal)).value).toEqual(summary)
+  expect(request).toHaveBeenCalledOnce()
 })

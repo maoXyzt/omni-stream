@@ -27,7 +27,7 @@ export function Conversation({ row, images, onOpen, parsed }: {
     const base = images.baseFor(image.field)
     return <div key={JSON.stringify([image.field, image.index])} className="w-full max-w-sm [--tile-height:var(--media-height)]">
       <SetupImage framed resolution={resolveImage(base, image.path)} storage={base.ok ? base.target.name : ''}
-        onOpen={onOpen && (() => onOpen(image))} onRepair={() => images.onRepair(image.field, image.path)} />
+        onOpen={onOpen && (() => onOpen(image))} onRepair={images.onRepair && (() => images.onRepair?.(image.field, image.path))} />
     </div>
   }
   function thread(messages: Turn[]) {

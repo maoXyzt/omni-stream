@@ -35,7 +35,7 @@ export function SetupImage({ resolution, storage, onRepair, framed, onOpen, dime
 export interface CardImageSettings {
   fields: string[]
   baseFor: (field: string) => ImageBase
-  onRepair: RepairImage
+  onRepair?: RepairImage
 }
 
 export function CardImages({ row, settings, compact, onOpen }: {
@@ -63,7 +63,7 @@ export function CardImages({ row, settings, compact, onOpen }: {
             className={cn('group/tile relative min-w-0', tall && 'row-span-2',
               half && '[--tile-height:calc((var(--media-height)-0.25rem)/2)]')}>
             <SetupImage framed dimensions={count === 1 ? recordDimensions(row) : undefined} resolution={resolution}
-              storage={base.ok ? base.target.name : ''} onRepair={() => onRepair(field, path)}
+              storage={base.ok ? base.target.name : ''} onRepair={onRepair && (() => onRepair(field, path))}
               onOpen={onOpen && (() => onOpen(image))} />
             {resolution.ok && resolution.key && (!compact || count === 1) && (
               <span className="pointer-events-none absolute top-1 left-1 group-has-[[data-image-error]]/tile:hidden max-w-[90%] truncate rounded bg-background/80 px-1 text-[11px]">

@@ -70,3 +70,73 @@ it('attaches the download link for activation and releases it even if the click 
     vi.unstubAllGlobals()
   }
 })
+
+it('searches beyond the option limit and inherits the current image locations', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const apply = vi.fn()
+  const images = { fields: ['photo'], storage: 'media', root: '/base', overrides: [{ field: 'photo', root: '/custom' }] }
+  const columns = ['photo', ...Array.from({ length: 2000 }, (_, i) => 'col' + i)]
+  try {
+    await act(async () => root.render(<TemplateTools current={{ layout: 'list', size: 'm', fields: null, rules: [], images }}
+      storage="data" file="rows.jsonl" name="" columns={columns} rows={[{ col1999: 'hit' }]} ready
+      storages={[{ name: 'media', type: 'local', valid: true, writeable: false }]} apply={apply} />))
+    const input = host.querySelector('input[type=file]')!
+    const content = { name: 'Image', images: ['photo'], fields: ['caption'] }
+    Object.defineProperty(input, 'files', { value: [{ size: 100, text: async () => JSON.stringify(content) }] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+    const select = host.querySelector<HTMLSelectElement>('select[aria-label=caption]')!
+    expect(select.options.length).toBeLessThan(55)
+    const search = host.querySelector('input[aria-label="Search columns for caption"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '1999')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(select.options.length).toBe(2)
+    await act(async () => {
+      select.value = 'col1999'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(host.textContent).toContain('Custom locations')
+    await act(async () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Apply template')?.click())
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ images, fields: ['col1999'] }))
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it('inherits late folder settings without replacing a manually cleared image root', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const apply = vi.fn()
+  const storages = ['data', 'media', 'other'].map(name => ({ name, type: 'local' as const, valid: true, writeable: false }))
+  function render(storage?: string) {
+    const images = storage ? { fields: ['photo'], storage, root: '/shared' } : null
+    return act(async () => root.render(<TemplateTools current={{ layout: 'grid', size: 'm', fields: null, rules: [], images }}
+      storage="data" file="rows.jsonl" name="" columns={['photo']} rows={[]} ready={!!storage}
+      storages={storages} apply={apply} />))
+  }
+  try {
+    await render()
+    const input = host.querySelector('input[type=file]')!
+    const file = { size: 100, text: async () => '{"name":"Gallery","images":["photo"]}' }
+    Object.defineProperty(input, 'files', { value: [file] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+    await render('media')
+    const path = host.querySelector<HTMLInputElement>('input[aria-label="Image root"]')!
+    expect(path.value).toBe('/shared')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(path, '')
+      path.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await render('other')
+    await act(async () => Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Apply template')?.click())
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ images: { fields: ['photo'], storage: 'other', root: '' } }))
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
