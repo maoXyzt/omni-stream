@@ -1,4 +1,4 @@
-import { Download, ExternalLink, Maximize2, Minimize2, X } from 'lucide-react'
+import { Images, Download, ExternalLink, Maximize2, Minimize2, X } from 'lucide-react'
 
 import { confirmRawOpen, proxyUrl, rawUrl } from '@/api/storage'
 import { basenameOf } from '@/lib/path'
@@ -18,11 +18,12 @@ export interface PreviewFrameProps {
   position?: string
   showInvisible?: boolean
   onClose: () => void
+  onGallery?: () => void
   focus?: { active: boolean; toggle: () => void }
 }
 
 export function PreviewFrame({
-  fileKey, kind, storage, size, version, position, showInvisible, onClose, focus,
+  fileKey, kind, storage, size, version, position, showInvisible, onClose, onGallery, focus,
 }: PreviewFrameProps) {
   const src = proxyUrl(fileKey, storage, version)
   const Previewer = getPreviewType(kind)?.Component
@@ -43,6 +44,11 @@ export function PreviewFrame({
             title="File position on this filtered page">
             {position}
           </span>
+        )}
+        {onGallery && (
+          <Button variant="ghost" size="icon-sm" title="Open gallery" aria-label="Open gallery" onClick={onGallery}>
+            <Images />
+          </Button>
         )}
         {focus && (
           <Button variant="ghost" size="icon-sm" aria-label="Focus preview" aria-pressed={focus.active}

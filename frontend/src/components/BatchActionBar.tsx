@@ -1,3 +1,4 @@
+import {galleryFiles} from '@/lib/file-gallery'
 import { downloadManifest, pathLists, selectedForExport } from '@/lib/file-export'
 import { copyText } from '@/lib/clipboard'
 import { useStorages } from '@/hooks/use-storage'
@@ -23,6 +24,7 @@ interface BatchActionBarProps {
   /// build the "select all" key list.
   filteredEntries: FileEntry[]
   pageEntries: FileEntry[]
+  onCompare: (a: FileEntry,b: FileEntry)=>void
   storage: string
   prefix: string
   canWrite: boolean
@@ -44,6 +46,7 @@ function fileKeysInOrder(
 export function BatchActionBar({
   selectedKeys,
   pageEntries,
+  onCompare,
   filteredEntries,
   storage,
   prefix,
@@ -304,6 +307,9 @@ export function BatchActionBar({
         </Button>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {selectedKeys.size===2 && galleryFiles(selected).length===2 && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={()=>onCompare(selected[0],selected[1])}>Compare images</Button>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button size="sm" variant="outline" disabled={busy || selected.length !== selectedKeys.size}>Copy / export</Button></DropdownMenuTrigger>
             <DropdownMenuContent>

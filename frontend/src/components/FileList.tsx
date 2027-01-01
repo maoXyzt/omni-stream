@@ -1,3 +1,4 @@
+import {galleryName,galleryParams} from '@/lib/file-gallery'
 import { DirectorySearch } from './DirectorySearch'
 import { downloadManifest } from '@/lib/file-export'
 import {
@@ -180,6 +181,8 @@ function GithubIcon({ className }: { className?: string }) {
     </svg>
   )
 }
+
+const FileGallery = lazy(() => import('./FileGallery'))
 
 export function FileList() {
   const queryClient = useQueryClient()
@@ -478,7 +481,15 @@ export function FileList() {
   }, [prefix])
 
   const inLanceDataset = previewableKind(prefix, serverInfo.data?.lance_enabled) === 'lance'
-  const previewName = searchParams.get(PREVIEW_PARAM)
+  const galleryOpen = searchParams.has('gallery')
+  function startGallery(first:string,second?:string) {
+    setSearchParams(prev => {
+      const next = galleryParams(prev,first,second)
+      next.delete(PREVIEW_PARAM)
+      return next
+    })
+  }
+  const previewName = galleryOpen ? null : searchParams.get(PREVIEW_PARAM)
   const previewState = useMemo(() => {
     if (!previewName) return null
     // "." previews the open dataset alongside its own directory listing.
@@ -893,7 +904,7 @@ export function FileList() {
   // ---------------------------------------------------------------------------
 
   // `?` — open shortcut help (not '/' to avoid conflict with future search)
-  useGlobalShortcut('?', () => setShowHelp((v) => !v))
+  useGlobalShortcut('?', () => setShowHelp((v) => !v), {active: !galleryOpen})
 
   // Cmd+K — open command palette. `allowInEditable` so it works even when the
   // filter input or other text fields have focus (modifier combos don't
@@ -901,7 +912,7 @@ export function FileList() {
   useGlobalShortcut(
     'mod+k',
     (e) => { e.preventDefault(); setShowCommandPalette((v) => !v) },
-    { allowInEditable: true },
+    { allowInEditable: true, active: !galleryOpen },
   )
 
   // Split-view arrow keys — navigate prev/next file. Active only while the
@@ -945,7 +956,7 @@ export function FileList() {
     'backspace',
     (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (previewState) return
+      if (previewState || galleryOpen) return
       if (!parentInfo) return
       e.preventDefault()
       goToPath(parentInfo.parent)
@@ -1110,22 +1121,22 @@ export function FileList() {
   useGlobalShortcut(
     'arrowdown',
     (e) => handleRovingShortcut(e, 'down'),
-    { active: previewState === null },
+    { active: previewState === null && !galleryOpen },
   )
   useGlobalShortcut(
     'arrowright',
     (e) => handleRovingShortcut(e, 'right'),
-    { active: previewState === null },
+    { active: previewState === null && !galleryOpen },
   )
   useGlobalShortcut(
     'arrowup',
     (e) => handleRovingShortcut(e, 'up'),
-    { active: previewState === null },
+    { active: previewState === null && !galleryOpen },
   )
   useGlobalShortcut(
     'arrowleft',
     (e) => handleRovingShortcut(e, 'left'),
-    { active: previewState === null },
+    { active: previewState === null && !galleryOpen },
   )
 
   // Cross-storage jump — used by the command palette for recents/favorites that
@@ -1222,6 +1233,7 @@ export function FileList() {
     version: previewVersion,
     position: previewIndex >= 0 ? `${previewIndex + 1} / ${previewableEntries.length}` : undefined,
     showInvisible: showInvisiblePathChars,
+    onGallery: galleryName(previewName) ? () => startGallery(previewName!) : undefined,
     onClose: closePreview,
   }
 
@@ -1270,6 +1282,7 @@ export function FileList() {
     <>
       {selection.size > 0 && storageName && (
         <BatchActionBar
+          onCompare={(a,b)=>startGallery(stripPrefix(a.key,prefix),stripPrefix(b.key,prefix))}
           pageEntries={sortedEntries}
           selectedKeys={selection.selectedKeys}
           filteredEntries={filteredEntries}
@@ -1934,6 +1947,14 @@ export function FileList() {
         </Button>
       )}
 
+      {galleryOpen && (
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-50 grid place-items-center bg-background">Opening gallery…</div>}>
+          <FileGallery key={directoryKey} entries={sortedEntries} storage={storageName}
+            prefix={prefix} page={currentPage} hasNext={hasNext}
+            loading={showListSkeleton || listQuery.isPlaceholderData} failed={listQuery.isError}
+            retry={refresh} thumbnails={serverInfo.data?.thumbnail_sizes?.length !== 0} />
+        </Suspense>
+      )}
       {previewProps && mainContentWidth !== null && !splitView && (
         <PreviewModal
           {...previewProps}
