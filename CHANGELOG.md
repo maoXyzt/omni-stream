@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### 安全更新
+
+- 更新 Rust 和前端依赖，修复涉及 JSON 解析、TLS 证书验证、HTTP/2 和前端工具链的已知安全问题。建议处理不可信文件或使用 S3 的用户升级。([#112](https://github.com/maoXyzt/omni-stream/pull/112)、[#113](https://github.com/maoXyzt/omni-stream/pull/113))
+
+### 新增
+
+- 右键文件可复制相对路径、预览链接和 Python 或 curl 示例。勾选多个文件后可批量复制路径或导出 CSV 清单。在 **Go to path** 粘贴 S3 URI 可切换到匹配的存储。([#109](https://github.com/maoXyzt/omni-stream/pull/109))
+- 点 **Search across pages** 按名称、扩展名、大小和修改日期跨页搜索，可选择包含子目录并限制请求次数。分享链接只保存搜索条件，打开链接后需手动启动搜索。([#110](https://github.com/maoXyzt/omni-stream/pull/110))
+- 在图片预览中点 **Open gallery** 跨页看图，固定参考图后可逐张对比。也可勾选两张图片，点 **Compare images** 查看差异并分享当前对比链接。([#111](https://github.com/maoXyzt/omni-stream/pull/111))
+
+### 升级提示
+
+- 从源码构建需要 Rust 1.94.1 或更高版本。使用预编译程序或 Python wheel 无需安装 Rust。使用 DuckDB 或 Lance 的用户请同步更新对应插件。DuckDB 查询结果中的 128 位整数以十进制字符串返回，几何数据只显示字节数。([#113](https://github.com/maoXyzt/omni-stream/pull/113))
+
 ## [0.21.0] - 2027-01-01
 
 ### 新增
