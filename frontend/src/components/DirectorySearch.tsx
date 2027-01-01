@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { listFiles } from '@/api/storage'
 import {
@@ -28,6 +28,10 @@ const selectStyle = 'h-9 min-w-0 rounded-md border bg-background px-2 text-sm'
 export function DirectorySearch(props: Props) {
   const [params, setParams] = useSearchParams()
   const raw = params.get('find')
+  // Keep this panel mounted across its own URL replacements (including the
+  // one that starts a scan). A different history entry gets a fresh panel.
+  const location = useLocation()
+  const panelKey = location.state?.searchPanelKey ?? location.key
   function update(value: Criteria | null, replace = true) {
     setParams(
       (prev) => {
@@ -36,7 +40,7 @@ export function DirectorySearch(props: Props) {
         else next.delete('find')
         return next
       },
-      { replace },
+      { replace, state: value && replace ? { searchPanelKey: panelKey } : null },
     )
   }
   return (
@@ -59,7 +63,7 @@ export function DirectorySearch(props: Props) {
             if (!open) update(null)
           }}
         >
-          <SearchPanel {...props} initial={parseSearch(raw)} update={update} />
+          <SearchPanel key={panelKey} {...props} initial={parseSearch(raw)} update={update} />
         </Dialog>
       )}
     </>
@@ -210,7 +214,11 @@ function SearchPanel({
             </select>
           </div>
         </fieldset>
-        {invalid && <p role="alert">Minimum size exceeds maximum.</p>}
+        {invalid && (
+          <p role="alert" className="text-xs text-destructive">
+            Minimum size exceeds maximum.
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
           Stops at {maxEntries.toLocaleString()} entries or {maxHits} matches. Skips linked folders.
         </p>
