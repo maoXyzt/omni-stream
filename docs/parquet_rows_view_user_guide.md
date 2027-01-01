@@ -98,7 +98,9 @@ Rows View 将 Parquet、CSV、TSV、JSONL 或 JSON 对象数组中的每一行�
 
 用 `samples.jsonl` 打开 **Views → Browse online templates (GitHub)**。搜索 `Inpainting`，点 **Preview**，确认原图、蒙版和结果图后点 **Apply template**。复制地址即可分享实际配置。无需安装模板或修改服务端配置。
 
-打开在线库时浏览器才访问 GitHub。推荐只在本地匹配，选择预览才下载具体文件。索引与已打开的模板缓存 24 小时，点 **Refresh** 更新索引。离线时可用已缓存的副本，或从[仓库模板目录](../templates/README.md)下载 JSON 后本地导入。
+预览使用当前页第一条记录，展示实际卡片布局。列多时可搜索字段名。图片默认沿用当前存储、根目录和仍匹配的字段独立设置。点 **Use shared settings** 可让这些字段使用统一位置。需要刷新在线列表时，先点 **Cancel** 返回。
+
+打开在线库时浏览器才访问 GitHub。推荐只在本地匹配，选择预览才下载具体文件。下载内容与索引版本不一致时会自动刷新并重试一次。索引与已打开的模板缓存 24 小时，点 **Refresh** 更新索引。离线时可用已缓存的副本，或从[仓库模板目录](../templates/README.md)下载 JSON 后本地导入。
 
 ### 跨数据集复用模板
 

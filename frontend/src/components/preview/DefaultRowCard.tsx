@@ -12,11 +12,12 @@ import { WidgetImage, type RenderContext } from './rows-widgets'
 import { defaultView, fieldLimits, isNarrative, rankFields, type CardView } from '@/lib/card-view'
 import { cn } from '@/lib/utils'
 import type { DatasetImage } from '@/lib/dataset-viewer'
-import { RowActions, type RowFocus } from './RowActions'
+import { PinnedFields, RowActions, type RowFocus } from './RowActions'
 
 // Use the actual keys of each record. Schemaless files can gain new fields
 // after the initial sample, and a literal column name need not be a selector.
-export function DefaultRowCard({ loadFull, index, row, ctx, images, onRepair, view = defaultView, children, onOpen, selected, onFocusRecord, onChange }: {
+export function DefaultRowCard({ preview, loadFull, index, row, ctx, images, onRepair, view = defaultView, children, onOpen, selected, onFocusRecord, onChange }: {
+  preview?: boolean
   selected?: boolean
   onFocusRecord?: RowFocus
   onChange?: (change: Partial<CardView>) => void
@@ -43,9 +44,10 @@ export function DefaultRowCard({ loadFull, index, row, ctx, images, onRepair, vi
   const height = compact ? { s: '4rem', m: '5.5rem', l: '8rem' } : { s: '9rem', m: '14rem', l: '20rem' }
   const hasContent = keys.length > 0 || !!children
   return (
-    <article id={'dataset-row-' + (index + 1)} tabIndex={-1} aria-current={selected ? 'true' : undefined}
+    <article id={preview ? undefined : 'dataset-row-' + (index + 1)} tabIndex={-1} aria-current={selected ? 'true' : undefined}
       className={cn(selected && 'border-primary/60 shadow-[inset_3px_0_var(--primary)]', '@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
-      <RowActions loadFull={loadFull} onFocusRecord={onFocusRecord} pins={view.pins} row={row} index={index} images={images} />
+      {preview ? <PinnedFields pins={view.pins} row={row} /> :
+        <RowActions loadFull={loadFull} onFocusRecord={onFocusRecord} pins={view.pins} row={row} index={index} images={images} />}
       {chat && <div className="mt-1 pb-1" style={{ '--media-height': height[view.size] } as CSSProperties}>
         <Conversation parsed={parsed} row={row} images={images} onOpen={onOpen} />
       </div>}

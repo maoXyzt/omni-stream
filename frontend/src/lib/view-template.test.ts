@@ -47,3 +47,21 @@ it('falls back to compact JSON if indentation alone exceeds the import limit', (
   expect(new TextEncoder().encode(JSON.stringify(large, null, 2)).length).toBeGreaterThan(32768)
   expect(parseTemplate(serializeTemplate(large))).toEqual(large)
 })
+
+it('retains only mapped image overrides in self-contained URLs, including manual shared changes', () => {
+  const previous = { storage: 'media', root: '/photos', fields: ['photo', 'old'], overrides: [
+    { field: 'photo', storage: 'output', root: '/edits' }, { field: 'old', root: '/old' },
+  ] }
+  const view = resolveTemplate(t, matchTemplate(t, ['photo', 'target', 'note']), 'new', '/changed', previous)!
+  expect(view.images).toEqual({ fields: ['photo', 'target'], storage: 'new', root: '/changed',
+    overrides: [previous.overrides[0]] })
+  expect(snapshotOf(applyView(new URLSearchParams(), view))).toEqual(view)
+  expect(JSON.stringify(exportTemplate(view, 'Copy'))).not.toMatch(/edits|output|changed/)
+})
+
+it('rejects explicitly empty cards but allows auto fields, image-only and chat layouts', () => {
+  expect(() => parseTemplate('{"name":"Blank","fields":[]}')).toThrow()
+  for (const extra of [{}, { fields: [], images: ['photo'] }, { fields: [], layout: 'conversation' }]) {
+    expect(parseTemplate(JSON.stringify({ name: 'Example', ...extra })).name).toBe('Example')
+  }
+})

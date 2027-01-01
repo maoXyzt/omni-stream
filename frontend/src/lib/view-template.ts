@@ -42,6 +42,9 @@ export function parseTemplate(text: string): ViewTemplate {
     (t.images !== undefined && !names(t.images, 32)) ||
     (t.fields !== undefined && !names(t.fields, 64)) ||
     (t.pins !== undefined && !names(t.pins, 3))) throw new Error('Check layout, size and field lists.')
+  if (t.fields?.length === 0 && !t.images?.length && t.layout !== 'conversation') {
+    throw new Error('Choose at least one display or image field, or omit fields for automatic selection.')
+  }
   const fields = templateFields(t)
   if (t.aliases !== undefined && (!t.aliases || typeof t.aliases !== 'object' || Array.isArray(t.aliases) ||
     Object.entries(t.aliases).some(([key, values]) => !fields.includes(key) || !names(values, 12)))) {
@@ -84,16 +87,20 @@ export function matchTemplate(t: ViewTemplate, columns: string[]) {
   return mapping
 }
 
-export function resolveTemplate(t: ViewTemplate, mapping: Map<string, string>, storage: string, root: string): Snapshot | null {
+export function resolveTemplate(t: ViewTemplate, mapping: Map<string, string>, storage: string, root: string,
+  previous?: Snapshot['images']): Snapshot | null {
   const fields = templateFields(t)
   const values = fields.map(f => mapping.get(f))
   if (values.some(v => !v) || new Set(values).size !== fields.length) return null
   const mapped = (names: string[]) => names.map(name => mapping.get(name)!)
+  const images = mapped(t.images ?? [])
+  const overrides = previous?.overrides?.filter(o => images.includes(o.field))
   return {
     layout: t.layout ?? 'list', size: t.size ?? 'm',
     fields: t.fields ? mapped(t.fields) : null,
     pins: t.pins?.length ? mapped(t.pins) : undefined,
-    images: t.images?.length ? { fields: mapped(t.images), storage, root } : null,
+    images: images.length ? { fields: images, storage, root,
+      ...(overrides?.length ? { overrides } : {}) } : null,
     rules: [],
   }
 }

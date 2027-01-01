@@ -1,3 +1,5 @@
+import { sha256 } from '@noble/hashes/sha2'
+import { bytesToHex } from '@noble/hashes/utils'
 import { indexLimit, parseIndex, templatePath, type Entry } from './template-index'
 import { matchTemplate, parseTemplate, templateFields, templateLimit } from './view-template'
 
@@ -56,13 +58,36 @@ export function loadIndex(signal: AbortSignal, refresh = false) {
   return cached('index.json', '', indexLimit, parseIndex, signal, refresh)
 }
 
+export class TemplateChanged extends Error {}
+
 export function loadEntry(entry: Entry, signal: AbortSignal) {
   if (!templatePath.test(entry.path) || !/^[a-f0-9]{16}$/.test(entry.version)) throw new Error('Invalid entry.')
   return cached(entry.path, entry.version, templateLimit, text => {
+    // Match templates/index.mjs, including Windows checkouts. Verify cached
+    // bodies too: an earlier client may have stored a mismatched revision.
+    const bytes = new TextEncoder().encode(text.replace(/\r\n/g, '\n'))
+    if (bytesToHex(sha256(bytes)).slice(0, 16) !== entry.version) {
+      throw new TemplateChanged('Template changed. Refresh the catalog.')
+    }
     const template = parseTemplate(text)
-    if (template.name !== entry.summary.name) throw new Error('Refresh the catalog.')
+    if (template.name !== entry.summary.name) throw new TemplateChanged('Refresh the catalog.')
     return template
   }, signal)
+}
+
+// Never return a new revision under the old query key. Changing the catalog
+// switches the observer to the new key, which performs the single retry.
+export async function previewEntry(entry: Entry, signal: AbortSignal,
+  refresh: () => Promise<Entry[]>) {
+  try {
+    return await loadEntry(entry, signal)
+  } catch (error) {
+    if (!(error instanceof TemplateChanged) || signal.aborted) throw error
+    const current = (await refresh()).find(e => e.path === entry.path)
+    signal.throwIfAborted()
+    if (!current || current.version !== entry.version) throw error
+    return loadEntry(current, signal)
+  }
 }
 
 export function recommendations(entries: Entry[], columns: string[], search: string) {
