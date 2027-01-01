@@ -11,7 +11,7 @@ import { ApiError, apiClient } from '@/api/client'
 // the bundle as a lazy chunk when the user opens a `.parquet` file — mirrors
 // the `import()` pattern in `@/lib/highlight.ts` for hljs grammars.
 let modPromise: Promise<typeof import('hyparquet')> | null = null
-function loadHyparquet(): Promise<typeof import('hyparquet')> {
+export function loadHyparquet(): Promise<typeof import('hyparquet')> {
   if (!modPromise) modPromise = import('hyparquet')
   return modPromise
 }
@@ -23,7 +23,7 @@ function loadHyparquet(): Promise<typeof import('hyparquet')> {
 let compressorsPromise: Promise<
   typeof import('hyparquet-compressors')
 > | null = null
-function loadCompressors(): Promise<typeof import('hyparquet-compressors')> {
+export function loadCompressors(): Promise<typeof import('hyparquet-compressors')> {
   if (!compressorsPromise) compressorsPromise = import('hyparquet-compressors')
   return compressorsPromise
 }
@@ -39,12 +39,14 @@ async function fetchByteRange(
   src: string,
   start: number,
   endInclusive: number,
+  signal?: AbortSignal,
 ): Promise<RangeFetchResult> {
   let res: AxiosResponse<ArrayBuffer>
   try {
     res = await apiClient.get<ArrayBuffer>(src, {
       responseType: 'arraybuffer',
       timeout: PARQUET_RANGE_TIMEOUT_MS,
+      signal,
       headers: {
         Accept: 'application/octet-stream',
         Range: `bytes=${start}-${endInclusive}`,
@@ -106,6 +108,7 @@ export async function createAsyncBuffer(src: string): Promise<AsyncBuffer> {
 }
 
 export interface ParquetSource {
+  readRange?: (start: number, end: number, signal: AbortSignal) => Promise<ArrayBuffer>
   file: AsyncBuffer
   metadata: FileMetaData
 }
@@ -116,7 +119,8 @@ export async function loadParquetSource(src: string): Promise<ParquetSource> {
     createAsyncBuffer(src),
   ])
   const metadata = await parquetMetadataAsync(file)
-  return { file, metadata }
+  return { file, metadata, readRange: async (start, end, signal) =>
+    (await fetchByteRange(src, start, end - 1, signal)).buffer }
 }
 
 export async function readParquetRows(opts: {

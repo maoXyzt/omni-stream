@@ -1,3 +1,4 @@
+import { QuickFilter } from './QuickFilter'
 import { cardColumns, completeRow } from '@/lib/parquet-cards'
 import { SetupHint } from './SetupHint'
 import { nestedFields } from '@/lib/nested-fields'
@@ -552,6 +553,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         </Alert>
       )}
 
+      {source.parquet && <QuickFilter source={source} storage={storage} file={fileKey} visit={visit} />}
       {!setup && storageAlert}
 
       <div data-rows-scroll
