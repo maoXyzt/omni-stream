@@ -65,3 +65,14 @@ it('shares the pin limit between editing and URL validation', () => {
   expect(parse(pins)).toEqual(pins)
   expect(parse([...pins, 'extra'])).toBeUndefined()
 })
+
+it.each([NaN, Infinity, -Infinity])('preserves the displayed numeric text for %s', value => {
+  expect(fieldCopyText(value)).toBe(String(value))
+})
+
+it('rejects unrepresentable values while allowing empty strings and null', () => {
+  expect(() => fieldCopyText(undefined)).toThrow(TypeError)
+  expect(() => fieldCopyText(Symbol('unsupported'))).toThrow(TypeError)
+  expect(fieldCopyText('')).toBe('')
+  expect(fieldCopyText(null)).toBe('null')
+})

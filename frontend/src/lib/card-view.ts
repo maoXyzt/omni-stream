@@ -87,11 +87,13 @@ export function rowJson(row: Record<string, unknown>) {
 // into a much larger string on the clipboard path.
 export class FieldCopyLimitError extends Error {}
 export const MAX_COPY_BYTES = 1024 * 1024
-export function fieldCopyText(value: unknown) {
+export function fieldCopyText(value: unknown): string {
   if (typeof value === 'string') return value
   if (value instanceof Date) return value.toISOString()
-  if (typeof value === 'bigint') return value.toString()
-  return serializeValue(value, MAX_COPY_BYTES)
+  if (typeof value === 'bigint' || typeof value === 'number') return String(value)
+  const text = serializeValue(value, MAX_COPY_BYTES)
+  if (text === undefined) throw new TypeError('Value cannot be serialized')
+  return text
 }
 
 function serializeValue(input: unknown, remaining = Infinity) {
