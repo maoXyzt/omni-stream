@@ -82,7 +82,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1.0.158", features = ["float_roundtrip"] }
 toml = "0.8"
 config = { version = "0.15", default-features = false, features = ["toml"] }
-directories = "5"
+directories = "6"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 
 aws-sdk-s3 = "1.168"
