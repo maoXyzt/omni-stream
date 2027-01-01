@@ -504,7 +504,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             )}
           </Button>
           <span className="mx-1 hidden h-4 border-l sm:block" />
-          <ViewPresets onDiscovery={setViewsOpen} key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
+          <ViewPresets rows={rows} onDiscovery={setViewsOpen} key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
             columns={[...fieldNames, ...nested]} pageReady={pageSettled} storages={storagesData?.storages} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
