@@ -1,5 +1,3 @@
-import { ContextMenu as Menu } from 'radix-ui'
-import { ChevronRight } from 'lucide-react'
 import { fileCopies, previewLink } from '@/lib/file-export'
 import { copyText as writeClipboard } from '@/lib/clipboard'
 import { useCallback, useState, type ReactNode } from 'react'
@@ -30,6 +28,9 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
+  ContextMenuSub,
+  ContextMenuSubTrigger,
+  ContextMenuSubContent,
 } from '@/components/ui/context-menu'
 import {
   Dialog,
@@ -204,18 +205,14 @@ export function EntryContextMenu({
               {storage?.s3 ? 'Copy S3 URI' : 'Copy path'}
             </ContextMenuItem>
           )}
-          <Menu.Sub>
-            <Menu.SubTrigger className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-accent data-[state=open]:bg-accent">
-              <Copy className="size-4" /> Copy as <ChevronRight className="ml-auto size-4"/>
-            </Menu.SubTrigger>
-            <Menu.Portal>
-              <Menu.SubContent className="z-50 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+          <ContextMenuSub>
+            <ContextMenuSubTrigger><Copy /> Copy as</ContextMenuSubTrigger>
+            <ContextMenuSubContent>
                 {fileCopies(storageName,entry,window.location.origin,entryUrl()).map(([label,text])=>(
                   <ContextMenuItem key={label} onSelect={()=>void copyText(text,label)}>{label}</ContextMenuItem>
                 ))}
-              </Menu.SubContent>
-            </Menu.Portal>
-          </Menu.Sub>
+              </ContextMenuSubContent>
+          </ContextMenuSub>
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => copyText(entryUrl(), 'URL')}>
             <LinkIcon />

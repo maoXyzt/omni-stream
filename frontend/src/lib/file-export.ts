@@ -77,6 +77,11 @@ export function downloadManifest(storage: string, entries: FileEntry[]) {
     new Blob([manifest(storage, entries)], { type: 'text/csv;charset=utf-8' }),
   )
   a.download = 'files.csv'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+  document.body.append(a)
+  try {
+    a.click()
+  } finally {
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+  }
 }
