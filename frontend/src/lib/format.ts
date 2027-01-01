@@ -51,16 +51,17 @@ export function shortenPath(path: string): string {
   return '…/' + segs.slice(-2).join('/')
 }
 
+export function modifiedMillis(value: string | null): number {
+  if (!value) return NaN
+  return /^\d+$/.test(value) ? new Date(Number(value) * 1000).getTime() : Date.parse(value)
+}
+
 /// Convert the storage backend's `last_modified` (HTTP-date from S3, or unix
 /// seconds string from local FS) into the user's locale. Returns "—" for
 /// missing values and the raw string for inputs we couldn't parse.
 export function formatTime(value: string | null): string {
   if (!value) return '—'
-  const asNumber = Number(value)
-  const date =
-    Number.isFinite(asNumber) && /^\d+$/.test(value)
-      ? new Date(asNumber * 1000)
-      : new Date(value)
+  const date = new Date(modifiedMillis(value))
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString()
 }
