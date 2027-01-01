@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.23.0] - 2027-01-01
+
 ### 卡片视图模板
 
 - 在 **Views** 中可以把常用布局和字段导出为 JSON 模板，导入其他数据集时按字段名或别名自动匹配。遇到歧义可手动选择，宽表支持搜索列名。应用前可用当前页第一条记录预览实际卡片布局。([#120](https://github.com/maoXyzt/omni-stream/pull/120)、[#122](https://github.com/maoXyzt/omni-stream/pull/122))

@@ -1,6 +1,6 @@
 [package]
 name = "omni-stream"
-version = "0.22.0"
+version = "0.23.0"
 edition = "2024"
 default-run = "omni-stream"
 rust-version = "1.94.1"
