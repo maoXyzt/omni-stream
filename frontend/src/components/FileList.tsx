@@ -1,3 +1,4 @@
+import { DirectorySearch } from './DirectorySearch'
 import { downloadManifest } from '@/lib/file-export'
 import {
   lazy,
@@ -1405,6 +1406,7 @@ export function FileList() {
                 onNavigate={goToPath}
               />
               <PathNavigator roster={storagesQuery.data?.storages} prefix={prefix} activeStorage={activeStorage} onNavigate={goToPathOrFile} />
+              <DirectorySearch key={directoryKey} storage={storageName} prefix={prefix} s3={activeStorage?.type === 's3' && !inBucketRoot} initialName={nameFilter} />
               {inLanceDataset && previewState?.key !== prefix && (
                 <BrowseAsCardsButton
                   onClick={() => setSearchParams((prev) => {
