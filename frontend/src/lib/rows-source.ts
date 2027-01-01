@@ -66,7 +66,7 @@ export interface RowsSource {
   /// Read a contiguous row range. Implementations may cache aggressively
   /// (jsonl whole-file) or stream on demand (jsonl streaming); the contract
   /// is the same.
-  readRows(rowStart: number, rowEnd: number): Promise<ReadRowsResult>
+  readRows(rowStart: number, rowEnd: number, columns?: string[]): Promise<ReadRowsResult>
 }
 
 /// Load a rows-view-ready source. Dispatches by file extension.
@@ -128,7 +128,7 @@ async function loadParquetRowsSource(src: string): Promise<RowsSource> {
     kind: 'parquet',
     columns: cols.map((c) => ({ name: c.name, type: c.type })),
     totalRows: total,
-    readRows: async (rowStart, rowEnd) => {
+    readRows: async (rowStart, rowEnd, columns) => {
       // hyparquet expects valid bounds; clamp the upper end so a caller
       // asking for [N-10, N+10) doesn't trip an internal assert.
       const clampedEnd = Math.min(rowEnd, total)
@@ -140,6 +140,7 @@ async function loadParquetRowsSource(src: string): Promise<RowsSource> {
               metadata: parquet.metadata,
               rowStart,
               rowEnd: clampedEnd,
+              columns,
             })
       return {
         rows,

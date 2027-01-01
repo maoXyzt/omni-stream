@@ -65,3 +65,8 @@ export function nestedFields(rows: Row[]) {
   for (const row of rows.slice(0, 20)) visit(row, [])
   return [...names]
 }
+
+export function projectionRoot(name: string, columns: Set<string>) {
+  if (columns.has(name) || !name.startsWith(nestedPrefix)) return name
+  return property(name.slice(nestedPrefix.length).split('.')[0].replace(/\[\]$/, ''))
+}

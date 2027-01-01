@@ -21,9 +21,10 @@ async function copy(text: string) {
 
 export type RowFocus = (image: ImagePosition, comparison?: Comparison) => void
 
-export function RowActions({ index, row, images, pins, onFocusRecord }: {
+export function RowActions({ loadFull, index, row, images, pins, onFocusRecord }: {
   pins?: string[]
   onFocusRecord?: RowFocus
+  loadFull?: () => Promise<Record<string, unknown>>
   index: number
   row: Record<string, unknown>
   images?: CardImageSettings
@@ -45,13 +46,24 @@ export function RowActions({ index, row, images, pins, onFocusRecord }: {
     else toast.error('Clipboard unavailable.')
   }
   const [json, setJson] = useState<string | null>(null)
-  function show(copyOnly: boolean) {
+  const [loading, setLoading] = useState(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  async function show(copyOnly: boolean) {
+    if (loading) return
+    if (loadFull) setLoading(true)
     try {
-      const text = rowJson(row)
+      const text = rowJson(loadFull ? await loadFull() : row)
+      if (!mounted.current) return
       if (copyOnly) void copyAction('json', text)
       else setJson(text)
     } catch {
-      toast.error('Unable to convert this row to JSON.')
+      toast.error('Unable to load row JSON. Try again.')
+    } finally {
+      if (mounted.current) setLoading(false)
     }
   }
   return (
@@ -80,8 +92,8 @@ export function RowActions({ index, row, images, pins, onFocusRecord }: {
       </>}
       <Dialog open={json !== null} onOpenChange={(open) => open ? show(false) : setJson(null)}>
         <DialogTrigger asChild>
-          <Button type="button" size="xs" variant="ghost" data-card-action="json" aria-label="Raw JSON" title="View raw JSON and image paths (R)">
-            <Braces /> <span className="hidden @[24rem]:inline">Raw JSON</span>
+          <Button type="button" size="xs" variant="ghost" disabled={loading} data-card-action="json" aria-label="Raw JSON" title="View raw JSON and image paths (R)">
+            {loading ? <span role="status">Loading…</span> : <Braces />} <span className="hidden @[24rem]:inline">Raw JSON</span>
           </Button>
         </DialogTrigger>
         {json !== null && (
@@ -99,7 +111,7 @@ export function RowActions({ index, row, images, pins, onFocusRecord }: {
         )}
       </Dialog>
       <Button type="button" size="icon-xs" variant="ghost" aria-label={'Copy row ' + (index + 1) + ' JSON'}
-        title="Copy row JSON" onClick={() => show(true)}>{copied?.kind === 'json' ? <Check className="text-primary" /> : <Copy />}</Button>
+        disabled={loading} title="Copy row JSON" onClick={() => show(true)}>{copied?.kind === 'json' ? <Check className="text-primary" /> : <Copy />}</Button>
       <span role="status" className="sr-only">{copied && (copied.kind === 'link' ? 'Row link copied' : 'Row JSON copied')}</span>
     </div>
   )
