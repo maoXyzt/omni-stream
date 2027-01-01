@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { Loader2, Search } from 'lucide-react'
 import { listFiles } from '@/api/storage'
 import {
   initialProgress,
@@ -223,7 +223,8 @@ function SearchPanel({
           Stops at {maxEntries.toLocaleString()} entries or {maxHits} matches. Skips linked folders.
         </p>
         <div className="flex gap-2">
-          <Button type="submit" disabled={invalid || busy}>
+          <Button type="submit" disabled={invalid || busy} aria-busy={busy}>
+            {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
             Search
           </Button>
           {busy && (

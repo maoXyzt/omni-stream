@@ -1,3 +1,4 @@
+import { modifiedMillis } from './format'
 import { basenameOf, extensionOf } from './path'
 import type { FileEntry, ListResult } from '@/types/storage'
 
@@ -49,7 +50,7 @@ export function matches(entry: FileEntry, c: Criteria) {
     return false
   if (c.min && entry.size < Number(c.min) * 1048576) return false
   if (c.max && entry.size > Number(c.max) * 1048576) return false
-  if (c.since && !(Date.parse(entry.last_modified ?? '') >= Date.parse(c.since))) return false
+  if (c.since && !(modifiedMillis(entry.last_modified) >= Date.parse(c.since))) return false
   return true
 }
 

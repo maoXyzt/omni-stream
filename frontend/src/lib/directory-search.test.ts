@@ -120,3 +120,13 @@ it('drops late responses on cancel', async () => {
   ).rejects.toMatchObject({ name: 'AbortError' })
   expect(report).toHaveBeenCalledTimes(1)
 })
+
+it('compares local Unix seconds and S3 dates against the same midnight UTC', () => {
+  const c = { ...searchDefaults, since: '2026-03-02' }
+  const accepts = (last_modified: string) => matches({ ...entry('a'), last_modified }, c)
+  expect(accepts('1772409600')).toBe(true)
+  expect(accepts('1772409599')).toBe(false)
+  expect(accepts('Mon, 02 Mar 2026 00:00:00 GMT')).toBe(true)
+  expect(accepts('2026-03-02T00:00:00+01:00')).toBe(false)
+  expect(accepts('invalid')).toBe(false)
+})

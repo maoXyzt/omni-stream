@@ -39,6 +39,7 @@ it('restores conditions on history changes and keeps an active scan on URL repla
     vi.mocked(listFiles).mockImplementationOnce(() => new Promise(() => {}))
     await act(async () => document.querySelector('form')!.requestSubmit())
     const signal = vi.mocked(listFiles).mock.calls[0][4]!
+    expect(document.querySelector('button[aria-busy=true]:disabled .animate-spin')).toBeTruthy()
     expect(signal.aborted).toBe(false)
     await act(async () => router.navigate(-1))
     expect(signal.aborted).toBe(true)
