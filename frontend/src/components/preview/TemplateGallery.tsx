@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,11 +14,15 @@ export function TemplateGallery({ columns, preview, close }: {
 }) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Entry | null>(null)
-  const [refresh, setRefresh] = useState(0)
+  const forceRefresh = useRef(false)
   const catalog = useQuery({
-    queryKey: ['online-templates', refresh],
-    queryFn: ({ signal }) => loadIndex(signal, refresh > 0),
-    retry: false, networkMode: 'always', gcTime: 0, staleTime: Infinity,
+    queryKey: ['online-templates'],
+    queryFn: ({ signal }) => {
+      const refresh = forceRefresh.current
+      forceRefresh.current = false
+      return loadIndex(signal, refresh)
+    },
+    retry: false, networkMode: 'always', staleTime: 'static',
   })
   const item = useQuery({
     queryKey: ['online-template', selected?.path, selected?.version],
@@ -26,7 +30,7 @@ export function TemplateGallery({ columns, preview, close }: {
       if (!selected) throw new Error('Select a template.')
       return loadEntry(selected, signal)
     },
-    enabled: !!selected, retry: false, networkMode: 'always', gcTime: 0, staleTime: Infinity,
+    enabled: !!selected, retry: false, networkMode: 'always', staleTime: 'static',
   })
   const entries = recommendations(catalog.data?.value ?? [], columns, search)
   return <div className="space-y-2">
@@ -34,11 +38,12 @@ export function TemplateGallery({ columns, preview, close }: {
       <strong className="mr-auto">Online templates · GitHub</strong>
       <Button size="xs" variant="ghost" disabled={catalog.isFetching} onClick={() => {
         setSelected(null)
-        setRefresh(n => n + 1)
+        forceRefresh.current = true
+        void catalog.refetch()
       }}><RotateCw />Refresh</Button>
       <Button size="xs" variant="ghost" onClick={close}>Back</Button>
     </div>
-    {catalog.isPending && <Loader2 aria-label="Loading catalog" className="size-4 animate-spin" />}
+    {catalog.isFetching && <Loader2 aria-label="Loading catalog" className="size-4 animate-spin" />}
     {(catalog.error || item.error) && <p role="alert">Cannot load from GitHub. Refresh or go back to import a JSON file.</p>}
     {(catalog.data?.stale || item.data?.stale) && <p role="status">GitHub unavailable. Using a saved copy.</p>}
     {selected && item.data ? preview(item.data.value, () => setSelected(null)) : catalog.data && <>
@@ -54,7 +59,7 @@ export function TemplateGallery({ columns, preview, close }: {
               {recommended && <span className="ml-1 text-primary">Recommended</span>}
               <p className="text-muted-foreground">{entry.summary.description}</p>
             </div>
-            <Button size="xs" variant="outline" disabled={active && item.isFetching}
+            <Button size="xs" variant="outline" disabled={catalog.isFetching || (active && item.isFetching)}
                 onClick={() => active ? void item.refetch() : setSelected(entry)}>
                 {active && item.isFetching && <Loader2 className="animate-spin" />}
                 {active && item.error ? 'Retry' : 'Preview'}
