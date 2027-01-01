@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { cardPair, collectImages, imageOffset, pageParams, readComparison, readPosition, rowParams, shareUrl } from './dataset-viewer'
+import { sampleReturn, cardPair, collectImages, imageOffset, pageParams, readComparison, readPosition, rowParams, shareUrl } from './dataset-viewer'
 
 const original = new URLSearchParams('page=5&rows=old%2Brules&images=mapping&layout=grid&size=s&fields=%5B%22a%22%5D')
 const image = { field: '目标.a+b', index: 3 }
@@ -99,4 +99,16 @@ it('prefers a distinct comparison field, preserving holes in image arrays', () =
   expect(pair.first).toMatchObject({ field: 'a', index: 2 })
   expect(pair.second).toMatchObject({ field: 'b', index: 2 })
   expect(cardPair(row, ['a']).second?.index).toBe(3)
+})
+
+it('retains the sample origin across temporary navigation, sharing and reload', () => {
+  const start = new URLSearchParams('sample=stride.1.24.3.10&row=11')
+  const sequence = [1, 11, 21]
+  expect(rowParams(start, 21, image).has('sampleReturn')).toBe(false)
+  const temporary = rowParams(start, 12, image)
+  const url = new URL(shareUrl('https://example.org/?' + temporary, 21, image))
+  expect(sampleReturn(url.searchParams, sequence)).toBe(11)
+  expect(sampleReturn(url.searchParams, [1, 21])).toBeNull()
+  expect(rowParams(url.searchParams, 11)).toEqual(start)
+  expect(pageParams(temporary, 0).has('sampleReturn')).toBe(false)
 })

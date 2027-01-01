@@ -3,9 +3,8 @@ import { Ellipsis } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { copyText } from '@/lib/clipboard'
-import { formatCellExpanded } from '@/lib/parquet'
 import { cellValueToPath } from '@/lib/rows-paths'
-import type { CardView } from '@/lib/card-view'
+import { FieldCopyLimitError, fieldCopyText, MAX_PINNED_FIELDS, togglePinnedField, type CardView } from '@/lib/card-view'
 import type { RepairImage } from './CardImages'
 
 interface Props {
@@ -25,6 +24,15 @@ async function copy(text: string) {
 export function FieldActions({ name, value, keys, pins, change, image }: Props) {
   const imageCandidate = Array.isArray(value) ? value.slice(0, 24).some(cellValueToPath) : !!cellValueToPath(value)
   const openImage = useRef(false)
+  function copyValue() {
+    try {
+      void copy(fieldCopyText(value))
+    } catch (error) {
+      toast.error(error instanceof FieldCopyLimitError
+        ? 'Cannot copy more than 1 MiB of binary data. Download the file instead.'
+        : 'Unable to copy this value.')
+    }
+  }
   const pinned = pins.includes(name)
   return (
     <DropdownMenu>
@@ -38,10 +46,10 @@ export function FieldActions({ name, value, keys, pins, change, image }: Props) 
         event.preventDefault()
         image?.(name)
       }}>
-        <DropdownMenuItem disabled={value === undefined} onSelect={() => void copy(value === null ? 'null' : formatCellExpanded(value))}>Copy value</DropdownMenuItem>
+        <DropdownMenuItem disabled={value === undefined} onSelect={copyValue}>Copy value</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void copy(name)}>Copy field path</DropdownMenuItem>
-        <DropdownMenuItem disabled={!pinned && pins.length >= 3}
-          onSelect={() => change({ pins: pinned ? pins.filter(n => n !== name) : [...pins, name] })}>
+        <DropdownMenuItem disabled={!pinned && pins.length >= MAX_PINNED_FIELDS}
+          onSelect={() => change({ pins: togglePinnedField(pins, name) })}>
           {pinned ? 'Unpin from header' : 'Pin to header'}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={keys.length <= 1}

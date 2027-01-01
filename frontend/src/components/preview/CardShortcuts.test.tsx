@@ -34,3 +34,34 @@ it('uses sample order, stays inside the sequence and respects editors and dialog
     vi.unstubAllGlobals()
   }
 })
+
+it('allows navigation after dialog focus returns to a button and preserves native Enter', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const visit = vi.fn()
+  const open = vi.fn()
+  try {
+    act(() => root.render(<>
+      <CardShortcuts current={2} start={1} length={5} more={false} visit={visit} />
+      <article id="dataset-row-2">
+        <button id="raw">Raw JSON</button>
+        <button data-card-action="focus" onClick={open}>Focus</button>
+      </article>
+    </>))
+    const raw = container.querySelector<HTMLButtonElement>('#raw')!
+    raw.focus()
+    for (const key of ['j', 'k', 'Enter']) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      raw.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(key !== 'Enter')
+    }
+    expect(visit.mock.calls).toEqual([[3], [1]])
+    expect(open).not.toHaveBeenCalled()
+  } finally {
+    act(() => root.unmount())
+    container.remove()
+    vi.unstubAllGlobals()
+  }
+})

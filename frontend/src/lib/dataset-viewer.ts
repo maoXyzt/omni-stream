@@ -1,3 +1,4 @@
+import { readSample, sampleRows } from './sampling'
 import { fieldValue } from './nested-fields'
 import { cellValueToPath } from './rows-paths'
 
@@ -63,10 +64,17 @@ export function readPosition(params: URLSearchParams) {
 
 export function pageParams(params: URLSearchParams, pageIndex: number) {
   const next = new URLSearchParams(params)
-  for (const key of ['row', 'viewer', 'focus', 'field', 'index', 'compare', 'fieldB', 'indexB', 'divider', 'side', 'opacity', 'maskColor']) next.delete(key)
+  for (const key of ['row', 'viewer', 'focus', 'sampleReturn', 'field', 'index', 'compare', 'fieldB', 'indexB', 'divider', 'side', 'opacity', 'maskColor']) next.delete(key)
   if (pageIndex > 0) next.set('page', String(pageIndex + 1))
   else next.delete('page')
   return next
+}
+
+// A temporary viewer can move freely, even through another sampled row.
+// Only accept return targets belonging to this exact sequence.
+export function sampleReturn(params: URLSearchParams, sequence: number[]) {
+  const target = positive(params.get('sampleReturn'))
+  return params.get('viewer') === '1' && target && sequence.includes(target) ? target : null
 }
 
 export function rowParams(params: URLSearchParams, row: number, image?: ImagePosition, comparison?: Comparison) {
@@ -74,6 +82,14 @@ export function rowParams(params: URLSearchParams, row: number, image?: ImagePos
   next.set('row', String(row))
   if (image) {
     next.set('viewer', '1')
+    const sample = readSample(params.get('sample'))
+    if (sample) {
+      const sequence = sampleRows(sample)
+      const origin = readPosition(params)
+      const back = sampleReturn(params, sequence) ??
+        (origin.row && sequence.includes(origin.row) && !sequence.includes(row) ? origin.row : null)
+      if (back) next.set('sampleReturn', String(back))
+    }
     if (params.get('viewer') === '1' && params.get('focus') === '1') next.set('focus', '1')
     next.set('field', image.field)
     next.set('index', String(image.index))
