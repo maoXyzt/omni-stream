@@ -120,3 +120,27 @@ it.each([false, true])('restores the sample after a detour (direct link: %s)', a
     HTMLElement.prototype.scrollIntoView = original
   }
 })
+
+it('opens a shared projected page and fetches just the selected full record for Raw JSON', async () => {
+  const readRows = vi.fn(async (start: number, end: number, fields?: string[]) => ({
+    rows: rows.slice(start, end).map(row => fields ? { source: row.source } : row),
+    totalRows: 2, hasMore: false,
+  }))
+  const parquet: RowsSource = {
+    kind: 'parquet', columns: ['source', 'mask'].map(name => ({ name, type: 'STRING' })),
+    totalRows: 2, readRows,
+  }
+  const params = new URLSearchParams({ fields: '["source"]' })
+  await act(async () => root.render(<QueryClientProvider client={client}>
+    <MemoryRouter initialEntries={['/r/local/a.parquet?' + params]}>
+      <RowsView storage="local" source={parquet} fileKey="a.parquet" />
+    </MemoryRouter>
+  </QueryClientProvider>))
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  expect(readRows).toHaveBeenCalledWith(0, expect.any(Number), ['source'])
+  const button = container.querySelector<HTMLButtonElement>('#dataset-row-2 [data-card-action=json]')
+  expect(button).toBeTruthy()
+  await act(async () => button?.click())
+  expect(readRows).toHaveBeenLastCalledWith(1, 2)
+  expect(document.body.querySelector('[role=dialog] pre')?.textContent).toContain('mask.svg')
+})

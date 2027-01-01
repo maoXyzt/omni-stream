@@ -225,10 +225,12 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
 
   // Page-scoped query. Previous cards stay visible while another page from
   // this file loads, but never leak across storage or file switches.
-  const projection = useMemo(() => rules.length || draft || setup || dialogOpen
-    ? undefined : cardColumns(source, view, savedImages?.fields),
-  [source, view, savedImages, rules.length, draft, setup, dialogOpen])
-  const projectionKey = JSON.stringify(projection)
+  const [viewsOpen, setViewsOpen] = useState(false)
+  const projectionKey = useMemo(() => rules.length || draft || setup || dialogOpen || viewsOpen
+    ? undefined : JSON.stringify(cardColumns(source, view, savedImages?.fields)),
+  [source, view, savedImages, rules.length, draft, setup, dialogOpen, viewsOpen])
+  const projection = useMemo<string[] | undefined>(() =>
+    projectionKey ? JSON.parse(projectionKey) : undefined, [projectionKey])
   const recordOptions = (index: number) => ({
     queryKey: ['full-record', storage ?? null, fileKey, index],
     queryFn: () => completeRow(source, index),
@@ -250,7 +252,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     }),
     enabled: source.totalRows !== 0,
     placeholderData: (previousData, previousQuery) =>
-      shouldKeepPreviousRowsPage(previousQuery?.queryKey, storage, fileKey) && previousQuery?.queryKey[4] === projectionKey
+      previousQuery && shouldKeepPreviousRowsPage(previousQuery.queryKey, storage, fileKey) &&
+      previousQuery.queryKey[4] === projectionKey
         ? previousData
         : undefined,
     // Page slices are deterministic for the lifetime of this source —
@@ -275,7 +278,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   // for streaming sources the static `totalRows` may still be `null`.
   const queryClient = useQueryClient()
   useEffect(() => {
-    if (!pageSettled || sampling || setup || draft || dialogOpen) return
+    if (!pageSettled || sampling || setup || draft || dialogOpen || viewsOpen) return
     if (!rowsQuery.data?.page.hasMore) return
     const next = pageIndex + 1
     void queryClient.prefetchQuery({
@@ -294,7 +297,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     queryClient,
     projection,
     projectionKey,
-    setup, draft, dialogOpen,
+    setup, draft, dialogOpen, viewsOpen,
     sampling,
     source,
     storage,
@@ -488,6 +491,9 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         <div className="flex max-w-full flex-wrap items-center gap-1">
           <CardControls preview={setDraft} nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
             onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
+          {setup && !pageSettled && source.kind === 'parquet' && (
+            <Button size="sm" variant="ghost" onClick={() => setSetup(null)}>Cancel image setup</Button>
+          )}
           <Button variant="ghost" size="sm" onClick={() => setSetup({})}
             className={cn('max-sm:px-1', savedImages && 'border-primary/50 text-primary')}
             title={savedImages ? imageSummary(savedImages) : 'Set up image fields'}>
@@ -497,7 +503,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             )}
           </Button>
           <span className="mx-1 hidden h-4 border-l sm:block" />
-          <ViewPresets key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
+          <ViewPresets onDiscovery={setViewsOpen} key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
             columns={[...fieldNames, ...nested]} pageReady={pageSettled} storages={storagesData?.storages} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -628,7 +634,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         previous={resume} pageStart={pageStart} current={rowNumber ?? pageStart} rows={rows}
         sample={sampling ? sample : null} images={images} source={source} total={totalRows}
         visit={visit} close={() => setNavigation(null)} />}
-      {setup && (
+      {setup && (source.kind !== 'parquet' || pageSettled) && (
         <ImageSetupDialog
           fileKey={fileKey}
           source={storage ?? ''}

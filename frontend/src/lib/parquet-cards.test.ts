@@ -14,7 +14,7 @@ it('reads fewer actual bytes and preserves physical offsets without leaking them
   const bytes = Uint8Array.from(gunzipSync(Buffer.from(fixture, 'base64')))
   const metadata = await parquetMetadataAsync(bytes.buffer)
   let count = 0
-  const file = { byteLength: bytes.length, slice(start: number, end = bytes.length) {
+  const file = { byteLength: bytes.length, async slice(start: number, end = bytes.length) {
     count += end - start
     return bytes.slice(start, end).buffer
   } }

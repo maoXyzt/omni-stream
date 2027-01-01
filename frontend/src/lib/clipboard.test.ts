@@ -20,3 +20,14 @@ it('copies the exact text when the clipboard is available', async () => {
   expect(await copyText('{"id":1}')).toBe(true)
   expect(writeText).toHaveBeenCalledWith('{"id":1}')
 })
+
+it('starts a deferred clipboard write synchronously before row data arrives', async () => {
+  const write = vi.fn(async () => {})
+  vi.stubGlobal('navigator', { clipboard: { write } })
+  vi.stubGlobal('ClipboardItem', class {})
+  let finish!: (value: string) => void
+  const result = copyText(() => new Promise(resolve => { finish = resolve }))
+  expect(write).toHaveBeenCalledOnce()
+  finish('full row')
+  expect(await result).toBe(true)
+})
