@@ -1,3 +1,4 @@
+import { pathTargets } from '@/lib/file-export'
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ArrowRight, CircleX, FolderInput, Loader2, X } from 'lucide-react'
 
@@ -28,14 +29,15 @@ import { Checkbox } from '@/components/ui/checkbox'
 interface PathNavigatorProps {
   prefix: string
   activeStorage?: StorageDescriptor
+  roster?: StorageDescriptor[]
   // May be async: a file path is resolved via a stat round-trip in the parent
   // before navigating, so we await it and show a pending state meanwhile.
   // Resolving to `false` means navigation didn't happen and the input should
   // be corrected in place, so we keep the dialog open; anything else closes it.
-  onNavigate: (prefix: string) => void | Promise<boolean | void>
+  onNavigate: (prefix: string, target?: StorageDescriptor) => void | Promise<boolean | void>
 }
 
-export function PathNavigator({ prefix, onNavigate, activeStorage }: PathNavigatorProps) {
+export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: PathNavigatorProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const submittingRef = useRef(false)
   const [open, setOpen] = useState(false)
@@ -48,6 +50,7 @@ export function PathNavigator({ prefix, onNavigate, activeStorage }: PathNavigat
   // last time. Tracking this in onOpenChange avoids a useEffect.
   function handleOpenChange(next: boolean) {
     if (next) {
+      setChoice('')
       setValue(prefix)
       setInvisibleConfirmed(false)
     }
@@ -57,7 +60,10 @@ export function PathNavigator({ prefix, onNavigate, activeStorage }: PathNavigat
   // Strip stray newlines (from paste) and whitespace. Computed once and reused
   // in both the preview and handleSubmit so the two are always in sync.
   const cleaned = cleanPathInput(value)
-  const resolved = resolveStorageUri(cleaned, activeStorage)
+  const targets = pathTargets(cleaned, activeStorage, roster)
+  const [choice, setChoice] = useState('')
+  const target = targets.find(t=>t.name === choice) ?? targets.find(t=>t.name === activeStorage?.name) ?? targets[0]
+  const resolved = resolveStorageUri(cleaned, target ?? activeStorage)
   const resolvedKey = resolved.ok ? resolved.path.replace(/^\/+/, '') : null
   const invisibleChars = findInvisibleChars(cleaned)
   const hasInvisibleChars = invisibleChars.length > 0
@@ -82,7 +88,7 @@ export function PathNavigator({ prefix, onNavigate, activeStorage }: PathNavigat
     try {
       // Keep the dialog open on an explicit `false` (bad/foreign path) so the
       // user can fix their input; close on success or a void return.
-      const result = await onNavigate(cleaned)
+      const result = await onNavigate(cleaned, target)
       if (result !== false) setOpen(false)
     } finally {
       submittingRef.current = false
@@ -118,11 +124,18 @@ export function PathNavigator({ prefix, onNavigate, activeStorage }: PathNavigat
           <DialogTitle>Go to path</DialogTitle>
           <DialogDescription>
             A path relative to the current storage root, or a full s3:// URI
-            for this storage. Paste a folder to browse or a file to open it;
+            for a configured storage. Paste a folder to browse or a file to open it;
             leave empty to jump to root.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          {(targets.length > 1 || (target && target !== activeStorage)) && (
+            <label className="text-sm">Open in
+              <select className="ml-2 rounded border bg-background p-1" value={target?.name} disabled={submitting} onChange={e=>setChoice(e.target.value)}>
+                {targets.map(t=><option key={t.name} value={t.name}>{t.name} ({t.s3?.bucket ?? 'all buckets'})</option>)}
+              </select>
+            </label>
+          )}
           <label htmlFor="path-navigator-input" className="text-sm font-medium">
             Storage path
           </label>

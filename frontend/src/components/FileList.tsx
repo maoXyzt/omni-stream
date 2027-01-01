@@ -1,3 +1,4 @@
+import { downloadManifest } from '@/lib/file-export'
 import {
   lazy,
   Suspense,
@@ -545,20 +546,27 @@ export function FileList() {
   // fix it in place (invalid/foreign URI, or a 401/403/5xx from stat), so
   // `PathNavigator` keeps its dialog open; `true` once we've navigated.
   const goToPathOrFile = useCallback(
-    async (input: string): Promise<boolean> => {
-      const resolved = resolveStorageUri(input, activeStorage)
+    async (input: string, target = activeStorage): Promise<boolean> => {
+      const resolved = resolveStorageUri(input, target)
       if (!resolved.ok) {
         toast.error(resolved.reason)
         return false
       }
+      const destination = target?.name ?? storageName
+      function openFolder(key:string) {
+        if (destination === storageName) return goToPath(key)
+        const {pathname,search} = getSidebarEntryRoute({storage:destination,key,type:'folder'}, urlViewParamRef.current ?? undefined)
+        navigate({pathname,search})
+        recordRecent(destination,normalizePrefix(key),'folder')
+      }
       const trimmed = resolved.path.replace(/^\/+/, '')
       if (!trimmed || trimmed.endsWith('/')) {
-        goToPath(trimmed)
+        openFolder(trimmed)
         return true
       }
       let meta
       try {
-        meta = await statFile(trimmed, storageName || undefined)
+        meta = await statFile(trimmed, destination || undefined)
       } catch (err) {
         // A 404 (path doesn't exist) or a non-API error (network failure)
         // falls back to directory navigation, so the listing surfaces its
@@ -570,11 +578,11 @@ export function FileList() {
           toast.error(`${err.status} — ${err.message}`)
           return false
         }
-        goToPath(trimmed)
+        openFolder(trimmed)
         return true
       }
       if (meta.is_dir) {
-        goToPath(trimmed)
+        openFolder(trimmed)
         return true
       }
       const slash = trimmed.lastIndexOf('/')
@@ -586,12 +594,12 @@ export function FileList() {
         sp.set(VIEW_PARAM, urlViewParamRef.current)
       }
       navigate({
-        pathname: `/s/${encodeURIComponent(storageName)}/${encodePathSegments(parent)}`,
+        pathname: `/s/${encodeURIComponent(destination)}/${encodePathSegments(parent)}`,
         search: `?${sp.toString()}`,
       })
       return true
     },
-    [goToPath, navigate, storageName, activeStorage],
+    [goToPath, navigate, storageName, activeStorage, recordRecent],
   )
 
   const goToSidebarEntry = useCallback(
@@ -1395,7 +1403,7 @@ export function FileList() {
                 showInvisible={showInvisiblePathChars}
                 onNavigate={goToPath}
               />
-              <PathNavigator prefix={prefix} activeStorage={activeStorage} onNavigate={goToPathOrFile} />
+              <PathNavigator roster={storagesQuery.data?.storages} prefix={prefix} activeStorage={activeStorage} onNavigate={goToPathOrFile} />
               {inLanceDataset && previewState?.key !== prefix && (
                 <BrowseAsCardsButton
                   onClick={() => setSearchParams((prev) => {
@@ -1578,6 +1586,9 @@ export function FileList() {
                   <DropdownMenuItem onSelect={() => invisiblePathPreference.set(!showInvisiblePathChars)}>
                     {showInvisiblePathChars ? <EyeOff /> : <Eye />}
                     {showInvisiblePathChars ? 'Hide' : 'Show'} invisible path characters
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!filteredEntries.length || listQuery.isPlaceholderData} onSelect={() => downloadManifest(storageName, filteredEntries)}>
+                    Export visible page as CSV
                   </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => void copyValue(prefix || '/', 'Path')}>
                     <Copy />

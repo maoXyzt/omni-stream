@@ -20,6 +20,8 @@ Open **[http://127.0.0.1:28080/](http://127.0.0.1:28080/)** and click a filename
 
 ![File browser with an interactive 3D terrain preview](docs/images/terrain.png)
 
+[File browser tips](docs/file_browser.md) · Copy paths, open S3 URIs and export file lists (Chinese).
+
 ## What can I preview?
 
 | Task | What to do |

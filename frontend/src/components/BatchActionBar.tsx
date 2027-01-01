@@ -1,3 +1,7 @@
+import { downloadManifest, pathLists } from '@/lib/file-export'
+import { copyText } from '@/lib/clipboard'
+import { useStorages } from '@/hooks/use-storage'
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuContent } from './ui/dropdown-menu'
 import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -265,6 +269,8 @@ export function BatchActionBar({
   // -------------------------------------------------------------------------
 
   const busy = deleting || moving
+  const roster = useStorages()
+  const selected = filteredEntries.filter(e=>selectedKeys.has(e.key))
   const fileCount = fileKeysInOrder(selectedKeys, filteredEntries).length
   const allFileKeys = filteredEntries.filter((e) => !e.is_dir).map((e) => e.key)
   const allSelected =
@@ -295,7 +301,19 @@ export function BatchActionBar({
           <X className="size-3.5" />
         </Button>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button size="sm" variant="outline" disabled={busy || !selected.length}>Copy / export</Button></DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {pathLists(selected,roster.data?.storages.find(s=>s.name===storage)).map(([label,value])=>(
+                <DropdownMenuItem key={label} onSelect={async()=>{
+                  if(await copyText(value)) toast.success('Copied ' + selected.length + ' paths')
+                  else window.prompt('Copy ' + label,value)
+                }}>{label}</DropdownMenuItem>
+              ))}
+              <DropdownMenuItem onSelect={()=>downloadManifest(storage,selected)}>Export selection as CSV</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             variant="outline"
             size="sm"
