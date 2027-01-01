@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { RowsView } from './RowsView'
+import type { RowsSource } from '@/lib/rows-source'
+
+const roster = vi.hoisted(() => ({ ready: false }))
+vi.mock('@/hooks/use-storage', () => ({
+  useStorages: () => ({
+    isPending: !roster.ready,
+    data: roster.ready ? { storages: [{ name: 'local', type: 'local', valid: true }] } : undefined,
+  }),
+  useFileStat: () => ({}),
+  useServerInfo: () => ({}),
+}))
+
+const rows = [{ source: 'source.svg', mask: 'mask.svg' }, { source: 'other.svg', mask: 'mask.svg' }]
+const page = { rows, totalRows: 2, hasMore: false }
+const source: RowsSource = { kind: 'jsonl', columns: [], totalRows: 2, readRows: async () => page }
+const container = document.createElement('div')
+let root: ReturnType<typeof createRoot>
+let client: QueryClient
+function Location() {
+  return <output>{useLocation().search}</output>
+}
+function render(params: URLSearchParams, file = 'a.jsonl', input = page) {
+  client.setQueryData(['rows-data', 'local', file, 0], { pageIndex: 0, page: input })
+  return act(async () => root.render(<QueryClientProvider client={client}>
+    <MemoryRouter initialEntries={['/r/local/' + file + '?' + params]}>
+      <RowsView storage="local" source={source} fileKey={file} />
+      <Location />
+    </MemoryRouter>
+  </QueryClientProvider>))
+}
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  roster.ready = false
+  client = new QueryClient()
+  document.body.append(container)
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  client.clear()
+  localStorage.clear()
+  vi.unstubAllGlobals()
+})
+
+it('preserves a shared Focus comparison when rows arrive before the storage roster', async () => {
+  const params = new URLSearchParams({
+    images: JSON.stringify({ v: 1, storage: 'local', root: '', fields: ['source', 'mask'] }),
+    row: '1', viewer: '1', focus: '1', field: 'source', index: '1',
+    compare: 'mask', fieldB: 'mask', indexB: '1', opacity: '40',
+  })
+  await render(params)
+  const next = () => document.querySelector<HTMLButtonElement>('[aria-label="Next row"]')!
+  expect(next().disabled).toBe(true)
+  expect(document.querySelector<HTMLButtonElement>('[aria-label="Copy focus link"]')!.disabled).toBe(true)
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' })) })
+  expect(container.querySelector('output')!.textContent).toBe('?' + params)
+  roster.ready = true
+  await render(params)
+  expect(next().disabled).toBe(false)
+  await act(async () => next().click())
+  const search = new URLSearchParams(container.querySelector('output')!.textContent!)
+  expect(search.get('row')).toBe('2')
+  for (const key of ['compare', 'fieldB', 'indexB', 'opacity']) expect(search.get(key)).toBe(params.get(key))
+})
+
+it('dismisses setup suggestions per file and prioritizes conversations', async () => {
+  roster.ready = true
+  const params = new URLSearchParams('layout=list')
+  await render(params)
+  expect(container.textContent).toContain('Set up images')
+  const dismiss = () => container.querySelector<HTMLButtonElement>('[aria-label="Dismiss suggestion"]')
+  act(() => dismiss()!.click())
+  expect(dismiss()).toBeNull()
+  const chat = { ...page, rows: rows.map(row => ({ ...row, messages: [] })) }
+  await render(params, 'b.jsonl', chat)
+  expect(container.textContent).toContain('Try conversation view')
+  expect(container.textContent).not.toContain('Set up images')
+  await render(params)
+  expect(dismiss()).toBeNull()
+})
+
+it('does not show suggestions over a configured shared view', async () => {
+  await render(new URLSearchParams({ fields: '["source"]' }))
+  expect(container.querySelector('[aria-label="Dismiss suggestion"]')).toBeNull()
+})
+
+it.each([false, true])('restores the sample after a detour (direct link: %s)', async direct => {
+  roster.ready = true
+  const params = new URLSearchParams('row=1&sample=stride.1.2.1.1')
+  if (direct) {
+    params.set('viewer', '1')
+    params.set('focus', '1')
+    params.set('row', '2')
+    params.set('sampleReturn', '1')
+  }
+  const original = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = vi.fn()
+  try {
+    await render(params)
+    if (!direct) {
+      await act(async () => container.querySelector<HTMLButtonElement>('#dataset-row-2 [data-card-action=focus]')!.click())
+    }
+    const search = () => new URLSearchParams(container.querySelector('output')!.textContent!)
+    expect(search().get('sampleReturn')).toBe('1')
+    expect(search().get('row')).toBe('2')
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close viewer"]')!.click())
+    expect(search().get('row')).toBe('1')
+    expect(search().get('sample')).toBe('stride.1.2.1.1')
+    expect(search().has('sampleReturn')).toBe(false)
+    expect(container.querySelector('[aria-label="End sample"]')).not.toBeNull()
+  } finally {
+    HTMLElement.prototype.scrollIntoView = original
+  }
+})

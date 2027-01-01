@@ -7,6 +7,13 @@ export interface CardView {
   pins?: string[]
 }
 
+export const MAX_PINNED_FIELDS = 3
+
+export function togglePinnedField(pins: string[], name: string) {
+  if (pins.includes(name)) return pins.filter(n => n !== name)
+  return pins.length < MAX_PINNED_FIELDS ? [...pins, name] : pins
+}
+
 export const defaultView: CardView = { layout: 'list', size: 'm', fields: null }
 export const fieldLimits = { list: 8, grid: 3, compact: 4, conversation: 8 }
 
@@ -31,7 +38,7 @@ export function readCardView(params: URLSearchParams): CardView {
   if (pins) {
     try {
       const parsed: unknown = JSON.parse(pins)
-      if (Array.isArray(parsed) && parsed.length && parsed.length <= 3 && parsed.every(n => typeof n === 'string')) {
+      if (Array.isArray(parsed) && parsed.length && parsed.length <= MAX_PINNED_FIELDS && parsed.every(n => typeof n === 'string')) {
         view.pins = [...new Set<string>(parsed)]
       }
     } catch { /* Ignore malformed headers. */ }
@@ -73,9 +80,28 @@ export function moveField(names: string[], from: number, to: number) {
 }
 
 export function rowJson(row: Record<string, unknown>) {
-  return JSON.stringify(row, (_, value) => {
+  return serializeValue(row)
+}
+
+// Use byte arrays like Raw JSON, but avoid expanding a large binary column
+// into a much larger string on the clipboard path.
+export class FieldCopyLimitError extends Error {}
+export const MAX_COPY_BYTES = 1024 * 1024
+export function fieldCopyText(value: unknown) {
+  if (typeof value === 'string') return value
+  if (value instanceof Date) return value.toISOString()
+  if (typeof value === 'bigint') return value.toString()
+  return serializeValue(value, MAX_COPY_BYTES)
+}
+
+function serializeValue(input: unknown, remaining = Infinity) {
+  return JSON.stringify(input, (_, value) => {
     if (typeof value === 'bigint') return value.toString()
-    if (value instanceof Uint8Array) return Array.from(value)
+    if (value instanceof Uint8Array) {
+      remaining -= value.byteLength
+      if (remaining < 0) throw new FieldCopyLimitError('Binary data exceeds the field copy limit')
+      return Array.from(value)
+    }
     return value
   }, 2)
 }

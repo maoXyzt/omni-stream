@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Pin, GripVertical, LayoutGrid, MessageSquare, List,
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { fieldLimits, moveField, rankFields, type CardView } from '@/lib/card-view'
+import { MAX_PINNED_FIELDS, togglePinnedField, fieldLimits, moveField, rankFields, type CardView } from '@/lib/card-view'
 import { cn } from '@/lib/utils'
 
 const layouts = ([['list', List], ['grid', LayoutGrid], ['compact', Rows3], ['conversation', MessageSquare]] as const)
@@ -87,7 +87,7 @@ function FieldsDialog({ preview, nested = [], view, onChange, names, images, cus
     update({ fields })
   }
   function pin(name: string) {
-    update({ pins: pins.includes(name) ? pins.filter(n => n !== name) : [...pins, name] })
+    update({ pins: togglePinnedField(pins, name) })
   }
   const [drag, setDrag] = useState<number | null>(null)
   const checked = new Map(selected.map((name, i) => [name, i]))
@@ -105,7 +105,7 @@ function FieldsDialog({ preview, nested = [], view, onChange, names, images, cus
         <DialogTitle>Display fields</DialogTitle>
         <DialogDescription>
           {custom ? 'Selected fields appear before your custom rules.' : 'Choose fields for all pages. Drag or use the arrows to reorder.'}
-          {' '}Pin up to three values in the header. Apply to update the link.
+          {' '}Pin up to {MAX_PINNED_FIELDS} values in the header. Apply to update the link.
         </DialogDescription>
       </DialogHeader>
       <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
@@ -158,7 +158,7 @@ function FieldsDialog({ preview, nested = [], view, onChange, names, images, cus
               <Button size="icon-sm" variant="ghost" aria-pressed={pins.includes(name)}
                 aria-label={'Pin ' + label + ' to header'} title="Pin to header"
                 className="text-muted-foreground aria-pressed:text-primary"
-                disabled={!pins.includes(name) && pins.length >= 3} onClick={() => pin(name)}><Pin /></Button>
+                disabled={!pins.includes(name) && pins.length >= MAX_PINNED_FIELDS} onClick={() => pin(name)}><Pin /></Button>
               {i >= 0 && ([-1, 1] as const).map((step) => (
                 <Button key={step} size="icon-sm" variant="ghost" disabled={i + step < 0 || i + step >= selected.length}
                   aria-label={'Move ' + label + (step < 0 ? ' up' : ' down')}

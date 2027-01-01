@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultView, moveField, rankFields, readCardView, rowJson, withCardView } from './card-view'
+import { FieldCopyLimitError, MAX_COPY_BYTES, MAX_PINNED_FIELDS, fieldCopyText, togglePinnedField, defaultView, moveField, rankFields, readCardView, rowJson, withCardView } from './card-view'
 import { withImageSetup } from './image-setup'
 
 describe('shared card views', () => {
@@ -45,4 +45,23 @@ describe('shared card views', () => {
     const row = { hidden: { id: 9007199254740993n, bytes: new Uint8Array([0, 255]) }, image: 'file.jpg' }
     expect(JSON.parse(rowJson(row))).toEqual({ hidden: { id: '9007199254740993', bytes: [0, 255] }, image: 'file.jpg' })
   })
+})
+
+it('copies binary fields losslessly, respecting a cumulative byte limit', () => {
+  const bytes = new Uint8Array([0, 255])
+  expect(JSON.parse(fieldCopyText(bytes))).toEqual([0, 255])
+  expect(JSON.parse(fieldCopyText({ bytes, id: 42n }))).toEqual({ bytes: [0, 255], id: '42' })
+  expect(fieldCopyText('raw')).toBe('raw')
+  expect(fieldCopyText(42n)).toBe('42')
+  expect(() => fieldCopyText([bytes, new Uint8Array(MAX_COPY_BYTES)])).toThrow(FieldCopyLimitError)
+})
+
+it('shares the pin limit between editing and URL validation', () => {
+  const pins = Array.from({ length: MAX_PINNED_FIELDS }, (_, i) => String(i))
+  expect(togglePinnedField(pins, 'extra')).toBe(pins)
+  expect(togglePinnedField(pins, '0')).toEqual(pins.slice(1))
+  expect(togglePinnedField(pins.slice(1), 'extra')).toEqual([...pins.slice(1), 'extra'])
+  const parse = (names: string[]) => readCardView(new URLSearchParams({ pins: JSON.stringify(names) })).pins
+  expect(parse(pins)).toEqual(pins)
+  expect(parse([...pins, 'extra'])).toBeUndefined()
 })

@@ -1,3 +1,4 @@
+import { SetupHint } from './SetupHint'
 import { nestedFields } from '@/lib/nested-fields'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
@@ -30,7 +31,7 @@ import { CardShortcuts } from './CardShortcuts'
 import { DefaultRowCard } from './DefaultRowCard'
 import { RowNode } from '@/components/preview/rows-render'
 import { RulesDialog } from '@/components/preview/rows-rules-dialog'
-import { pageParams, readComparison, readPosition, rowParams, ROWS_PAGE, type Comparison, type ImagePosition } from '@/lib/dataset-viewer'
+import { pageParams, readComparison, readPosition, rowParams, sampleReturn, ROWS_PAGE, type Comparison, type ImagePosition } from '@/lib/dataset-viewer'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 import { encodeSample, lastRowKey, readSample, sampleRows, type Sample } from '@/lib/sampling'
 import { RowNavigator } from './RowNavigator'
@@ -141,12 +142,15 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const location = useLocation()
   const action = useNavigationType()
   const focus = position.viewer && searchParams.get('focus') === '1'
-  const viewing = position.viewer && (!!images || focus)
+  const viewing = position.viewer && (!!savedImages || focus)
+  const comparison = readComparison(searchParams, savedImages?.fields ?? [])
+  const waitingForStorage = !!savedImages && !images
   const rawSample = searchParams.get('sample')
   const sample = readSample(rawSample)
   const sequence = sample ? sampleRows(sample) : []
   const cursor = sequence.indexOf(rowNumber ?? -1)
-  const sampling = cursor >= 0
+  const returnRow = sampleReturn(searchParams, sequence)
+  const sampling = cursor >= 0 && !returnRow
   const queue = loading.context.queue
   useLayoutEffect(() => {
     if (viewing) {
@@ -166,9 +170,13 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   function visit(n: number, next?: Sample) {
     setNavigation(null)
     const params = rowParams(searchParams, n, viewing ? position : undefined,
-      images && viewing ? readComparison(searchParams, images.fields) : undefined)
-    if (next) params.set('sample', encodeSample(next))
-    else params.delete('sample')
+      viewing ? comparison : undefined)
+    if (next) {
+      params.set('sample', encodeSample(next))
+      params.delete('sampleReturn')
+    } else if (!(viewing && (sampling || returnRow))) {
+      params.delete('sample')
+    }
     // Keep the next keyboard event in sync with the newly selected sample.
     setSearchParams(params, { replace: true, state: location.state, flushSync: true })
   }
@@ -186,7 +194,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     // Only opening the viewer adds history. Replacing within it keeps Back predictable.
     const params = rowParams(searchParams, number, image, comparison)
     if (fullRecord) params.set('focus', '1')
-    if (!sequence.includes(number)) params.delete('sample')
+    if (!sequence.includes(number) && !params.has('sampleReturn')) params.delete('sample')
     setSearchParams(params, {
       replace: viewing,
       state: viewing ? location.state : { fromCards: true },
@@ -198,7 +206,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     if (location.state?.fromCards) {
       void navigate(-1)
     } else if (rowNumber) {
-      setSearchParams(rowParams(searchParams, rowNumber), { replace: true })
+      setSearchParams(rowParams(searchParams, returnRow ?? rowNumber), { replace: true })
     }
   }
 
@@ -344,15 +352,15 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     if (document.querySelector('[role=menu]') || (!viewing && document.querySelector('[role=dialog]'))) return
     e.preventDefault()
     setNavigation('jump')
-  }, { active: !navigatorOpen && pageSettled && !!rows.length })
+  }, { active: !navigatorOpen && !(viewing && waitingForStorage) && pageSettled && !!rows.length })
   useEffect(() => {
-    if (!pageSettled || !rows.length || (!activeRow && pageStart === 1)) return
+    if (returnRow || !pageSettled || !rows.length || (!activeRow && pageStart === 1)) return
     try { localStorage.setItem(historyKey, String(activeRow && rowNumber ? rowNumber : pageStart)) } catch { /* optional */ }
-  }, [pageSettled, rows.length, activeRow, pageStart, rowNumber, historyKey])
+  }, [returnRow, pageSettled, rows.length, activeRow, pageStart, rowNumber, historyKey])
   useEffect(() => {
     if (!rowNumber || viewing) focusedRow.current = null
     if (viewing && rowNumber) {
-      lastViewed.current = { path: location.pathname, row: rowNumber, sample: rawSample }
+      lastViewed.current = { path: location.pathname, row: returnRow ?? rowNumber, sample: rawSample }
       return
     }
     const previous = lastViewed.current
@@ -373,7 +381,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     card.scrollIntoView({ block: 'center' })
     card.focus({ preventScroll: true })
     card.animate?.([{ outline: '2px solid currentColor' }, { outline: '2px solid transparent' }], 1500)
-  }, [viewing, rawSample, rowNumber, activeRow, location.pathname, action, searchParams, setSearchParams])
+  }, [viewing, returnRow, rawSample, rowNumber, activeRow, location.pathname, action, searchParams, setSearchParams])
 
   // Snap-back fallback for an URL ?page= that overshoots the actual data
   // (shared link, bookmark, or a streaming source whose stream resolved
@@ -587,13 +595,14 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       </div>
 
       {viewing && rowNumber && (
-        <DatasetViewer number={rowNumber} total={totalRows} row={activeRow} focus={focus}
+        <DatasetViewer number={rowNumber} total={totalRows} row={waitingForStorage ? undefined : activeRow} focus={focus}
           images={images ?? { fields: [], onRepair: repair, baseFor: () => ({ ok: false, reason: 'No image setup' }) }}
           navigationOpen={navigatorOpen} navigate={() => setNavigation('jump')}
           sample={sampling ? { sequence, cursor } : undefined}
           nextRow={activeRow && nextNumber ? rows[nextNumber - pageStart] : undefined}
-          preferred={position} comparison={readComparison(searchParams, images?.fields ?? [])} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
-          error={errorMessage} retry={retry} go={showImage} close={closeViewer} />
+          preferred={position} comparison={comparison} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
+          error={waitingForStorage && storagesIsError ? 'Unable to load image storages' : errorMessage}
+          retry={waitingForStorage && storagesIsError ? () => void refetchStorages() : retry} go={showImage} close={closeViewer} />
       )}
       {navigatorOpen && pageSettled && !!rows.length && <RowNavigator initial={navigation ?? undefined}
         previous={resume} pageStart={pageStart} current={rowNumber ?? pageStart} rows={rows}
@@ -721,31 +730,6 @@ export function ImageRetryBanner({ count, retryAll }: { count: number; retryAll:
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
       <span role="status">{count} {count === 1 ? 'image' : 'images'} failed to load</span>
       <Button size="xs" variant="outline" onClick={retryAll}><RotateCw /> Retry failed</Button>
-    </div>
-  )
-}
-
-
-function SetupHint({ id, chat, fields, configure, conversation }: {
-  id: string; chat: boolean; fields: string[]; configure: () => void; conversation: () => void
-}) {
-  const key = 'card-hint:' + id
-  const [hidden, setHidden] = useState(() => {
-    try { return !!localStorage.getItem(key) } catch { return false }
-  })
-  if (hidden) return null
-  return (
-    <div className="flex items-center gap-2 rounded-md bg-primary/5 px-2 py-1 text-xs">
-      <span className="min-w-0 truncate text-muted-foreground">
-        {chat ? 'Conversation detected' : 'Image paths in ' + fields.slice(0, 3).join(', ')}
-      </span>
-      <Button variant="link" size="xs" onClick={chat ? conversation : configure}>
-        {chat ? 'Try conversation view' : 'Set up images'}
-      </Button>
-      <Button variant="ghost" size="icon-xs" className="ml-auto" aria-label="Dismiss suggestion" onClick={() => {
-        setHidden(true)
-        try { localStorage.setItem(key, '1') } catch { /* optional */ }
-      }}>×</Button>
     </div>
   )
 }

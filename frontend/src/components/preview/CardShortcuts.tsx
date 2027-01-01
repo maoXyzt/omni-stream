@@ -15,7 +15,7 @@ export function CardShortcuts({ current, start, length, more, sequence, visit }:
   const [help, setHelp] = useState(false)
   function available(event: KeyboardEvent) {
     return !event.isComposing && !document.querySelector('[role=dialog], [role=menu], [role=listbox]') &&
-      !(event.target instanceof Element && event.target.closest('a,button,summary,[role=button],[role=slider]'))
+      !(event.target instanceof Element && event.target.closest('a,summary,[role=slider]'))
   }
   function targetRow() {
     const card = document.activeElement?.closest('article[id^="dataset-row-"]')
@@ -32,6 +32,7 @@ export function CardShortcuts({ current, start, length, more, sequence, visit }:
   }
   function action(event: KeyboardEvent, name: string) {
     if (!available(event) || event.repeat) return
+    if (event.key === 'Enter' && event.target instanceof Element && event.target.closest('button,[role=button]')) return
     const target = document.querySelector<HTMLButtonElement>('#dataset-row-' + (targetRow() ?? start) + ' [data-card-action="' + name + '"]')
     if (target) {
       event.preventDefault()
