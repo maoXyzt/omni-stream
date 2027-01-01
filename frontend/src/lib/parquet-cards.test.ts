@@ -1,3 +1,4 @@
+import { matchedSample, parseFilter, scanMatches, type Condition } from './parquet-filter'
 import { gunzipSync } from 'node:zlib'
 import { Buffer } from 'node:buffer'
 import { expect, it, vi } from 'vitest'
@@ -40,4 +41,67 @@ it('restores selectors, pins and image roots from a shared view and loads one co
   expect(cardColumns(source, { ...view, layout: 'conversation' })).toBeUndefined()
   expect(await completeRow(source, 42)).toEqual({ extra: true })
   expect(readRows).toHaveBeenCalledWith(42, 43)
+})
+
+const columns = [{ name: 'id', type: 'INT32' }]
+const filter: Condition = { field: 'id', op: '$gte', value: '2', start: 2, limit: 2 }
+async function parquetFixture() {
+  const file = Uint8Array.from(gunzipSync(Buffer.from(fixture, 'base64'))).buffer
+  return { file, metadata: await parquetMetadataAsync(file) }
+}
+
+it('filters a bounded physical range without indexes and returns original one-based row numbers', async () => {
+  const source = await parquetFixture()
+  const result = await scanMatches(source, columns, filter, new AbortController().signal)
+  expect(result.matches).toEqual([3])
+  expect(result.rowEnd).toBe(3)
+  expect(result.bytes).toBeLessThan(8192)
+  expect(result.pages).toBe(0)
+  expect(result.requests).toBeGreaterThan(0)
+})
+
+it('rejects unsupported fields and unsafe URL conditions before scanning', () => {
+  for (const patch of [{ field: '__proto__' }, { field: 'a.b' }, { op: '$not' },
+    { value: '1.3' }, { value: '2147483648' }, { limit: 10001 }, { start: 5 }, { seed: -1 }]) {
+    expect(parseFilter(JSON.stringify({ ...filter, ...patch }), columns, 4)).toBeNull()
+  }
+  const matches = Array.from({ length: 40 }, (_, i) => 2 * i + 1)
+  const url = new URLSearchParams({ qf: JSON.stringify({ ...filter, seed: 17 }) })
+  const restored = parseFilter(new URLSearchParams(url.toString()).get('qf'), columns, 4)
+  expect(restored?.seed).toBe(17)
+  const sample = matchedSample(matches, restored?.seed)
+  expect(new Set(sample).size).toBe(10)
+  expect(sample).toEqual(matchedSample(matches, 17))
+  expect(sample.every(n => matches.includes(n))).toBe(true)
+})
+
+it('stops cancelled scans before starting HTTP reads', async () => {
+  const source = await parquetFixture()
+  const readRange = vi.fn()
+  await expect(scanMatches({ ...source, readRange }, columns, filter, AbortSignal.abort())).rejects.toThrow()
+  expect(readRange).not.toHaveBeenCalled()
+})
+
+it('rejects an oversized column chunk before issuing its range request', async () => {
+  const { metadata } = await parquetFixture()
+  const chunk = metadata.row_groups[0].columns[0].meta_data!
+  chunk.total_compressed_size = 40_000_000n
+  const file = { byteLength: 50_000_000, slice: vi.fn() }
+  await expect(scanMatches({ file, metadata }, columns, filter, new AbortController().signal)).rejects.toThrow('32 MiB')
+  expect(file.slice).not.toHaveBeenCalled()
+})
+
+it('uses a Bloom filter to skip an absent in-range value without losing matching rows', async () => {
+  // DuckDB COPY (SELECT (2*(i%4))::INTEGER AS id FROM range(2048) t(i))
+  // TO ... (FORMAT parquet, bloom_filter_false_positive_ratio 0.01)
+  const file = Uint8Array.from(Buffer.from('UEFSMRUEFSAVJEwVCBUAAAAQPAAAAAACAAAABAAAAAYAAAAVABWgDBVsLBWAIBUEFQYVBgAAkAYsAwAAAIAgAQNBiIZo/gMAcgMA/mEA/mEA/mEA/mEA/mEA/mEA/mEA/mEA/mEA/mEAmmEAFUAcHAAAHBwAABwcAAAAAAAcIAAAoAgIgIEAAwCAIAQggIARIAIAACoQAACoQAAVAhksNQAYDWR1Y2tkYl9zY2hlbWEVAgAVAiUCGAJpZCUiABaAIBkcGRwmABwVAhkVBBkYAmlkFQIWgCAWgA0W0AEmRiYIHBgEBgAAABgEAAAAABYAFggYBAYAAAAYBAAAAAAREQAm2AEVXgAAFoANFoAgJggW0AEAKChEdWNrREIgdmVyc2lvbiB2MS41LjQgKGJ1aWxkIDA4ZTM0YzQ0N2IpGRwcAAAAqQAAAFBBUjE=', 'base64')).buffer
+  const metadata = await parquetMetadataAsync(file)
+  const run = (value: string) => scanMatches({ file, metadata }, columns,
+    { field: 'id', op: '$eq', value, start: 2, limit: 9 }, new AbortController().signal)
+  const miss = await run('3')
+  const hit = await run('2')
+  expect(miss.bloom).toBe(1)
+  expect(miss.matches).toEqual([])
+  expect(hit.matches).toEqual([2, 6, 10])
+  expect(miss.bytes).toBeLessThan(hit.bytes)
 })

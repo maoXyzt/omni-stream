@@ -16,6 +16,7 @@ import {
 } from './parquet'
 
 export interface ColumnInfo {
+  repeated?: boolean
   /// Top-level column name. The first IDENT in a selector matches this.
   name: string
   /// Best-effort type signature. Parquet uses the schema metadata
@@ -53,6 +54,7 @@ export interface ReadRowsResult {
 }
 
 export interface RowsSource {
+  parquet?: ParquetSource
   kind: 'parquet' | 'jsonl' | 'json' | 'csv'
   columns: ColumnInfo[]
   /// Best-known row count at source-load time. Parquet's metadata gives the
@@ -126,7 +128,8 @@ async function loadParquetRowsSource(src: string): Promise<RowsSource> {
   const total = totalRowCount(parquet.metadata)
   return {
     kind: 'parquet',
-    columns: cols.map((c) => ({ name: c.name, type: c.type })),
+    parquet,
+    columns: cols.map((c) => ({ name: c.name, type: c.type, repeated: c.repetition === 'REPEATED' })),
     totalRows: total,
     readRows: async (rowStart, rowEnd, columns) => {
       // hyparquet expects valid bounds; clamp the upper end so a caller
