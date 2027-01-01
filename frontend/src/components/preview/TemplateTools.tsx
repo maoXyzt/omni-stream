@@ -87,8 +87,10 @@ function TemplateSetup({ current, pageFailure, template, columns, rows, storage,
   cancel: () => void
 }) {
   const [edits, setEdits] = useState(new Map<string, string>())
-  const [target, setTarget] = useState(current?.images?.storage ?? storage)
-  const [root, setRoot] = useState(current?.images?.root ?? '')
+  const [targetEdit, setTarget] = useState<string>()
+  const [rootEdit, setRoot] = useState<string>()
+  const target = targetEdit ?? current?.images?.storage ?? storage
+  const root = rootEdit ?? current?.images?.root ?? ''
   const [inherit, setInherit] = useState(true)
   const mapping = matchTemplate(template, columns)
   for (const [key, value] of edits) mapping.set(key, columns.includes(value) ? value : '')
