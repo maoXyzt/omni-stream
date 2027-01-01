@@ -90,3 +90,18 @@ it('rejects an oversized column chunk before issuing its range request', async (
   await expect(scanMatches({ file, metadata }, columns, filter, new AbortController().signal)).rejects.toThrow('32 MiB')
   expect(file.slice).not.toHaveBeenCalled()
 })
+
+it('uses a Bloom filter to skip an absent in-range value without losing matching rows', async () => {
+  // DuckDB COPY (SELECT (2*(i%4))::INTEGER AS id FROM range(2048) t(i))
+  // TO ... (FORMAT parquet, bloom_filter_false_positive_ratio 0.01)
+  const file = Uint8Array.from(Buffer.from('UEFSMRUEFSAVJEwVCBUAAAAQPAAAAAACAAAABAAAAAYAAAAVABWgDBVsLBWAIBUEFQYVBgAAkAYsAwAAAIAgAQNBiIZo/gMAcgMA/mEA/mEA/mEA/mEA/mEA/mEA/mEA/mEA/mEA/mEAmmEAFUAcHAAAHBwAABwcAAAAAAAcIAAAoAgIgIEAAwCAIAQggIARIAIAACoQAACoQAAVAhksNQAYDWR1Y2tkYl9zY2hlbWEVAgAVAiUCGAJpZCUiABaAIBkcGRwmABwVAhkVBBkYAmlkFQIWgCAWgA0W0AEmRiYIHBgEBgAAABgEAAAAABYAFggYBAYAAAAYBAAAAAAREQAm2AEVXgAAFoANFoAgJggW0AEAKChEdWNrREIgdmVyc2lvbiB2MS41LjQgKGJ1aWxkIDA4ZTM0YzQ0N2IpGRwcAAAAqQAAAFBBUjE=', 'base64')).buffer
+  const metadata = await parquetMetadataAsync(file)
+  const run = (value: string) => scanMatches({ file, metadata }, columns,
+    { field: 'id', op: '$eq', value, start: 2, limit: 9 }, new AbortController().signal)
+  const miss = await run('3')
+  const hit = await run('2')
+  expect(miss.bloom).toBe(1)
+  expect(miss.matches).toEqual([])
+  expect(hit.matches).toEqual([2, 6, 10])
+  expect(miss.bytes).toBeLessThan(hit.bytes)
+})

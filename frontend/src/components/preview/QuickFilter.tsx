@@ -64,6 +64,7 @@ function FilterBody({ source, file, storage, visit, applied, apply }: Props & {
     staleTime: Infinity,
     retry: false,
   })
+  const appliedType = columns.find(c => c.name === applied?.field)?.type
   const data = query.data
   const hits = matchedSample(data?.matches ?? [], applied?.seed)
   const control = 'h-7 max-w-44 rounded-md border bg-background px-1 text-xs'
@@ -99,7 +100,7 @@ function FilterBody({ source, file, storage, visit, applied, apply }: Props & {
       onClick={() => void query.refetch()}>Retry</Button></p>}
     {data && applied ? <>
       <div className="mt-1 flex flex-wrap items-center gap-2">
-        <strong>{data.matches.length} matches · #{applied.start}–{data.rowEnd} · {applied.field} {operators[applied.op]} {JSON.stringify(applied.value)}</strong>
+        <strong className="break-all">{data.matches.length} matches · #{applied.start}–{data.rowEnd} · {applied.field} {operators[applied.op]} {appliedType === 'STRING' ? JSON.stringify(applied.value) : applied.value}</strong>
         <span className="text-muted-foreground">Indexes available (groups) · Bloom {data.bloom}/{data.groups} · Page {data.pages}/{data.groups} · {data.requests} ranges · {data.bytes.toLocaleString()} B</span>
         {data.rowEnd < total && <Button size="xs" variant="outline" onClick={() => apply({ ...applied, start: data.rowEnd + 1 })}>Scan next range</Button>}
         {hits.length > 0 && <Button size="xs" variant="outline" onClick={() => apply({

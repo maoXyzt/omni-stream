@@ -47,6 +47,7 @@ it('restores matching physical rows, shares a sample and clears only the filter'
         <Location />
       </MemoryRouter>
     </QueryClientProvider>))
+    expect(host.querySelector('strong')?.textContent).toContain('id = 7')
     await click('#15')
     expect(visit).toHaveBeenCalledWith(15)
     await click('Sample up to 10')
