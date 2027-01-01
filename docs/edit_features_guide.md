@@ -28,6 +28,8 @@ local = { root_path = "./data" }
 
 ### DuckDB 功能
 
+升级到 DuckDB 2.0.1 后，旧版扩展缓存不能复用。首次在 S3 上查询或转换时，服务需要下载匹配新版本的 `httpfs` 扩展。使用 AWS profile 时还需要 `aws` 扩展。离线部署请提前用服务账号为相同平台和引擎版本安装所需扩展。
+
 安装 DuckDB 插件并开启鉴权后，省略 `[sql]` 下的 `enabled` 即自动使用插件。
 
 重启后查看启动日志中的 `on-demand plugin capabilities`。例如，仅启用 DuckDB 时会看到以下信息。
@@ -123,6 +125,8 @@ convert_timeout_secs = 3600 # 超大文件转换可延长至 1 小时
 ```sql
 SELECT * FROM 's3://my-bucket/data/other.parquet' LIMIT 10
 ```
+
+新查询建议用 `list_transform([1, 2], lambda x: x + 1)`。插件仍支持旧草稿中的 `x -> x + 1` 写法。
 
 **严格只读**：`/api/query` 仅接受 SELECT / WITH / DESCRIBE / SHOW / SUMMARIZE / EXPLAIN / PIVOT
 等只读语句。`COPY` 及所有写语句均被拒绝（返回 400）。**如需写入 Parquet，请使用 §2.1 的转换按钮**（`/api/convert`），而非 SQL 编辑器。

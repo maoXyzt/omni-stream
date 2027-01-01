@@ -177,6 +177,8 @@ pub async fn setup_statements(
       out.push_str("SET enable_external_access = false;\n");
     }
   }
+  // DuckDB 2 disables single-arrow lambdas by default. Keep existing SQL drafts working.
+  out.push_str("SET lambda_syntax = 'ENABLE_SINGLE_ARROW';\n");
   out.push_str("SET lock_configuration = true;\n");
   Ok(out)
 }

@@ -10,7 +10,7 @@
 
 构建 Lance 插件需要 Protocol Buffers 编译器（`protoc`），构建 DuckDB 插件需要 C++ 编译器。`./start.sh run` 会同时构建这两个插件。仅构建核心服务可按第 3.2 节手动执行。
 
-更新依赖时，用最低支持的 Rust 版本验证 `cargo check --locked` 和 `cargo test --locked --features duckdb,lance`。DuckDB 的 Rust 包版本与数据库引擎版本编码不同，升级前检查内嵌引擎版本、扩展兼容性和插件测试。当前固定在 `duckdb = 1.10506.1`，防止常规更新意外切换到 2.x 引擎。
+更新依赖时，用最低支持的 Rust 版本验证 `cargo check --locked` 和 `cargo test --locked --features duckdb,lance`。DuckDB 的 Rust 包版本与数据库引擎版本编码不同，升级前检查内嵌引擎版本、扩展兼容性和插件测试。当前固定 Rust 包 `duckdb = 1.20001.0`，对应 DuckDB 2.0.1。
 
 ## 2. 首次准备
 
