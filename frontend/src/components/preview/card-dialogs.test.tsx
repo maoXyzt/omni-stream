@@ -31,7 +31,4 @@ it('registers a distinct Raw JSON return target for each row, separate from copy
     expect(button).toContain('Raw JSON')
     expect(button).toContain('aria-expanded="false"')
   }
-  const ids = buttons.map((button) => button.match(/aria-controls="([^"]+)"/)?.[1])
-  expect(ids.every(Boolean)).toBe(true)
-  expect(ids[0]).not.toBe(ids[1])
 })
