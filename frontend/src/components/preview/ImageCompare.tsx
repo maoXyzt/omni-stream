@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
-import { ArrowLeftRight, Columns2, Blend, Paintbrush, GalleryHorizontal, GripVertical, Image as ImageIcon, Layers, Loader2, Minus, Plus } from 'lucide-react'
+import { Contrast, ArrowLeftRight, Columns2, Blend, Paintbrush, GalleryHorizontal, GripVertical, Image as ImageIcon, Layers, Loader2, Minus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 import { fit, pan, unit, zoomAt, type Viewport } from '@/lib/compare-viewport'
@@ -16,12 +16,11 @@ interface ViewSettings {
   immersive: boolean
 }
 
-interface Props extends ViewSettings {
+type Props = ViewSettings & ({baseFor: CardImageSettings['baseFor']; fileSource?: never} | {baseFor?: never; fileSource: (item: DatasetImage) => SrcResolution}) & {
   ready?: boolean
   items: DatasetImage[]
   first: ImagePosition
   comparison: Comparison
-  baseFor: CardImageSettings['baseFor']
   change: (first: ImagePosition, comparison?: Comparison) => void
 }
 
@@ -31,20 +30,21 @@ const modes = [
   ['toggle', 'Toggle', Layers],
   ['overlay', 'Overlay', Blend],
   ['mask', 'Mask', Paintbrush],
+  ['difference', 'Difference', Contrast],
 ] as const
 
 function label(item: ImagePosition) {
   return item.field + ' · ' + item.index
 }
 
-export function ImageCompare({ ready = true, items, first, comparison, baseFor, change, ...settings }: Props) {
+export function ImageCompare({ ready = true, items, first, comparison, baseFor, fileSource, change, ...settings }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const { second } = comparison
   const positions = [first, second]
   const indices = positions.map(pos => items.findIndex(item => sameImage(item, pos)))
   const sources = indices.map(index => {
     const item = items[index]
-    return item && resolveImage(baseFor(item.field), item.path)
+    return item && (fileSource ? fileSource(item) : resolveImage(baseFor(item.field), item.path))
   })
   const update = (patch: Partial<Comparison>) => change(first, { ...comparison, ...patch })
   return (
@@ -54,7 +54,7 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
           {positions.map((position, i) => (
             <label key={i} className={cn('flex min-w-0 flex-1 items-center gap-1.5 text-xs', i && 'order-last')}>
               <span className="rounded bg-muted px-1.5 py-1 font-semibold">{i ? 'B' : 'A'}</span>
-              <select aria-label={i ? 'Image B' : 'Image A'} title={label(position)} value={indices[i]}
+              <select aria-label={i ? 'Image B' : 'Image A'} title={fileSource ? position.field : label(position)} value={indices[i]}
                 className="h-8 min-w-0 flex-1 rounded-md border bg-background px-1 pointer-coarse:min-h-10"
                 onChange={e => {
                   const selected = items[Number(e.target.value)]
@@ -63,7 +63,7 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
                 }}>
                 {indices[i] < 0 && <option disabled value={-1}>{label(position)} (missing)</option>}
                 {items.map((item, n) => (
-                  <option key={n} value={n} disabled={indices[1 - i] === n}>{label(item)}</option>
+                  <option key={n} value={n} disabled={indices[1 - i] === n}>{fileSource ? item.field : label(item)}</option>
                 ))}
               </select>
             </label>
@@ -205,7 +205,8 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
             <div key={i} data-panel={side} data-loaded={loaded || undefined} aria-hidden={hidden}
               className={cn('overflow-hidden bg-black text-white', loaded && 'touch-none', split ? 'relative' : 'absolute inset-0',
                 hidden && 'invisible', loaded && scale > 1 && 'cursor-grab active:cursor-grabbing')}
-              style={overlay && i ? { background: 'transparent', opacity: opacity / 100 }
+              style={!split && mode === 'difference' && i && status.every(s => s === 'loaded') ? {mixBlendMode: 'difference'}
+                : overlay && i ? { background: 'transparent', opacity: opacity / 100 }
                 : !split && mode === 'slider' && i ? { clipPath: 'inset(0 0 0 ' + percent + '%)' } : undefined}
               onPointerDown={loaded ? start : undefined} onPointerMove={loaded ? move : undefined} onLostPointerCapture={() => { drag.current = null }}
               onDoubleClick={loaded ? () => setView(!view.actual && view.zoom === 1 ? { ...fit, actual: true } : fit) : undefined}>

@@ -18,7 +18,7 @@ function positive(raw: string | null) {
   return raw && /^\d+$/.test(raw) && Number.isSafeInteger(n) && n > 0 && n <= Number.MAX_SAFE_INTEGER - ROWS_PAGE ? n : null
 }
 
-export type CompareMode = 'split' | 'slider' | 'toggle' | 'overlay' | 'mask'
+export type CompareMode = 'split' | 'slider' | 'toggle' | 'overlay' | 'mask' | 'difference'
 export interface Comparison {
   mode: CompareMode
   second: ImagePosition
@@ -39,7 +39,7 @@ export function readComparison(params: URLSearchParams, fields: string[]): Compa
   const index = positive(params.get('indexB'))
   if (!first.viewer || !first.field || !fields.includes(first.field) ||
       !field || !fields.includes(field) || !index || sameImage(first, { field, index }) ||
-      (mode !== 'split' && mode !== 'slider' && mode !== 'toggle' && mode !== 'overlay' && mode !== 'mask')) return
+      (mode !== 'split' && mode !== 'slider' && mode !== 'toggle' && mode !== 'overlay' && mode !== 'mask' && mode !== 'difference')) return
   const divider = positive(params.get('divider'))
   const opacity = params.get('opacity')
   const color = params.get('maskColor')
