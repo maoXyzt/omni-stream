@@ -284,3 +284,20 @@ maturin build --release
 ```
 
 产物为 `target/wheels/omni_stream*.whl`（平台原生 binary wheel，`bindings="bin"` 模式）。详细发版步骤见 [how_to_release.md](how_to_release.md)。
+
+## 依赖安全检查
+
+在仓库根目录执行以下命令。当前 CI 使用 cargo-audit 0.23.0 和 `frontend/package.json` 指定的 pnpm。
+
+```bash
+cargo audit --deny unsound --deny yanked
+(cd frontend && pnpm audit --audit-level=low --registry=https://registry.npmjs.org)
+uv run --no-project .github/tests/test_dependencies.py
+```
+
+- PR 或 main 推送修改依赖清单、锁文件、包管理配置或 CI 规则时会检查两个锁文件。只改业务源码时跳过。手动构建和发布标签始终检查。也可以在 **Actions → Dependency audit → Run workflow** 单独重新审计，无需编译项目。
+- 每周一 04:17 UTC 重新检查默认分支。RustSec 漏洞、unsound 和 yanked 警告以及 npm 低危及以上漏洞会使检查失败。停止维护警告保留在日志中，需评估替代方案。npm 审计向公共注册表提交依赖信息。构建仍沿用原有安装源。
+- Dependabot 每周检查 Cargo 和前端 pnpm 依赖，按生态合并次版本和补丁升级，每月检查 GitHub Actions。安全更新与常规升级分组提交，仍需评审和 CI。仓库管理员需开启 Dependabot alerts 和 Dependabot security updates。
+- 第三方 Action 使用完整提交哈希。升级时核对所属仓库和对应发布版本，同步更新注释。Rust 工具链应与 `Cargo.toml` 和 wheel 构建版本一致。更新 cargo-audit 时同时核对 Linux 压缩包的 SHA-256。
+
+收到告警时，用 `cargo tree --locked --all-features -i 包名` 或在 frontend 下执行 `pnpm why 包名` 确认依赖路径。优先升级引入问题的直接依赖，提交更新后的锁文件，再运行审计和对应测试。
