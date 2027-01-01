@@ -55,7 +55,7 @@ In the file browser, open the book icon beside search or choose **Documentation*
 | Install in a Python environment (Python 3.8+) | `python -m pip install omni-stream` |
 | Run without Python | [Download the archive for your platform](https://github.com/maoXyzt/omni-stream/releases/latest) and keep any plugins next to the extracted executable |
 | Already using [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) | `cargo binstall omni-stream` |
-| Compile the core server with Rust 1.91+ | `cargo install omni-stream` |
+| Compile the core server with Rust 1.94.1+ | `cargo install omni-stream` |
 
 Prebuilt packages target Linux x86_64 (GNU / musl) and Apple silicon Macs. There is no native Windows prebuilt package. Plugin wheels support Linux x86_64 (glibc 2.28+) and macOS arm64.
 

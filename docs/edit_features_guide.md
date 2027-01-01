@@ -47,7 +47,7 @@ INFO omni_stream: on-demand plugin capabilities sql_enabled=true lance_enabled=f
 enabled = false
 ```
 
-每个 DuckDB 任务使用独立的临时子目录，任务结束或取消后清理。查询结果最多 16 MiB 或一百万个单元格。嵌套值显示为 `<nested value omitted>`，需要查看时可选择具体字段或使用 `CAST(column_name AS VARCHAR)`。
+每个 DuckDB 任务使用独立的临时子目录，任务结束或取消后清理。查询结果最多 16 MiB 或一百万个单元格。128 位整数以十进制字符串返回，几何数据只显示字节数。嵌套值显示为 `<nested value omitted>`，需要查看时可选择具体字段或使用 `CAST(column_name AS VARCHAR)`。
 
 ## 2. 格式转换
 

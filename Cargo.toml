@@ -3,7 +3,7 @@ name = "omni-stream"
 version = "0.21.0"
 edition = "2024"
 default-run = "omni-stream"
-rust-version = "1.91"
+rust-version = "1.94.1"
 description = "Single-binary streaming storage proxy: axum + tokio + aws-sdk-s3 backend with an embedded React SPA, serving local FS or S3-compatible object storage behind one port."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/maoXyzt/omni-stream"
@@ -63,8 +63,8 @@ chrono = { version = "0.4", default-features = false, optional = true }
 arrow-json = { version = "58", optional = true }
 arrow-schema = { version = "58", optional = true }
 async-stream = { version = "0.3", optional = true }
-url = { version = "2", optional = true }
-tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread", "sync", "net", "process", "signal", "time"] }
+url = { version = "2.5.9", optional = true }
+tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "rt-multi-thread", "sync", "net", "process", "signal", "time"] }
 async-trait = "0.1"
 bytes = "1"
 futures = "0.3"
@@ -79,21 +79,22 @@ axum = { version = "0.8", features = ["macros"] }
 tower-http = { version = "0.6", features = ["timeout", "trace"] }
 
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.158", features = ["float_roundtrip"] }
 toml = "0.8"
 config = { version = "0.15", default-features = false, features = ["toml"] }
 directories = "5"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 
-aws-sdk-s3 = "1"
-aws-config = { version = "1", features = ["behavior-version-latest"] }
+aws-sdk-s3 = "1.168"
+aws-config = { version = "1.15.1", features = ["behavior-version-latest"] }
 
 # Optional embedded SQL engine for the /api/query endpoint (feature `duckdb`).
 # `bundled` compiles libduckdb from source (C++, slow first build); `parquet` /
 # `json` statically link those extensions so file queries work offline. The
 # httpfs extension (S3 access) is NOT bundled upstream — it is INSTALLed at
 # runtime from the official extension repo and cached under ~/.duckdb.
-duckdb = { version = "1.10503", optional = true, features = ["bundled", "parquet", "json"] }
+# Keep the bundled engine on the tested 1.5 line. A caret also permits DuckDB 2.x.
+duckdb = { version = "=1.10506.1", optional = true, features = ["bundled", "parquet", "json"] }
 
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -111,7 +112,7 @@ sha2 = "0.10"
 tempfile = "3"
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1.1.7", features = ["fs"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
