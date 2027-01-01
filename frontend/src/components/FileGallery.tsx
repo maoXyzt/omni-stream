@@ -40,12 +40,14 @@ interface Props {
   thumbnails: boolean
 }
 
-function Camera({ src }: { src: string }) {
+function Camera({ src, versioned }: { src: string; versioned: boolean }) {
   const info = useQuery({
     queryKey: ['jpeg-camera', src],
     queryFn: ({ signal }) => loadCameraInfo(src, signal),
     retry: false,
-    staleTime: 60000,
+    // A timestamp avoids focus refetches, but is not a content hash. Allow
+    // explicit invalidation (e.g. sign-in changes) even for versioned URLs.
+    staleTime: versioned ? Infinity : 60000,
   })
   return (
     <div className="break-all border-b p-1 text-center text-xs" role="status">
@@ -174,7 +176,7 @@ export default function FileGallery({
             <Button
               variant="ghost"
               size="icon-sm"
-              disabled={!name}
+              disabled={!name && !ref}
               title={ref ? 'Unpin B' : 'Pin as B, then browse another image'}
               aria-label={ref ? 'Unpin reference' : 'Pin reference'}
               aria-pressed={!!ref}
@@ -245,12 +247,20 @@ export default function FileGallery({
             </Button>
           </div>
         </div>
+        {failed && name && (
+          <div className="text-center text-xs" role="status">
+            Failed to load directory.{' '}
+            <button className="underline" onClick={retry}>
+              Retry listing
+            </button>
+          </div>
+        )}
         {ref && !pair && (
           <div className="truncate bg-muted p-1 text-center text-xs">
             Pinned B · {ref} · Choose another image to compare
           </div>
         )}
-        {info && jpeg && <Camera src={current} />}
+        {info && jpeg && <Camera src={current} versioned={!!files.get(name)?.last_modified} />}
         {inspect && <PixelInspector key={JSON.stringify([name, ref])} surface={surface} />}
         <div className="relative flex min-h-0 flex-1 flex-col" ref={surface}>
           {name ? (
@@ -287,8 +297,12 @@ export default function FileGallery({
             </div>
           )}
         </div>
-        {strip && !locked && (
-          <div className="flex shrink-0 justify-center gap-1 border-t p-1">
+        {strip && !locked && images.length > 0 && (
+          <div
+            role="group"
+            aria-label="Filmstrip"
+            className="flex shrink-0 justify-center gap-1 border-t p-1"
+          >
             {images.slice(offset, offset + 9).map((e) => {
               const n = basenameOf(e.key)
               const url =
