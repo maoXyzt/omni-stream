@@ -1269,6 +1269,7 @@ export function FileList() {
     <>
       {selection.size > 0 && storageName && (
         <BatchActionBar
+          pageEntries={sortedEntries}
           selectedKeys={selection.selectedKeys}
           filteredEntries={filteredEntries}
           storage={storageName}

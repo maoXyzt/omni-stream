@@ -85,3 +85,8 @@ export function downloadManifest(storage: string, entries: FileEntry[]) {
     setTimeout(() => URL.revokeObjectURL(a.href), 30000)
   }
 }
+
+// A page filter can hide a selected file without clearing its checkbox.
+export function selectedForExport(page: FileEntry[], selected: ReadonlySet<string>) {
+  return page.filter((entry) => selected.has(entry.key))
+}

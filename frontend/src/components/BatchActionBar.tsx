@@ -1,4 +1,4 @@
-import { downloadManifest, pathLists } from '@/lib/file-export'
+import { downloadManifest, pathLists, selectedForExport } from '@/lib/file-export'
 import { copyText } from '@/lib/clipboard'
 import { useStorages } from '@/hooks/use-storage'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuContent } from './ui/dropdown-menu'
@@ -22,6 +22,7 @@ interface BatchActionBarProps {
   /// Current page's entries — used to resolve metadata (is_dir, etc.) and to
   /// build the "select all" key list.
   filteredEntries: FileEntry[]
+  pageEntries: FileEntry[]
   storage: string
   prefix: string
   canWrite: boolean
@@ -42,6 +43,7 @@ function fileKeysInOrder(
 
 export function BatchActionBar({
   selectedKeys,
+  pageEntries,
   filteredEntries,
   storage,
   prefix,
@@ -270,7 +272,7 @@ export function BatchActionBar({
 
   const busy = deleting || moving
   const roster = useStorages()
-  const selected = filteredEntries.filter(e=>selectedKeys.has(e.key))
+  const selected = selectedForExport(pageEntries, selectedKeys)
   const fileCount = fileKeysInOrder(selectedKeys, filteredEntries).length
   const allFileKeys = filteredEntries.filter((e) => !e.is_dir).map((e) => e.key)
   const allSelected =
@@ -303,7 +305,7 @@ export function BatchActionBar({
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button size="sm" variant="outline" disabled={busy || !selected.length}>Copy / export</Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button size="sm" variant="outline" disabled={busy || selected.length !== selectedKeys.size}>Copy / export</Button></DropdownMenuTrigger>
             <DropdownMenuContent>
               {pathLists(selected,roster.data?.storages.find(s=>s.name===storage)).map(([label,value])=>(
                 <DropdownMenuItem key={label} onSelect={async()=>{

@@ -1,3 +1,4 @@
+import { selectedForExport } from './file-export'
 import { expect, it } from 'vitest'
 import { fileCopies, manifest, pathLists, pathTargets, previewLink } from './file-export'
 import type { StorageDescriptor } from '@/types/storage'
@@ -36,4 +37,13 @@ it('exports exact JSON keys in visible order and guards spreadsheet formulas', (
   expect(JSON.parse(lists['JSON / Python list'])).toEqual(rows.map((e) => e.key))
   expect(lists['S3 URIs']).toMatch(/^s3:\/\/photos\/a /)
   expect(manifest('test', rows)).toContain('"\'=a,""b""\n",file,5')
+})
+
+it('keeps hidden selections in page order while a visible manifest stays filtered', () => {
+  const hidden = { ...entry, key: 'hidden.csv' }
+  const page = [hidden, entry, { ...entry, key: 'other.txt' }]
+  const picked = selectedForExport(page, new Set([entry.key, hidden.key]))
+  expect(picked).toEqual([hidden, entry])
+  expect(manifest('local', picked)).toContain(hidden.key)
+  expect(manifest('local', page.filter(e => e.key.endsWith('.jpg')))).not.toContain(hidden.key)
 })
