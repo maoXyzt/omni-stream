@@ -5,8 +5,8 @@
 ## 1. 环境要求
 
 - **Rust 1.91+**（Cargo edition `2024`；MSRV 跟随依赖逐步抬升，详见 `Cargo.toml` 的 `rust-version`）
-- **Node v24.15.0**（`frontend/.node-version` 已声明，使用 `start.sh` 构建或启动前端时必须安装并初始化 `fnm`）
-- **pnpm 10.18.3**（`frontend/package.json` 的 `packageManager` 字段锁定，corepack 或 `npm i -g pnpm@10` 都行）
+- **Node v24.19.0**（`frontend/.node-version` 已声明，使用 `start.sh` 构建或启动前端时必须安装并初始化 `fnm`）
+- **pnpm 10.34.11**（`frontend/package.json` 的 `packageManager` 字段锁定，corepack 或 `npm i -g pnpm@10` 都行）
 
 构建 Lance 插件需要 Protocol Buffers 编译器（`protoc`），构建 DuckDB 插件需要 C++ 编译器。`./start.sh run` 会同时构建这两个插件。仅构建核心服务可按第 3.2 节手动执行。
 
@@ -189,7 +189,7 @@ omni-stream/
 │       ├── session.rs        # DuckDB 会话沙箱（allowed_directories / S3 凭证注入）
 │       └── validate.rs       # SQL 词法白名单校验（粗筛，非安全边界）
 ├── frontend/
-│   ├── .node-version         # v24.15.0（fnm 自动切换）
+│   ├── .node-version         # v24.19.0（fnm 自动切换）
 │   ├── vite.config.ts        # proxy /api → OMNI_BACKEND_URL，outDir=dist
 │   └── src/
 │       ├── main.tsx          # 挂载 <App>

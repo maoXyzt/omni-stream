@@ -37,3 +37,34 @@ it('acknowledges link and JSON copies on the specific row and clears feedback', 
     vi.unstubAllGlobals()
   }
 })
+
+it('links each Raw JSON trigger to its open dialog and restores focus to that row', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const node = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(node)
+  try {
+    act(() => root.render(<>
+      <RowActions index={0} row={{ id: 1 }} />
+      <RowActions index={1} row={{ id: 2 }} />
+    </>))
+    const triggers = node.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')
+    expect(triggers).toHaveLength(2)
+    const ids = new Set<string>()
+    for (const trigger of triggers) {
+      await act(async () => trigger.click())
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
+      expect(dialog.id).toBeTruthy()
+      expect(trigger.getAttribute('aria-controls')).toBe(dialog.id)
+      ids.add(dialog.id)
+      await act(async () => {
+        dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      await vi.waitFor(() => expect(document.activeElement).toBe(trigger))
+    }
+    expect(ids.size).toBe(2)
+  } finally {
+    act(() => root.unmount())
+    node.remove()
+    vi.unstubAllGlobals()
+  }
+})
