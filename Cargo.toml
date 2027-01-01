@@ -94,7 +94,7 @@ aws-config = { version = "1.15.1", features = ["behavior-version-latest"] }
 # httpfs extension (S3 access) is NOT bundled upstream — it is INSTALLed at
 # runtime from the official extension repo and cached under ~/.duckdb.
 # Keep the bundled engine on the tested 1.5 line. A caret also permits DuckDB 2.x.
-duckdb = { version = "=1.10506.1", optional = true, features = ["bundled", "parquet", "json"] }
+duckdb = { version = "=1.20001.0", optional = true, features = ["bundled", "parquet", "json"] }
 
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
