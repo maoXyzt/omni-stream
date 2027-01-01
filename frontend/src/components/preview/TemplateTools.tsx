@@ -10,9 +10,10 @@ import { rankFields } from '@/lib/card-view'
 import { formatCell } from '@/lib/parquet'
 import type { Snapshot } from '@/lib/view-presets'
 import type { StorageDescriptor } from '@/types/storage'
-import { exportTemplate, matchTemplate, parseTemplate, resolveTemplate, templateFields, templateLimit, type ViewTemplate } from '@/lib/view-template'
+import { serializeTemplate, exportTemplate, matchTemplate, parseTemplate, resolveTemplate, templateFields, templateLimit, type ViewTemplate } from '@/lib/view-template'
 
 interface Props {
+  pageFailure?: { message: string; retry: () => void }
   current: Snapshot | null
   name: string
   storage: string
@@ -47,10 +48,15 @@ export function TemplateTools(props: Props) {
     try {
       const data = exportTemplate(props.current, props.name || 'Card view')
       const link = document.createElement('a')
-      link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
-      link.download = data.name + '.json'
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+      link.href = URL.createObjectURL(new Blob([serializeTemplate(data)], { type: 'application/json' }))
+      try {
+        link.download = data.name + '.json'
+        document.body.append(link)
+        link.click()
+      } finally {
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+      }
     } catch (e) { setError(String(e)) }
   }
   return <div className="space-y-2 border-t pt-2 text-xs">
@@ -72,7 +78,7 @@ export function TemplateTools(props: Props) {
   </div>
 }
 
-function TemplateSetup({ template, columns, rows, storage, file, storages, ready, cancel, apply }: Props & {
+function TemplateSetup({ pageFailure, template, columns, rows, storage, file, storages, ready, cancel, apply }: Props & {
   template: ViewTemplate
   cancel: () => void
 }) {
@@ -103,7 +109,9 @@ function TemplateSetup({ template, columns, rows, storage, file, storages, ready
       </select>
       <Input className="min-w-36 flex-1" aria-label="Image root" placeholder="Image root (optional)" value={root} onChange={e => setRoot(e.target.value)} />
     </div>}
-    {!ready ? <p>Waiting for the current page…</p> : !view ? <p>Choose a different column for each field.</p>
+    {pageFailure ? <div role="alert" className="break-all text-destructive">{pageFailure.message}
+      <Button size="xs" variant="outline" onClick={pageFailure.retry}>Retry</Button></div>
+      : !ready ? <p>Waiting for the current page…</p> : !view ? <p>Choose a different column for each field.</p>
       : locations?.problem ? <p role="alert">{locations.problem.reason}</p>
       : sample && <div className="space-y-1 rounded-md bg-muted/50 p-2">
         <strong>Preview · first row on this page</strong>
@@ -112,7 +120,7 @@ function TemplateSetup({ template, columns, rows, storage, file, storages, ready
           const path = imagePaths(value, 1)[0]
           const image = locations && view.images?.fields.includes(field) && path && resolveImage(locations.baseFor(field), path)
           return <div key={field} className="break-all [&_img]:max-h-24">
-            {image && image.ok && image.key !== undefined
+            {image && image.ok
               ? <DelayedPreview key={image.url}><SetupImage resolution={image} storage={target} /></DelayedPreview>
               : <span className="line-clamp-2">{field} · {formatCell(value)}</span>}
           </div>
@@ -120,7 +128,7 @@ function TemplateSetup({ template, columns, rows, storage, file, storages, ready
       </div>}
     <div className="flex justify-end gap-1">
       <Button size="xs" variant="ghost" onClick={cancel}>Cancel</Button>
-      <Button size="xs" disabled={!ready || !view || !!locations?.problem} onClick={() => view && apply(view)}>Apply template</Button>
+      <Button size="xs" disabled={!!pageFailure || !ready || !view || !!locations?.problem} onClick={() => view && apply(view)}>Apply template</Button>
     </div>
   </div>
 }

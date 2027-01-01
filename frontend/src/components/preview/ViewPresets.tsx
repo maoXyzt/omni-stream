@@ -13,6 +13,7 @@ import { imageLocations, imageSummary } from '@/lib/image-setup'
 import type { StorageDescriptor } from '@/types/storage'
 
 interface Props {
+  pageFailure?: { message: string; retry: () => void }
   storage: string
   file: string
   columns: string[]
@@ -33,7 +34,7 @@ function summary(view: Snapshot) {
   ].filter(Boolean).join(' · ')
 }
 
-export function ViewPresets({ rows = [], onDiscovery, storage, file, columns, pageReady, storages }: Props) {
+export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file, columns, pageReady, storages }: Props) {
   // A failed initial request has no roster. A failed refresh can still use cached data.
   const ready = pageReady && storages !== undefined
   const [params, setParams] = useSearchParams()
@@ -139,7 +140,7 @@ export function ViewPresets({ rows = [], onDiscovery, storage, file, columns, pa
           </div>
           {existing && <p className="break-all text-xs">Replaces “{existing.name}” including its settings for {existing.folders.length} linked folders.</p>}
         </form>
-        {open && <TemplateTools rows={rows} storage={storage} file={file} columns={columns} current={current}
+        {open && <TemplateTools pageFailure={pageFailure} rows={rows} storage={storage} file={file} columns={columns} current={current}
           name={trimmed || active?.name || ''} ready={pageReady} storages={storages} apply={apply} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="border-t pt-3 text-sm font-medium">Saved views · {views.length}</div>

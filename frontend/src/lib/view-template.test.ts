@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { applyView, snapshotOf } from './view-presets'
-import { exportTemplate, matchTemplate, parseTemplate, resolveTemplate } from './view-template'
+import { serializeTemplate, exportTemplate, matchTemplate, parseTemplate, resolveTemplate } from './view-template'
 
 const t = parseTemplate(JSON.stringify({ name: 'Pairs', layout: 'grid', images: ['source', 'target'],
   fields: ['caption'], pins: ['caption'], aliases: { source: ['photo'], caption: ['text', 'note'] } }))
@@ -38,4 +38,12 @@ it('exports portable settings without location or data and refuses lossy advance
 it.each([{ root: '/x' }, { rules: [] }, { images: ['x', 'x'] }, { fields: [42] },
   { pins: ['a','b','c','d'] }, { aliases: { missing: ['x'] } }, { layout: 'html' }])('rejects unsupported options %j', bad => {
   expect(() => parseTemplate(JSON.stringify({ name: 'x', ...bad }))).toThrow()
+})
+
+it('falls back to compact JSON if indentation alone exceeds the import limit', () => {
+  const fields = Array.from({ length: 64 }, (_, i) => '猫'.repeat(155) + i)
+  const images = Array.from({ length: 5 }, (_, i) => '狗'.repeat(155) + i)
+  const large = { name: 'large', fields, images }
+  expect(new TextEncoder().encode(JSON.stringify(large, null, 2)).length).toBeGreaterThan(32768)
+  expect(parseTemplate(serializeTemplate(large))).toEqual(large)
 })

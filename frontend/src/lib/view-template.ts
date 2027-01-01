@@ -50,6 +50,13 @@ export function parseTemplate(text: string): ViewTemplate {
   return t
 }
 
+export function serializeTemplate(t: ViewTemplate) {
+  const pretty = JSON.stringify(t, null, 2)
+  const text = new TextEncoder().encode(pretty).length <= templateLimit ? pretty : JSON.stringify(t)
+  parseTemplate(text)
+  return text
+}
+
 export function exportTemplate(view: Snapshot, name: string) {
   if (view.rules.length) throw new Error('Use Copy link for advanced rules. Templates support standard card layouts only.')
   return parseTemplate(JSON.stringify({
