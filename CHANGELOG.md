@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.21.1] - 2027-01-01
+
 ### 安全更新
 
 - 更新 Rust 和前端依赖，修复涉及 JSON 解析、TLS 证书验证、HTTP/2 和前端工具链的已知安全问题。建议处理不可信文件或使用 S3 的用户升级。([#112](https://github.com/maoXyzt/omni-stream/pull/112)、[#113](https://github.com/maoXyzt/omni-stream/pull/113))
