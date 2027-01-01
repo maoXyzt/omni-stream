@@ -1,3 +1,4 @@
+import { TemplateTools } from './TemplateTools'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookMarked, FolderCheck, Trash2 } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
@@ -12,9 +13,11 @@ import { imageLocations, imageSummary } from '@/lib/image-setup'
 import type { StorageDescriptor } from '@/types/storage'
 
 interface Props {
+  pageFailure?: { message: string; retry: () => void }
   storage: string
   file: string
   columns: string[]
+  rows?: Record<string, unknown>[]
   onDiscovery?: (open: boolean) => void
   pageReady: boolean
   storages?: StorageDescriptor[]
@@ -31,7 +34,7 @@ function summary(view: Snapshot) {
   ].filter(Boolean).join(' · ')
 }
 
-export function ViewPresets({ onDiscovery, storage, file, columns, pageReady, storages }: Props) {
+export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file, columns, pageReady, storages }: Props) {
   // A failed initial request has no roster. A failed refresh can still use cached data.
   const ready = pageReady && storages !== undefined
   const [params, setParams] = useSearchParams()
@@ -137,6 +140,8 @@ export function ViewPresets({ onDiscovery, storage, file, columns, pageReady, st
           </div>
           {existing && <p className="break-all text-xs">Replaces “{existing.name}” including its settings for {existing.folders.length} linked folders.</p>}
         </form>
+        {open && <TemplateTools pageFailure={pageFailure} rows={rows} storage={storage} file={file} columns={columns} current={current}
+          name={trimmed || active?.name || ''} ready={pageReady} storages={storages} apply={apply} />}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="border-t pt-3 text-sm font-medium">Saved views · {views.length}</div>
         <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">

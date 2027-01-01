@@ -1,0 +1,6 @@
+{
+  "name": "Before and after",
+  "images": ["source", "result"],
+  "fields": ["caption"],
+  "aliases": { "caption": ["note", "text"] }
+}

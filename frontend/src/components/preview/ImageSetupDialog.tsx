@@ -276,7 +276,7 @@ function RootInput({ id, storage, current, root, enabled, prefix, setRoot }: {
   )
 }
 
-function DelayedPreview({ children }: { children: React.ReactNode }) {
+export function DelayedPreview({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setReady(true), 300)
