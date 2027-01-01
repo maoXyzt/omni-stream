@@ -4,7 +4,6 @@
 """Run with uv run --no-project .github/tests/test_dependencies.py."""
 import os
 from pathlib import Path
-import re
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -16,6 +15,18 @@ GITHUB = Path(__file__).resolve().parents[1]
 WORKFLOWS = GITHUB / "workflows"
 BUILD = yaml.safe_load((WORKFLOWS / "build.yml").read_text())["jobs"]
 PLAN = next(step["run"] for step in BUILD["prepare"]["steps"] if step.get("id") == "plan")
+
+
+def action_refs(data):
+    if isinstance(data, dict):
+        for key, value in data.items():
+            if key == "uses":
+                yield value
+            else:
+                yield from action_refs(value)
+    elif isinstance(data, list):
+        for item in data:
+            yield from action_refs(item)
 
 
 class DependencyTests(unittest.TestCase):
@@ -37,12 +48,22 @@ class DependencyTests(unittest.TestCase):
             git("-c", "user.name=CI", "-c", "user.email=ci@example.org",
                 "commit", "-qm", "change")
             out = root / "outputs"
-            subprocess.run(
-                ["bash", "-c", PLAN], cwd=root, check=True, capture_output=True,
+            result = subprocess.run(
+                ["bash", "-c", PLAN], cwd=root, text=True, capture_output=True,
                 env={"PATH": os.environ["PATH"], "GITHUB_OUTPUT": str(out),
                      "BASE": base or initial, "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref},
             )
-            return dict(line.split("=", 1) for line in out.read_text().splitlines())
+            self.assertEqual(result.returncode, 0, f"{result.stdout}\n{result.stderr}")
+            self.assertTrue(out.is_file(), "Build plan did not create GITHUB_OUTPUT")
+            outputs = {}
+            for line in out.read_text().splitlines():
+                if not line.strip():
+                    continue
+                name, separator, value = line.partition("=")
+                self.assertTrue(name and separator, f"Malformed GITHUB_OUTPUT line: {line!r}")
+                outputs[name] = value
+            self.assertIn("audit", outputs)
+            return outputs
 
     def test_selective_scans(self):
         for path in ("Cargo.lock", "Cargo.toml", "frontend/package.json",
@@ -68,10 +89,23 @@ class DependencyTests(unittest.TestCase):
         self.assertIn("publish-pypi-plugins", BUILD["publish-pypi"]["needs"])
 
     def test_pinned_external_actions(self):
-        for path in [*WORKFLOWS.glob("*.yml"), *GITHUB.glob("actions/*/action.yml")]:
-            for ref in re.findall(r"^\s*(?:-\s+)?uses:\s*(\S+)", path.read_text(), re.M):
-                if not ref.startswith("./"):
-                    self.assertRegex(ref, r"@[a-f0-9]{40}$", str(path))
+        for pattern in ("workflows/*.yml", "workflows/*.yaml", "actions/**/action.yml",
+                        "actions/**/action.yaml"):
+            for path in GITHUB.glob(pattern):
+                for ref in action_refs(yaml.safe_load(path.read_text())):
+                    if not ref.startswith("./"):
+                        self.assertRegex(ref, r"@[a-f0-9]{40}$", str(path))
+
+    def test_quoted_references_and_shell_text(self):
+        workflow = yaml.safe_load("""
+jobs:
+  demo:
+    steps:
+      - uses: 'actions/checkout@v5'
+      - run: |
+          echo 'uses: ignored'
+""")
+        self.assertEqual(list(action_refs(workflow)), ["actions/checkout@v5"])
 
     def test_update_schedules(self):
         config = yaml.safe_load((GITHUB / "dependabot.yml").read_text())
