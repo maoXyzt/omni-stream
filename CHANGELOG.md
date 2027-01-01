@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### 卡片视图模板
+
+- 在 **Views** 中可以把常用布局和字段导出为 JSON 模板，导入其他数据集时按字段名或别名自动匹配。遇到歧义可手动选择，宽表支持搜索列名。应用前可用当前页第一条记录预览实际卡片布局。([#120](https://github.com/maoXyzt/omni-stream/pull/120)、[#122](https://github.com/maoXyzt/omni-stream/pull/122))
+- 点 **Browse online templates (GitHub)** 可按需浏览图片对比、图像编辑、对话等 8 个模板。浏览器仅在打开在线库后访问 GitHub，字段匹配在本地完成。下载的模板会校验版本，离线时可用缓存或导入本地 JSON。([#121](https://github.com/maoXyzt/omni-stream/pull/121)、[#122](https://github.com/maoXyzt/omni-stream/pull/122))
+- 应用模板时沿用当前图片存储、根目录和匹配字段的独立设置。导出模板时不包含这些路径或样本值。分享链接保留实际视图配置，接收者无需下载模板。含高级规则的视图请用 **Copy link** 分享。([使用教程](https://github.com/maoXyzt/omni-stream/blob/v0.23.0/docs/parquet_rows_view_user_guide.md))
+
 ## [0.22.0] - 2027-01-01
 
 ### Parquet 卡片预览
