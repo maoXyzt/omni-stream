@@ -1,3 +1,5 @@
+import { fileCopies, previewLink } from '@/lib/file-export'
+import { copyText as writeClipboard } from '@/lib/clipboard'
 import { useCallback, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -26,6 +28,9 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
+  ContextMenuSub,
+  ContextMenuSubTrigger,
+  ContextMenuSubContent,
 } from '@/components/ui/context-menu'
 import {
   Dialog,
@@ -152,22 +157,13 @@ export function EntryContextMenu({
     }
   }, [storageName, entry.key, name, dir, queryClient])
 
-  function copyText(text: string, label: string) {
-    void navigator.clipboard?.writeText(text)
-      .then(() => toast.success(`Copied ${label}`))
-      .catch(() => toast.error(`Couldn't copy ${label}`))
+  async function copyText(text: string, label: string) {
+    if (await writeClipboard(text)) toast.success('Copied ' + label)
+    else window.prompt('Copy ' + label, text)
   }
 
   function entryUrl(): string {
-    // Folders → the route URL that takes the user into that directory in the
-    // UI. Files → the path-addressed raw mount so copied links remain easy to
-    // construct and preserve their storage context.
-    if (entry.is_dir) {
-      return `${window.location.origin}/s/${encodeURIComponent(
-        storageName,
-      )}/${entry.key}`
-    }
-    return window.location.origin + fileUrl()
+    return entry.is_dir ? previewLink(window.location.origin,storageName,entry) : window.location.origin + fileUrl()
   }
 
   function fileUrl(): string {
@@ -206,13 +202,21 @@ export function EntryContextMenu({
           {absPath && (
             <ContextMenuItem onClick={() => copyText(absPath, 'path')}>
               <FolderTree />
-              Copy path
+              {storage?.s3 ? 'Copy S3 URI' : 'Copy path'}
             </ContextMenuItem>
           )}
+          <ContextMenuSub>
+            <ContextMenuSubTrigger><Copy /> Copy as</ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+                {fileCopies(storageName,entry,window.location.origin,entryUrl()).map(([label,text])=>(
+                  <ContextMenuItem key={label} onSelect={()=>void copyText(text,label)}>{label}</ContextMenuItem>
+                ))}
+              </ContextMenuSubContent>
+          </ContextMenuSub>
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => copyText(entryUrl(), 'URL')}>
             <LinkIcon />
-            Copy URL
+            {entry.is_dir ? 'Copy URL' : 'Copy raw URL'}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem

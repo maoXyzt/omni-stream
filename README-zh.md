@@ -20,6 +20,8 @@ uvx omni-stream serve .
 
 ![在文件列表旁预览可旋转的三维地形模型](docs/images/terrain.png)
 
+[文件浏览器实用操作](docs/file_browser.md) · 复制路径、打开 S3 URI 和导出文件清单。
+
 ## 可以查看什么
 
 | 任务 | 在界面中操作 |
