@@ -16,13 +16,14 @@ import { RowActions, type RowFocus } from './RowActions'
 
 // Use the actual keys of each record. Schemaless files can gain new fields
 // after the initial sample, and a literal column name need not be a selector.
-export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defaultView, children, onOpen, selected, onFocusRecord, onChange }: {
+export function DefaultRowCard({ loadFull, index, row, ctx, images, onRepair, view = defaultView, children, onOpen, selected, onFocusRecord, onChange }: {
   selected?: boolean
   onFocusRecord?: RowFocus
   onChange?: (change: Partial<CardView>) => void
   onOpen?: (image: DatasetImage) => void
   view?: CardView
   children?: ReactNode
+  loadFull?: () => Promise<Record<string, unknown>>
   index: number
   row: Record<string, unknown>
   ctx: RenderContext
@@ -44,7 +45,7 @@ export function DefaultRowCard({ index, row, ctx, images, onRepair, view = defau
   return (
     <article id={'dataset-row-' + (index + 1)} tabIndex={-1} aria-current={selected ? 'true' : undefined}
       className={cn(selected && 'border-primary/60 shadow-[inset_3px_0_var(--primary)]', '@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
-      <RowActions onFocusRecord={onFocusRecord} pins={view.pins} row={row} index={index} images={images} />
+      <RowActions loadFull={loadFull} onFocusRecord={onFocusRecord} pins={view.pins} row={row} index={index} images={images} />
       {chat && <div className="mt-1 pb-1" style={{ '--media-height': height[view.size] } as CSSProperties}>
         <Conversation parsed={parsed} row={row} images={images} onOpen={onOpen} />
       </div>}

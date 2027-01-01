@@ -1,3 +1,4 @@
+import { cardColumns, completeRow } from '@/lib/parquet-cards'
 import { SetupHint } from './SetupHint'
 import { nestedFields } from '@/lib/nested-fields'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -224,18 +225,35 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
 
   // Page-scoped query. Previous cards stay visible while another page from
   // this file loads, but never leak across storage or file switches.
+  const [viewsOpen, setViewsOpen] = useState(false)
+  const projectionKey = useMemo(() => rules.length || draft || setup || dialogOpen || viewsOpen
+    ? undefined : JSON.stringify(cardColumns(source, view, savedImages?.fields)),
+  [source, view, savedImages, rules.length, draft, setup, dialogOpen, viewsOpen])
+  const projection = useMemo<string[] | undefined>(() =>
+    projectionKey ? JSON.parse(projectionKey) : undefined, [projectionKey])
+  const recordOptions = (index: number) => ({
+    queryKey: ['full-record', storage ?? null, fileKey, index],
+    queryFn: () => completeRow(source, index),
+    staleTime: Infinity,
+  })
+  const fullRecord = useQuery({
+    ...recordOptions((rowNumber ?? 1) - 1),
+    enabled: !!projection && viewing && !!rowNumber,
+  })
   const rowsQuery = useQuery({
-    queryKey: ['rows-data', storage ?? null, fileKey, pageIndex] as const,
+    queryKey: ['rows-data', storage ?? null, fileKey, pageIndex, ...(projection ? [projectionKey] : [])] as const,
     queryFn: async () => ({
       pageIndex,
       page: await source.readRows(
         pageIndex * ROWS_PAGE,
         (pageIndex + 1) * ROWS_PAGE,
+        ...(projection ? [projection] : []),
       ),
     }),
     enabled: source.totalRows !== 0,
     placeholderData: (previousData, previousQuery) =>
-      shouldKeepPreviousRowsPage(previousQuery?.queryKey, storage, fileKey)
+      previousQuery && shouldKeepPreviousRowsPage(previousQuery.queryKey, storage, fileKey) &&
+      previousQuery.queryKey[4] === projectionKey
         ? previousData
         : undefined,
     // Page slices are deterministic for the lifetime of this source —
@@ -260,22 +278,26 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   // for streaming sources the static `totalRows` may still be `null`.
   const queryClient = useQueryClient()
   useEffect(() => {
-    if (!pageSettled || sampling) return
+    if (!pageSettled || sampling || setup || draft || dialogOpen || viewsOpen) return
     if (!rowsQuery.data?.page.hasMore) return
     const next = pageIndex + 1
     void queryClient.prefetchQuery({
-      queryKey: ['rows-data', storage ?? null, fileKey, next] as const,
+      queryKey: ['rows-data', storage ?? null, fileKey, next, ...(projection ? [projectionKey] : [])] as const,
       queryFn: async () => ({
         pageIndex: next,
         page: await source.readRows(
           next * ROWS_PAGE,
           (next + 1) * ROWS_PAGE,
+          ...(projection ? [projection] : []),
         ),
       }),
       staleTime: Infinity,
     })
   }, [
     queryClient,
+    projection,
+    projectionKey,
+    setup, draft, dialogOpen, viewsOpen,
     sampling,
     source,
     storage,
@@ -469,6 +491,9 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         <div className="flex max-w-full flex-wrap items-center gap-1">
           <CardControls preview={setDraft} nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
             onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
+          {setup && !pageSettled && source.kind === 'parquet' && (
+            <Button size="sm" variant="ghost" onClick={() => setSetup(null)}>Cancel image setup</Button>
+          )}
           <Button variant="ghost" size="sm" onClick={() => setSetup({})}
             className={cn('max-sm:px-1', savedImages && 'border-primary/50 text-primary')}
             title={savedImages ? imageSummary(savedImages) : 'Set up image fields'}>
@@ -478,7 +503,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             )}
           </Button>
           <span className="mx-1 hidden h-4 border-l sm:block" />
-          <ViewPresets key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
+          <ViewPresets onDiscovery={setViewsOpen} key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}
             columns={[...fieldNames, ...nested]} pageReady={pageSettled} storages={storagesData?.storages} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -558,6 +583,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
                     selected={absoluteIndex + 1 === rowNumber}
                     onFocusRecord={(image, comparison) => showImage(absoluteIndex + 1, image, comparison, true)}
                     onChange={change => setSearchParams(params => withCardView(params, change), { replace: true })}
+                    loadFull={projection ? () => queryClient.fetchQuery(recordOptions(absoluteIndex)) : undefined}
                     index={absoluteIndex} images={images} onRepair={repair}
                     view={displayed} row={row} ctx={renderCtx}>
                     {rules.length ? rules.map((node, j) => (
@@ -595,20 +621,20 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       </div>
 
       {viewing && rowNumber && (
-        <DatasetViewer number={rowNumber} total={totalRows} row={waitingForStorage ? undefined : activeRow} focus={focus}
+        <DatasetViewer number={rowNumber} total={totalRows} row={waitingForStorage ? undefined : projection ? fullRecord.data : activeRow} focus={focus}
           images={images ?? { fields: [], onRepair: repair, baseFor: () => ({ ok: false, reason: 'No image setup' }) }}
           navigationOpen={navigatorOpen} navigate={() => setNavigation('jump')}
           sample={sampling ? { sequence, cursor } : undefined}
           nextRow={activeRow && nextNumber ? rows[nextNumber - pageStart] : undefined}
           preferred={position} comparison={comparison} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
-          error={waitingForStorage && storagesIsError ? 'Unable to load image storages' : errorMessage}
-          retry={waitingForStorage && storagesIsError ? () => void refetchStorages() : retry} go={showImage} close={closeViewer} />
+          error={waitingForStorage && storagesIsError ? 'Unable to load image storages' : projection && fullRecord.error ? describeError(fullRecord.error) : errorMessage}
+          retry={waitingForStorage && storagesIsError ? () => void refetchStorages() : projection && fullRecord.error ? () => void fullRecord.refetch() : retry} go={showImage} close={closeViewer} />
       )}
       {navigatorOpen && pageSettled && !!rows.length && <RowNavigator initial={navigation ?? undefined}
         previous={resume} pageStart={pageStart} current={rowNumber ?? pageStart} rows={rows}
         sample={sampling ? sample : null} images={images} source={source} total={totalRows}
         visit={visit} close={() => setNavigation(null)} />}
-      {setup && (
+      {setup && (source.kind !== 'parquet' || pageSettled) && (
         <ImageSetupDialog
           fileKey={fileKey}
           source={storage ?? ''}

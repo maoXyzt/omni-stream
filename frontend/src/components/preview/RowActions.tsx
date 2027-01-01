@@ -2,7 +2,7 @@ import { formatCell } from '@/lib/parquet'
 import { fieldValue } from '@/lib/nested-fields'
 import { useEffect, useRef, useState } from 'react'
 import { cardPair, shareUrl, type Comparison, type ImagePosition } from '@/lib/dataset-viewer'
-import { Check, Scan, Columns2, Braces, Copy, Link2 } from 'lucide-react'
+import { Loader2, Check, Scan, Columns2, Braces, Copy, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -21,9 +21,10 @@ async function copy(text: string) {
 
 export type RowFocus = (image: ImagePosition, comparison?: Comparison) => void
 
-export function RowActions({ index, row, images, pins, onFocusRecord }: {
+export function RowActions({ loadFull, index, row, images, pins, onFocusRecord }: {
   pins?: string[]
   onFocusRecord?: RowFocus
+  loadFull?: () => Promise<Record<string, unknown>>
   index: number
   row: Record<string, unknown>
   images?: CardImageSettings
@@ -36,22 +37,35 @@ export function RowActions({ index, row, images, pins, onFocusRecord }: {
     return () => window.clearTimeout(timer)
   }, [copied])
   const lastCopy = useRef(0)
-  async function copyAction(kind: 'link' | 'json', text: string) {
+  async function copyAction(kind: 'link' | 'json', text: string | (() => Promise<string>)) {
     const request = ++lastCopy.current
     setCopied(null)
     const ok = await copyText(text)
-    if (request !== lastCopy.current) return
+    if (!mounted.current || request !== lastCopy.current) return
     if (ok) setCopied({ kind })
-    else toast.error('Clipboard unavailable.')
+    else toast.error('Copy failed. Try Raw JSON to copy manually.')
   }
   const [json, setJson] = useState<string | null>(null)
-  function show(copyOnly: boolean) {
+  const [loading, setLoading] = useState(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  async function show(copyOnly: boolean) {
+    if (loading) return
+    if (loadFull) setLoading(true)
     try {
-      const text = rowJson(row)
-      if (copyOnly) void copyAction('json', text)
-      else setJson(text)
+      if (copyOnly) {
+        await copyAction('json', loadFull ? async () => rowJson(await loadFull()) : rowJson(row))
+      } else {
+        const text = rowJson(loadFull ? await loadFull() : row)
+        if (mounted.current) setJson(text)
+      }
     } catch {
-      toast.error('Unable to convert this row to JSON.')
+      toast.error('Unable to load row JSON. Try again.')
+    } finally {
+      if (mounted.current) setLoading(false)
     }
   }
   return (
@@ -80,8 +94,8 @@ export function RowActions({ index, row, images, pins, onFocusRecord }: {
       </>}
       <Dialog open={json !== null} onOpenChange={(open) => open ? show(false) : setJson(null)}>
         <DialogTrigger asChild>
-          <Button type="button" size="xs" variant="ghost" data-card-action="json" aria-label="Raw JSON" title="View raw JSON and image paths (R)">
-            <Braces /> <span className="hidden @[24rem]:inline">Raw JSON</span>
+          <Button type="button" size="xs" variant="ghost" disabled={loading} data-card-action="json" aria-label="Raw JSON" title="View raw JSON and image paths (R)">
+            {loading ? <span role="status"><Loader2 className="animate-spin" /><span className="sr-only">Loading…</span></span> : <Braces />} <span className="hidden @[24rem]:inline">Raw JSON</span>
           </Button>
         </DialogTrigger>
         {json !== null && (
@@ -99,7 +113,7 @@ export function RowActions({ index, row, images, pins, onFocusRecord }: {
         )}
       </Dialog>
       <Button type="button" size="icon-xs" variant="ghost" aria-label={'Copy row ' + (index + 1) + ' JSON'}
-        title="Copy row JSON" onClick={() => show(true)}>{copied?.kind === 'json' ? <Check className="text-primary" /> : <Copy />}</Button>
+        disabled={loading} title="Copy row JSON" onClick={() => show(true)}>{copied?.kind === 'json' ? <Check className="text-primary" /> : <Copy />}</Button>
       <span role="status" className="sr-only">{copied && (copied.kind === 'link' ? 'Row link copied' : 'Row JSON copied')}</span>
     </div>
   )

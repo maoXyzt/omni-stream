@@ -124,6 +124,7 @@ export async function readParquetRows(opts: {
   metadata: FileMetaData
   rowStart: number
   rowEnd: number
+  columns?: string[]
 }): Promise<Record<string, unknown>[]> {
   const [{ parquetReadObjects }, { compressors }] = await Promise.all([
     loadHyparquet(),
@@ -134,6 +135,8 @@ export async function readParquetRows(opts: {
     metadata: opts.metadata,
     rowStart: opts.rowStart,
     rowEnd: opts.rowEnd,
+    columns: opts.columns,
+    includeRowIndex: true,
     compressors,
     // Without this, hyparquet must download every column chunk in any row
     // group that overlaps [rowStart, rowEnd) — for single-row-group files
