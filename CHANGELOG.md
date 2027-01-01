@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Parquet 卡片预览
+
+- 在 **Fields** 中选择字段后，列表、网格和紧凑布局按需读取所选列、置顶列和图片列，减少浏览宽表时的传输量。查看 Raw JSON、复制整行或进入查看器时会补读完整记录。([#118](https://github.com/maoXyzt/omni-stream/pull/118))
+- 新增 **Quick filter**，可按顶层数字、文本或布尔字段筛选，点击匹配行号跳转到原始记录，或从命中结果中随机抽取最多 10 条。分享链接会保留筛选条件、扫描范围、抽样种子和当前行。筛选值会写入 URL，请勿输入密钥等敏感信息。([#119](https://github.com/maoXyzt/omni-stream/pull/119))
+- 筛选时可利用 Bloom Filter 和页面索引跳过无关数据，并显示索引覆盖情况、请求次数和请求字节数。每次最多扫描 10,000 行、请求 32 MiB 数据，点 **Scan next range** 可继续扫描下一段。([#119](https://github.com/maoXyzt/omni-stream/pull/119))
+
 ## [0.21.1] - 2027-01-01
 
 ### 安全更新
