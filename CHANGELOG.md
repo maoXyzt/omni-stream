@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.21.0] - 2027-01-01
+
 ### 新增
 
 - 在卡片上点 **Focus record** 或按 `Enter` 逐条查看完整记录，按 `J` / `K` 前后浏览。可以从卡片直接对比两张图片，复制链接分享当前记录和对比模式。([#106](https://github.com/maoXyzt/omni-stream/pull/106))
