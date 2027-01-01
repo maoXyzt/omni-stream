@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 在卡片上点 **Focus record** 或按 `Enter` 逐条查看完整记录，按 `J` / `K` 前后浏览。可以从卡片直接对比两张图片，复制链接分享当前记录和对比模式。([#106](https://github.com/maoXyzt/omni-stream/pull/106))
+- **Fields** 支持预览布局、尺寸和字段顺序，并可将最多三个字段固定到卡片顶部。点 **Apply** 更新链接，点 **Cancel** 放弃草稿。已保存的视图支持查看和撤销修改。([#106](https://github.com/maoXyzt/omni-stream/pull/106)、[#107](https://github.com/maoXyzt/omni-stream/pull/107))
+
+### 改进
+
+- 工具栏提供 **Go to** 和 **Sample**，手机上可在同一个菜单调整布局和尺寸。从 **…** 菜单可打开高级规则和图片可用性检查。嵌套字段可以逐层展开，长数组每次显示 20 项。([#107](https://github.com/maoXyzt/omni-stream/pull/107))
+- 临时打开样本以外的记录时，关闭查看器会回到原抽样位置。分享查看器链接也会保留返回位置。([#108](https://github.com/maoXyzt/omni-stream/pull/108))
+- **Copy value** 将二进制数据复制为字节数组。字段内二进制数据合计超过 1 MiB 时会提示下载原文件。([#108](https://github.com/maoXyzt/omni-stream/pull/108))
+
+### 修复
+
+- 修复存储列表加载较慢时共享图片对比可能丢失配置的问题，以及关闭弹窗后卡片导航快捷键失效的问题。([#108](https://github.com/maoXyzt/omni-stream/pull/108))
+
 ## [0.20.0] - 2026-12-31
 
 ### 新增
