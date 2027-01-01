@@ -257,6 +257,16 @@ mod tests {
   use super::*;
 
   #[test]
+  fn rejects_excessive_json_depth_before_reading_tensor_fields() {
+    let nested = format!("{}0{}", "[".repeat(160), "]".repeat(160));
+    let header = format!(r#"{{"__metadata__":{{"nested":{nested}}}}}"#);
+    assert!(matches!(
+      parse_header(header.as_bytes(), 8 + header.len() as u64),
+      Err(AppError::InvalidModel(message)) if message.contains("invalid Safetensors header JSON")
+    ));
+  }
+
+  #[test]
   fn reports_embedding_metadata_without_tensor_data() {
     let header = br#"{"__metadata__":{"format":"pt"},"qwen3vl_32b":{"dtype":"BF16","shape":[50,5120],"data_offsets":[0,512000]}}"#;
     let report = parse_header(header, 8 + header.len() as u64 + 512_000).unwrap();

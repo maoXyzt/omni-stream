@@ -173,7 +173,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Quality gates pinned to MSRV (1.91). `release` and `publish` depend on this
+  # Quality gates pinned to MSRV (1.94.1). `release` and `publish` depend on this
   # so a broken lint / failing test cannot ship to GitHub Releases or crates.io.
   lint:
     name: Lint & Test
@@ -185,7 +185,7 @@ jobs:
       # `cargo fmt --check` only needs source — runs before any download/cache
       # so style violations fail fast.
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.91
+        uses: dtolnay/rust-toolchain@1.94.1
         with:
           components: rustfmt, clippy
 
@@ -246,7 +246,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.91
+        uses: dtolnay/rust-toolchain@1.94.1
         with:
           targets: ${{ matrix.target }}
 
@@ -307,7 +307,7 @@ jobs:
           name: frontend-dist
           path: frontend/dist
       - run: brew install protobuf
-      - uses: dtolnay/rust-toolchain@1.91
+      - uses: dtolnay/rust-toolchain@1.94.1
       - uses: Swatinem/rust-cache@v2
         with:
           key: aarch64-apple-darwin-wheels
@@ -342,7 +342,7 @@ jobs:
           args: --release --locked --strip ${{ matrix.features && format('--features {0}', matrix.features) || '' }}
           before-script-linux: ${{ contains(matrix.features, 'lance') && '/opt/python/cp311-cp311/bin/pip install --target /tmp/omni-protoc protoc-wheel-0==30.2 && ln -sf /tmp/omni-protoc/protoc/data/bin/protoc /usr/local/bin/protoc' || '' }}
           manylinux: ${{ matrix.target == 'x86_64-unknown-linux-musl' && 'musllinux_1_2' || matrix.target == 'x86_64-unknown-linux-gnu' && '2_28' || 'auto' }}
-          rust-toolchain: '1.91'
+          rust-toolchain: '1.94.1'
           sccache: 'true'
 
       - name: Upload wheel
@@ -423,7 +423,7 @@ jobs:
           name: frontend-dist
           path: frontend/dist
 
-      - uses: dtolnay/rust-toolchain@1.91
+      - uses: dtolnay/rust-toolchain@1.94.1
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -450,7 +450,7 @@ jobs:
           name: frontend-dist
           path: frontend/dist
 
-      - uses: dtolnay/rust-toolchain@1.91
+      - uses: dtolnay/rust-toolchain@1.94.1
 
       - uses: Swatinem/rust-cache@v2
         with:

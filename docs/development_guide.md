@@ -4,11 +4,13 @@
 
 ## 1. 环境要求
 
-- **Rust 1.91+**（Cargo edition `2024`；MSRV 跟随依赖逐步抬升，详见 `Cargo.toml` 的 `rust-version`）
+- **Rust 1.94.1+**（Cargo edition `2024`；MSRV 跟随依赖逐步抬升，详见 `Cargo.toml` 的 `rust-version`）
 - **Node v24.19.0**（`frontend/.node-version` 已声明，使用 `start.sh` 构建或启动前端时必须安装并初始化 `fnm`）
 - **pnpm 10.34.11**（`frontend/package.json` 的 `packageManager` 字段锁定，corepack 或 `npm i -g pnpm@10` 都行）
 
 构建 Lance 插件需要 Protocol Buffers 编译器（`protoc`），构建 DuckDB 插件需要 C++ 编译器。`./start.sh run` 会同时构建这两个插件。仅构建核心服务可按第 3.2 节手动执行。
+
+更新依赖时，用最低支持的 Rust 版本验证 `cargo check --locked` 和 `cargo test --locked --features duckdb,lance`。DuckDB 的 Rust 包版本与数据库引擎版本编码不同，升级前检查内嵌引擎版本、扩展兼容性和插件测试。当前固定在 `duckdb = 1.10506.1`，防止常规更新意外切换到 2.x 引擎。
 
 ## 2. 首次准备
 

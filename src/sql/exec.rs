@@ -87,11 +87,13 @@ fn value_to_json(v: ValueRef<'_>, remaining: usize) -> Result<Json, AppError> {
     ValueRef::UBigInt(i) => i.into(),
     // i128 exceeds JSON number range; keep precision as a string.
     ValueRef::HugeInt(i) => json!(i.to_string()),
+    ValueRef::UHugeInt(i) => json!(i.to_string()),
     ValueRef::Float(f) => float_to_json(f64::from(f)),
     ValueRef::Double(f) => float_to_json(f),
     ValueRef::Decimal(d) => json!(d.to_string()),
     ValueRef::Text(t) => return bounded_text(t),
     ValueRef::Blob(b) => json!(format!("<blob {} bytes>", b.len())),
+    ValueRef::Geometry(b) => json!(format!("<geometry {} bytes>", b.len())),
     ValueRef::Date32(days) => json!(format_date(days)),
     ValueRef::Time64(unit, v) => json!(format_time(unit.to_micros(v))),
     ValueRef::Timestamp(unit, v) => {
@@ -117,6 +119,8 @@ fn value_to_json(v: ValueRef<'_>, remaining: usize) -> Result<Json, AppError> {
     | ValueRef::Map(..)
     | ValueRef::Array(..)
     | ValueRef::Union(..) => json!("<nested value omitted>"),
+    // ValueRef is non-exhaustive. Do not materialize arbitrary future types.
+    _ => json!("<unsupported value omitted>"),
   })
 }
 
@@ -169,6 +173,19 @@ fn _assert_time_unit_exhaustive(u: TimeUnit) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn preserves_unsigned_precision_and_summarizes_geometry() {
+    assert_eq!(
+      value_to_json(ValueRef::UHugeInt(u128::MAX), 128).unwrap(),
+      json!(u128::MAX.to_string())
+    );
+    let bytes = vec![0; 65536];
+    assert_eq!(
+      value_to_json(ValueRef::Geometry(&bytes), 128).unwrap(),
+      json!("<geometry 65536 bytes>")
+    );
+  }
 
   #[test]
   fn checks_raw_text_before_decoding_and_keeps_blobs_bounded() {

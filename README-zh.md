@@ -55,7 +55,7 @@ uvx omni-stream serve .
 | 安装到 Python 环境（Python 3.8+） | `python -m pip install omni-stream` |
 | 不使用 Python | [下载对应平台的压缩包](https://github.com/maoXyzt/omni-stream/releases/latest)，解压后保留同目录中的插件 |
 | 已安装 [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) | `cargo binstall omni-stream` |
-| 使用 Rust 1.91+ 编译核心服务 | `cargo install omni-stream` |
+| 使用 Rust 1.94.1+ 编译核心服务 | `cargo install omni-stream` |
 
 预编译版本覆盖 Linux x86_64（GNU / musl）和 Apple 芯片的 Mac。Windows 暂无原生预编译包。插件 wheel 支持 Linux x86_64（glibc 2.28+）和 macOS arm64。
 
