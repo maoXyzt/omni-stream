@@ -1,0 +1,27 @@
+{
+  "name": "Image Editing",
+  "description": "Review an edit alongside its instruction.",
+  "layout": "list",
+  "images": [
+    "source",
+    "result"
+  ],
+  "fields": [
+    "instruction"
+  ],
+  "aliases": {
+    "source": [
+      "original",
+      "input_image"
+    ],
+    "result": [
+      "edited",
+      "output_image"
+    ],
+    "instruction": [
+      "prompt",
+      "edit_prompt",
+      "note"
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "Inpainting",
+  "description": "Inspect the input, mask and restored image.",
+  "layout": "list",
+  "images": [
+    "source",
+    "mask",
+    "result"
+  ],
+  "fields": [],
+  "aliases": {
+    "source": [
+      "image",
+      "original"
+    ],
+    "mask": [
+      "mask_path"
+    ],
+    "result": [
+      "output",
+      "inpainted"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Text to Image",
+  "description": "Browse generated images with their prompts.",
+  "layout": "grid",
+  "images": [
+    "image"
+  ],
+  "fields": [
+    "prompt"
+  ],
+  "aliases": {
+    "image": [
+      "result",
+      "output",
+      "image_path"
+    ],
+    "prompt": [
+      "positive_prompt",
+      "input_text"
+    ]
+  }
+}

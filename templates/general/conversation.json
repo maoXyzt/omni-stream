@@ -1,0 +1,5 @@
+{
+  "name": "Conversation",
+  "description": "Show messages or conversations as chat turns.",
+  "layout": "conversation"
+}

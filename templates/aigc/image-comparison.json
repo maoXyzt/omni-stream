@@ -1,0 +1,22 @@
+{
+  "name": "Image Comparison",
+  "description": "Compare two outputs using the card Compare action.",
+  "layout": "list",
+  "images": [
+    "before",
+    "after"
+  ],
+  "fields": [],
+  "aliases": {
+    "before": [
+      "source",
+      "original",
+      "image_a"
+    ],
+    "after": [
+      "result",
+      "edited",
+      "image_b"
+    ]
+  }
+}

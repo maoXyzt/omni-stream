@@ -1,0 +1,195 @@
+[
+  {
+    "path": "aigc/image-caption.json",
+    "version": "b4b938316208aa6a",
+    "summary": {
+      "name": "Image Caption",
+      "description": "Read a caption under each image.",
+      "layout": "grid",
+      "fields": [
+        "caption"
+      ],
+      "images": [
+        "image"
+      ],
+      "aliases": {
+        "image": [
+          "image_path",
+          "file_name",
+          "source"
+        ],
+        "caption": [
+          "text",
+          "description",
+          "note"
+        ]
+      }
+    }
+  },
+  {
+    "path": "aigc/image-comparison.json",
+    "version": "0a127670a30d52b7",
+    "summary": {
+      "name": "Image Comparison",
+      "description": "Compare two outputs using the card Compare action.",
+      "layout": "list",
+      "fields": [],
+      "images": [
+        "before",
+        "after"
+      ],
+      "aliases": {
+        "before": [
+          "source",
+          "original",
+          "image_a"
+        ],
+        "after": [
+          "result",
+          "edited",
+          "image_b"
+        ]
+      }
+    }
+  },
+  {
+    "path": "aigc/image-editing.json",
+    "version": "2c5308d35c69966e",
+    "summary": {
+      "name": "Image Editing",
+      "description": "Review an edit alongside its instruction.",
+      "layout": "list",
+      "fields": [
+        "instruction"
+      ],
+      "images": [
+        "source",
+        "result"
+      ],
+      "aliases": {
+        "source": [
+          "original",
+          "input_image"
+        ],
+        "result": [
+          "edited",
+          "output_image"
+        ],
+        "instruction": [
+          "prompt",
+          "edit_prompt",
+          "note"
+        ]
+      }
+    }
+  },
+  {
+    "path": "aigc/image-quality.json",
+    "version": "efe1f196c241a146",
+    "summary": {
+      "name": "Image Quality",
+      "description": "Review images and quality scores in compact rows.",
+      "layout": "compact",
+      "fields": [
+        "score"
+      ],
+      "images": [
+        "image"
+      ],
+      "aliases": {
+        "image": [
+          "image_path",
+          "file_name"
+        ],
+        "score": [
+          "quality",
+          "aesthetic_score"
+        ]
+      }
+    }
+  },
+  {
+    "path": "aigc/inpainting.json",
+    "version": "1cadf8266ac40218",
+    "summary": {
+      "name": "Inpainting",
+      "description": "Inspect the input, mask and restored image.",
+      "layout": "list",
+      "fields": [],
+      "images": [
+        "source",
+        "mask",
+        "result"
+      ],
+      "aliases": {
+        "source": [
+          "image",
+          "original"
+        ],
+        "mask": [
+          "mask_path"
+        ],
+        "result": [
+          "output",
+          "inpainted"
+        ]
+      }
+    }
+  },
+  {
+    "path": "aigc/text-to-image.json",
+    "version": "4161ff1e1b3d08e8",
+    "summary": {
+      "name": "Text to Image",
+      "description": "Browse generated images with their prompts.",
+      "layout": "grid",
+      "fields": [
+        "prompt"
+      ],
+      "images": [
+        "image"
+      ],
+      "aliases": {
+        "image": [
+          "result",
+          "output",
+          "image_path"
+        ],
+        "prompt": [
+          "positive_prompt",
+          "input_text"
+        ]
+      }
+    }
+  },
+  {
+    "path": "general/conversation.json",
+    "version": "efb5992223defa9d",
+    "summary": {
+      "name": "Conversation",
+      "description": "Show messages or conversations as chat turns.",
+      "layout": "conversation"
+    }
+  },
+  {
+    "path": "general/image-gallery.json",
+    "version": "0e51ef056da6dd7b",
+    "summary": {
+      "name": "Image Gallery",
+      "description": "Scan a grid of images without text.",
+      "layout": "grid",
+      "fields": [],
+      "images": [
+        "image"
+      ],
+      "aliases": {
+        "image": [
+          "image_path",
+          "file_name",
+          "path",
+          "source"
+        ]
+      }
+    }
+  }
+]

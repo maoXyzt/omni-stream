@@ -1,0 +1,17 @@
+{
+  "name": "Image Gallery",
+  "description": "Scan a grid of images without text.",
+  "layout": "grid",
+  "images": [
+    "image"
+  ],
+  "fields": [],
+  "aliases": {
+    "image": [
+      "image_path",
+      "file_name",
+      "path",
+      "source"
+    ]
+  }
+}
