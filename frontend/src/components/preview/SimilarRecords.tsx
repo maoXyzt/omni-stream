@@ -17,6 +17,9 @@ export function SimilarRecords({ vectors, row, distance }: {
   const reference = row ?? active?.row
   const title = tr("Find similar records")
   const select = 'mt-1 h-9 w-full rounded-md border bg-background px-2'
+  function update(changes: Partial<Similar>) {
+    setDraft(current => current ? { ...current, ...changes } : null)
+  }
   function apply(next: Similar | null) {
     setOpen(false)
     setParams(similarParams(params, next))
@@ -39,18 +42,18 @@ export function SimilarRecords({ vectors, row, distance }: {
         </DialogHeader>
         <form className="grid grid-cols-2 gap-3 text-sm" onSubmit={event => { event.preventDefault(); apply(draft) }}>
           <label className="col-span-2 min-w-0">{tr("Vector field")}
-            <select className={select} value={draft.field} onChange={e => setDraft({ ...draft, field: e.target.value })}>
+            <select className={select} value={draft.field} onChange={e => update({ field: e.target.value })}>
               {vectors.map(v => <option key={v.name} value={v.name}>{v.name} · {v.dimensions}D</option>)}
             </select>
           </label>
           <label>{tr("Distance metric")}
-            <select className={select} value={draft.metric} onChange={e => setDraft({ ...draft, metric: e.target.value === 'l2' ? 'l2' : 'cosine' })}>
+            <select className={select} value={draft.metric} onChange={e => update({ metric: e.target.value === 'l2' ? 'l2' : 'cosine' })}>
               <option value="cosine">{tr("Cosine")}</option><option value="l2">{tr("Squared L2")}</option>
             </select>
           </label>
           <label>{tr("Maximum results")}
             <input className={select} type="number" required min={1} max={50} value={draft.k || ''}
-              onChange={e => setDraft({ ...draft, k: Number(e.target.value) })} />
+              onChange={e => update({ k: Number(e.target.value) })} />
           </label>
           <Button type="submit" className="col-span-2">{title}</Button>
         </form>

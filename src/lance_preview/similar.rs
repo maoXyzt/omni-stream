@@ -37,6 +37,11 @@ pub(super) fn dimensions(name: &str, ty: &DataType) -> Option<i32> {
   }
 }
 
+fn squared_norm(values: &Float32Array) -> f32 {
+  // PrimitiveArray::slice already slices the ScalarBuffer returned by values().
+  values.values().iter().map(|v| v * v).sum()
+}
+
 fn invalid() -> AppError {
   AppError::Unsupported("invalid Lance similarity query or reference vector".into())
 }
@@ -82,7 +87,7 @@ pub(super) async fn search(
     .as_any()
     .downcast_ref::<Float32Array>()
     .ok_or_else(invalid)?;
-  let norm = values.values().iter().map(|v| v * v).sum::<f32>();
+  let norm = squared_norm(values);
   if values.null_count() != 0
     || !norm.is_finite()
     || (matches!(query.metric, Metric::Cosine) && norm == 0.0)
@@ -146,6 +151,12 @@ mod tests {
   use crate::storage::local::LocalFsBackend;
   use arrow_array::{Int32Array, RecordBatch, RecordBatchIterator, types::Float32Type};
   use std::sync::Arc;
+
+  #[test]
+  fn norm_only_reads_the_selected_vector() {
+    let values = Float32Array::from(vec![f32::NAN, 3.0, 4.0, f32::INFINITY]);
+    assert_eq!(squared_norm(&values.slice(1, 2)), 25.0);
+  }
 
   #[tokio::test]
   async fn ranks_projected_vectors_after_filter_and_excludes_reference() {
