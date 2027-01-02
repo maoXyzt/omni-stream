@@ -1,0 +1,107 @@
+import { useRef, useState } from 'react'
+import { Pin } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { fit } from '@/lib/compare-viewport'
+import type { Comparison, ImagePosition } from '@/lib/dataset-viewer'
+import { gridOptions, gridPng, matrix, type Cell, type GridOptions } from '@/lib/experiment-grid'
+import { resolveImage } from '@/lib/image-setup'
+import { SetupImage, type CardImageSettings } from './CardImages'
+import { ImageCompare } from './ImageCompare'
+
+export function ExperimentGrid({ rows, names, start, images, raw, update }: {
+  rows: Record<string, unknown>[]
+  names: string[]
+  start: number
+  images: CardImageSettings
+  raw: string
+  update: (value: string | null) => void
+}) {
+  const options = gridOptions(raw, names, images.fields)
+  const { table, columns, labels, page } = matrix(rows, start, images.fields, options)
+  const [pin, setPin] = useState('')
+  const [reference, setReference] = useState<Cell>()
+  const [pair, setPair] = useState<{ first: ImagePosition, comparison: Comparison }>()
+  const grid = useRef<HTMLTableElement>(null)
+  const items = Array.from(table.values()).flatMap(line => [...line.values()].flat())
+  const change = (patch: Partial<GridOptions>) => {
+    const next = { ...options, page: 0, ...patch }
+    update(JSON.stringify([next.row, next.column, next.image, next.group, next.page]))
+  }
+  function select(label: string, key: 'row' | 'column' | 'image' | 'group', empty?: string) {
+    return <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">{label}
+      <select className="h-8 min-w-0 rounded-md border bg-background px-2 text-foreground" value={options[key]}
+        onChange={e => change({ [key]: e.target.value })}>
+        {empty && <option value="">{empty}</option>}
+        {(key === 'image' ? images.fields : names).filter(Boolean).map(name => <option key={name} value={name}>{name}</option>)}
+      </select>
+    </label>
+  }
+  function choose(item: Cell) {
+    if (!reference || reference.field === item.field) setReference(reference ? undefined : item)
+    else setPair({ first: reference, comparison: { second: item, mode: 'split', divider: 50, showB: false } })
+  }
+  const lines = [...table.keys()].sort((a, b) => Number(b === pin) - Number(a === pin))
+  return <Dialog open onOpenChange={open => { if (!open) update(null) }}>
+    <DialogContent className="flex h-[92dvh] flex-col gap-2 sm:max-w-[95vw]" onEscapeKeyDown={e => {
+      if (pair) { e.preventDefault(); setPair(undefined) }
+    }}>
+      <DialogTitle>Experiment grid</DialogTitle>
+      <DialogDescription>Current page · {rows.length} records · First image per field. Select two images to compare.</DialogDescription>
+      {pair ? <>
+        <Button className="self-start" variant="outline" size="sm" onClick={() => setPair(undefined)}>Back to grid</Button>
+        <ImageCompare ready items={items} first={pair.first} comparison={pair.comparison} initialView={fit}
+          saveView={() => {}} immersive={false}
+          fileSource={item => resolveImage(images.baseFor((item as Cell).source), item.path)}
+          change={(first, comparison) => setPair(comparison ? { first, comparison } : undefined)} />
+      </> : <>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {select('Rows', 'row', 'Record number')}
+          {select('Columns', 'column', 'Image fields')}
+          {options.column && select('Image', 'image')}
+          {select('Group by', 'group', 'All records')}
+        </div>
+        <div className="flex flex-wrap items-center gap-1 text-xs">
+          {options.group && <>
+            <Button size="xs" variant="outline" disabled={!page} onClick={() => change({ page: page - 1 })}>Previous</Button>
+            <span className="max-w-48 truncate" title={labels[page]}>{page + 1}/{labels.length} · {labels[page]}</span>
+            <Button size="xs" variant="outline" disabled={page + 1 >= labels.length} onClick={() => change({ page: page + 1 })}>Next</Button>
+          </>}
+          {reference && <Button size="xs" variant="secondary" className="max-w-52" onClick={() => setReference(undefined)}>
+            <span className="truncate">A · {reference.field} ×</span>
+          </Button>}
+          <Button className="ml-auto" size="sm" variant="outline" disabled={!items.length} onClick={() => {
+            try { if (grid.current) gridPng(grid.current) }
+            catch (e) { toast.error(e instanceof Error ? e.message : 'Cannot export grid') }
+          }}>Export PNG</Button>
+        </div>
+        <div className="min-h-0 overflow-auto rounded-lg border">
+          <table ref={grid} className="w-full border-separate border-spacing-0 text-xs">
+            <thead className="sticky top-0 z-20 bg-muted"><tr>
+              <th title={options.row || 'Record'} className="h-9 px-2">{options.row || 'Record'}</th>
+              {columns.map(x => <th key={x} title={x} className="h-9 min-w-40 max-w-64 truncate px-2">{x}</th>)}
+            </tr></thead>
+            <tbody>{lines.map(y => <tr key={y} className={y === pin ? 'sticky top-9 z-10 bg-muted' : 'bg-popover'}>
+              <th title={y} className="sticky left-0 z-10 max-w-40 bg-inherit p-1">
+                <Button size="xs" className="max-w-full" variant={pin === y ? 'secondary' : 'ghost'} aria-pressed={y === pin}
+                  onClick={() => setPin(pin === y ? '' : y)}><Pin /><span className="truncate">{y}</span></Button>
+              </th>
+              {columns.map(x => <td key={x} className="border-l border-t p-1 text-center">
+                {table.get(y)?.get(x)?.map(item => {
+                  const base = images.baseFor(item.source)
+                  return <div data-grid-tile key={item.field} className="mx-auto max-w-64 [--tile-height:10rem]">
+                    <SetupImage framed resolution={resolveImage(base, item.path)} storage={base.ok ? base.target.name : ''}
+                      onOpen={() => choose(item)} />
+                    <Button variant={reference?.field === item.field ? 'secondary' : 'ghost'} size="xs" className="max-w-full"
+                      onClick={() => choose(item)}><span className="truncate">{item.field}</span></Button>
+                  </div>
+                }) ?? '—'}
+              </td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </>}
+    </DialogContent>
+  </Dialog>
+}

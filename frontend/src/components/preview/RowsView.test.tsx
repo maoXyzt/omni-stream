@@ -144,3 +144,18 @@ it('opens a shared projected page and fetches just the selected full record for 
   expect(readRows).toHaveBeenLastCalledWith(1, 2)
   expect(document.body.querySelector('[role=dialog] pre')?.textContent).toContain('mask.svg')
 })
+
+it('opens a shared experiment grid and compares images from different records', async () => {
+  roster.ready = true
+  await render(new URLSearchParams({
+    matrix: '[]', images: JSON.stringify({ v: 1, storage: 'local', root: '', fields: ['source', 'mask'] }),
+  }))
+  const tiles = document.querySelectorAll('[data-grid-tile]')
+  expect(tiles.length).toBe(4)
+  for (const n of [0, 3]) {
+    await act(async () => tiles[n].querySelector<HTMLButtonElement>('button[aria-label="Open image at full size"]')!.click())
+  }
+  const comparison = document.querySelector('[aria-label="Image comparison"]')!
+  expect(comparison.querySelector('select[aria-label="Image A"]')?.getAttribute('title')).toContain('#1')
+  expect(comparison.querySelector('select[aria-label="Image B"]')?.getAttribute('title')).toContain('#2')
+})
