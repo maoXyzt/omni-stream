@@ -46,7 +46,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { FileDetailsDialog } from '@/components/FileDetailsDialog'
 import { useFavorites } from '@/hooks/use-favorites'
-import { useStorages } from '@/hooks/use-storage'
+import { lanceRoute } from '@/lib/lance-source'
+import { useServerInfo, useStorages } from '@/hooks/use-storage'
 import { absolutePathOf, basenameOf } from '@/lib/path'
 import type { FileEntry } from '@/types/storage'
 
@@ -68,6 +69,7 @@ export function EntryContextMenu({
   const tr = useTr()
   const name = basenameOf(entry.key)
   // Cached forever (see useStorages) — cheap to read from any tile / row.
+  const lance = useServerInfo().data?.lance_enabled && /\.lance\/?$/i.test(entry.key)
   const { data: storagesData } = useStorages()
   const storage = storagesData?.storages.find((s) => s.name === storageName)
   const absPath = storage ? absolutePathOf(storage, entry.key) : null
@@ -199,7 +201,12 @@ export function EntryContextMenu({
       <ContextMenu>
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
         <ContextMenuContent>
-          {entry.is_dir && storageName && (
+          {lance && storageName && (
+            <ContextMenuItem asChild>
+              <Link to={lanceRoute(storageName, entry.key)}><FolderTree /> {tr("Browse as cards")}</Link>
+            </ContextMenuItem>
+          )}
+          {entry.is_dir && storageName && !lance && (
             <ContextMenuItem asChild>
               <Link to={datasetRoute(storageName, entry.key)}>
                 <FolderTree /> {tr("Open as dataset")}

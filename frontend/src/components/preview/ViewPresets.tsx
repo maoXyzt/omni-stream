@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { useViewPresets } from '@/hooks/use-view-presets'
 import { applyView, assignFolder, folderKey, matchView, snapshotOf, type Snapshot } from '@/lib/view-presets'
-import { defaultView } from '@/lib/card-view'
+import { defaultView, hasCardSettings } from '@/lib/card-view'
 import { imageLocations, imageSummary } from '@/lib/image-setup'
 import type { StorageDescriptor } from '@/types/storage'
 
@@ -54,7 +54,7 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
   const equal = (v: typeof views[number]) => JSON.stringify(v.snapshot) === JSON.stringify(current)
   // RowsContent keys this component by file. Bind a matching explicit URL once,
   // so later edits keep their baseline and reset cannot select a different view.
-  const [applied, setApplied] = useState(() => params.size ? views.find(equal)?.name ?? null : null)
+  const [applied, setApplied] = useState(() => hasCardSettings(params) ? views.find(equal)?.name ?? null : null)
   const active = views.find(v => v.name === applied)
   const modified = active && !equal(active)
   const matches = useMemo(() => views.map(view => {
@@ -77,14 +77,15 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
   useEffect(() => {
     // Opening an explicit link (including a page or row link) always wins.
     // Clearing the last control later must not re-apply the folder default.
-    if (params.toString()) {
+    if (hasCardSettings(params)) {
       phase.current = 'editing'
       return
     }
     if (!ready || phase.current === 'applying') return
     const auto = phase.current === 'opening' && assigned && !assigned.problem ? assigned.view : null
     phase.current = 'applying'
-    const next = new URLSearchParams({ layout: 'list' })
+    const next = new URLSearchParams(params)
+    next.set('layout', 'list')
     setParams(auto ? applyView(next, auto.snapshot) : next, { replace: true })
     if (auto) setApplied(auto.name)
     if (auto) toast.success(translate('Applied folder view “{0}”', auto.name))

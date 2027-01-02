@@ -20,6 +20,8 @@ import { isMultiBucketS3 } from '@/lib/storage-display'
 import { datasetPrefix } from '@/lib/route-path'
 import { folderLink } from '@/lib/image-inspection'
 import { withImageSetup, MAX_IMAGE_FIELDS } from '@/lib/image-setup'
+import { hasCardSettings } from '@/lib/card-view'
+import { lanceSource } from '@/lib/lance-source'
 import { loadRowsSource } from '@/lib/rows-source'
 
 export function RowsPage({ folder = false }: { folder?: boolean }) {
@@ -29,14 +31,17 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
   const params = useParams()
   // ViewPresets writes the resolved folder view (or explicit list layout)
   // to the URL. Until then a bare link could resolve differently elsewhere.
-  const [search] = useSearchParams()
-  const canCopy = !!search.toString()
+  const [search, setSearch] = useSearchParams()
   const storageName = params.storage ?? ''
   // React Router's catch-all `*` is unescaped. Strip leading slashes so the
   // first segment is the file's top-level directory, not an empty string.
   const path = (params['*'] ?? '').replace(/^\/+/, '')
 
-  const fileKey = folder ? datasetPrefix(path) : path
+  const lance = !folder && /\.lance\/?$/i.test(path)
+  const dataset = lance && path.endsWith('/')
+  const version = lance ? search.get('version') : null
+  const fileKey = folder ? datasetPrefix(path) : dataset ? path.slice(0, -1) : path
+  const canCopy = hasCardSettings(search) && (!dataset || !!version)
   const storagesQuery = useStorages()
   const storage = storagesQuery.data?.storages.find(s => s.name === storageName)
   const folderRoot = folder && !fileKey
@@ -44,12 +49,19 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
   const src = proxyUrl(fileKey, storageName || undefined)
 
   const sourceQuery = useQuery({
-    queryKey: [folder ? 'folder-source' : 'rows-source', storageName, fileKey] as const,
-    queryFn: folder ? ({ signal }) => folderSource(fileKey, storageName, signal) : () => loadRowsSource(src, fileKey),
+    queryKey: lance ? ['lance-source', storageName, path, version] : [folder ? 'folder-source' : 'rows-source', storageName, fileKey] as const,
+    queryFn: lance ? async ({ signal }) => {
+      const source = await lanceSource(path, storageName, version, signal)
+      if (version === null && source.lance?.version && !signal.aborted) {
+        queryClient.setQueryData(['lance-source', storageName, path, String(source.lance.version)], source)
+      }
+      return source
+    } : folder ? ({ signal }) => folderSource(fileKey, storageName, signal) : () => loadRowsSource(src, fileKey),
     enabled: !!fileKey || (folderRoot && !!storage && !bucketList),
-    staleTime: 60_000,
-    refetchOnWindowFocus: folder ? false : undefined,
-    retry: folder ? false : 1,
+    staleTime: lance && !version ? 0 : 60_000,
+    gcTime: lance && !version ? 0 : undefined,
+    refetchOnWindowFocus: folder || lance ? false : undefined,
+    retry: folder || lance ? false : 1,
   })
 
   // Validate storage exists in the user's roster — typo'd / removed storage
@@ -84,6 +96,12 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
     )
   }
 
+  const info = sourceQuery.data?.lance
+  if (dataset && version === null && info?.version && !sourceQuery.isFetching) {
+    const pinned = new URLSearchParams(search)
+    pinned.set('version', String(info.version))
+    return <Navigate replace to={{ search: pinned.toString() }} />
+  }
   const listing = sourceQuery.data?.folder
   if (listing && !search.toString()) {
     const preset = withImageSetup(new URLSearchParams({ layout: 'list' }), {
@@ -138,6 +156,20 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
         tabIndex={-1}
         className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2 sm:px-5"
       >
+        {lance && <div className="flex flex-wrap items-center gap-x-3 pb-1 text-xs text-muted-foreground">
+          <span className="max-w-full truncate font-medium text-foreground">
+            {dataset ? 'Lance' + (version ? ' · v' + version : '') : 'Lance · ' + tr("Physical rows · May include deleted records")}
+          </span>
+          {version !== null && <button className="cursor-pointer underline underline-offset-2" onClick={() => {
+            const next = new URLSearchParams(search)
+            next.delete('version')
+            setSearch(next)
+          }}>{tr("Open latest version")}</button>}
+          {!!info?.omitted.length && <details className="min-w-0">
+            <summary className="cursor-pointer">{tr("Not available in cards or Raw JSON ({0})", info.omitted.length)}</summary>
+            <p className="max-h-20 overflow-auto break-all">{info.omitted.join(' / ')}</p>
+          </details>}
+        </div>}
         {listing && <p className="pb-2 text-xs text-muted-foreground">
           {tr("Matched by file stem · Current folder and immediate subfolders.")}
           {listing.partial && <strong className="ml-1 text-amber-700 dark:text-amber-400">{tr("Partial scan (up to 8 subfolders, 2 pages per folder). Unmatched files may be outside this range.")}</strong>}
@@ -182,8 +214,10 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
               <Skeleton key={i} className="h-32 w-full rounded-md" />
             ))}
           </div>
+        ) : info && !sourceQuery.data.columns.length ? (
+          <p>{tr("No previewable fields")}</p>
         ) : (
-          <RowsView
+          <RowsView key={info?.snapshot}
             fileKey={fileKey}
             source={sourceQuery.data}
             storage={storageName || undefined}

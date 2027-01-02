@@ -42,6 +42,7 @@ it.each(['set.lance/', 'part.lance'])('opens %s on Schema without requesting row
   }))
   query.mockReturnValue({ data: { total: 20, columns } })
   const html = preview(fileKey, '/sample')
+  expect(html).toContain('href="/r/local/' + fileKey + '"')
   expect(html).toContain('Int64')
   expect(html).toContain('Select all previewable columns')
   expect(html).toContain('Preview Unnamed column #7 (2)')
@@ -53,6 +54,7 @@ it.each(['set.lance/', 'part.lance'])('keeps Data accessible for %s with only om
   const columns = [{ id: 0, name: 'payload', type: 'Binary', nullable: true, omitted: true }]
   query.mockReturnValue({ data: { total: 12, columns } })
   const html = preview(fileKey, '/sample')
+  expect(html).not.toContain('Browse as cards')
   const dataTab = html.match(/<button[^>]*>Data<\/button>/)?.[0]
   expect(dataTab).toBeDefined()
   expect(dataTab).not.toContain(' disabled=')
