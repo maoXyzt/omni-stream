@@ -294,10 +294,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
       );
     }
     Ok(Reply::Failed(raw)) => {
-      // Match the engine diagnostic, never arbitrary text in a filename or a data value.
-      if reader == Reader::Json
-        && raw.starts_with("Invalid Input Error: JSON transform error in file")
-      {
+      if reader == Reader::Json && super::diag::is_json_transform_error(&raw) {
         sql_state.jobs.fail_with_scan_retry(&job_id, raw);
         return;
       }
