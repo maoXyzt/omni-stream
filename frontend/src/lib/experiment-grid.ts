@@ -1,3 +1,4 @@
+import { downloadBlob } from './file-export'
 import { fieldValue } from './nested-fields'
 import { imagePaths } from './image-setup'
 
@@ -18,12 +19,18 @@ export function gridOptions(raw: string, names: string[], images: string[]): Gri
 }
 
 type Row = Record<string, unknown>
+export function scalarAxes(rows: Row[], names: string[]) {
+  return names.filter(name => name && rows.every(row => {
+    const value = fieldValue(row, name, 1)
+    return value == null || ['string', 'number', 'boolean', 'bigint'].includes(typeof value)
+  }))
+}
+
 function axis(row: Row, key: string) {
   const value = fieldValue(row, key)
   if (value === undefined) return '(missing)'
   if (value === null) return 'null'
   if (typeof value === 'bigint') return String(value) + 'n'
-  if (typeof value === 'object') return '(complex)'
   return JSON.stringify(value)
 }
 
@@ -65,6 +72,7 @@ export function gridPng(table: HTMLTableElement) {
   ctx.fillStyle = '#20252b'
   ctx.font = '13px sans-serif'
   ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
   Array.from(table.rows).forEach((row, y) => Array.from(row.cells).forEach((cell, x) => {
     const cx = (x + 0.5) * size
     const cy = (y + 0.5) * size
@@ -82,12 +90,15 @@ export function gridPng(table: HTMLTableElement) {
     const h = img.naturalHeight * scale
     ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h)
   }))
-  canvas.toBlob(blob => {
-    if (!blob) return
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = 'experiment.png'
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  return new Promise<void>((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (!blob) return reject(new Error('Unable to encode the grid as PNG.'))
+      try {
+        downloadBlob(blob, 'experiment.png')
+        resolve()
+      } catch (error) {
+        reject(error)
+      }
+    })
   })
 }

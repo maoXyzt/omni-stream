@@ -159,3 +159,19 @@ it('opens a shared experiment grid and compares images from different records', 
   expect(comparison.querySelector('select[aria-label="Image A"]')?.getAttribute('title')).toContain('#1')
   expect(comparison.querySelector('select[aria-label="Image B"]')?.getAttribute('title')).toContain('#2')
 })
+
+it('keeps the grid controls mounted across URL updates', async () => {
+  roster.ready = true
+  await render(new URLSearchParams({
+    matrix: '[]', images: JSON.stringify({ v: 1, storage: 'local', root: '', fields: ['source', 'mask'] }),
+  }))
+  const axis = document.querySelector<HTMLSelectElement>('[role=dialog] select')!
+  await act(async () => {
+    axis.focus()
+    axis.value = 'source'
+    axis.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(document.activeElement).toBe(axis)
+  expect(axis.isConnected).toBe(true)
+  expect(axis.value).toBe('source')
+})

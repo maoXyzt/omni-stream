@@ -72,11 +72,13 @@ export function manifest(storage: string, entries: FileEntry[]) {
 }
 
 export function downloadManifest(storage: string, entries: FileEntry[]) {
+  downloadBlob(new Blob([manifest(storage, entries)], { type: 'text/csv;charset=utf-8' }), 'files.csv')
+}
+
+export function downloadBlob(blob: Blob, name: string) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(
-    new Blob([manifest(storage, entries)], { type: 'text/csv;charset=utf-8' }),
-  )
-  a.download = 'files.csv'
+  a.href = URL.createObjectURL(blob)
+  a.download = name
   document.body.append(a)
   try {
     a.click()

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { gridOptions, matrix } from './experiment-grid'
+import { gridOptions, matrix, scalarAxes } from './experiment-grid'
 
 const fields = ['image', 'result']
 const names = ['model', 'steps', 'prompt']
@@ -24,4 +24,10 @@ it('keeps repeated cells, typed axis labels and isolated groups', () => {
   expect(grid.table.get('"A"')?.get('20')?.map(i => i.path)).toEqual(['a', 'b'])
   expect(grid.labels).toEqual(['"x"', '"y"'])
   expect(matrix(rows, 1, fields, { ...options, page: 9 }).columns).toEqual(['40'])
+})
+
+it('omits composite axes from controls and restores safe defaults for old links', () => {
+  const axes = scalarAxes([{ model: ['A'], step: 1 }, { model: ['B'], step: null, info: {} }], ['model', 'step', 'info'])
+  expect(axes).toEqual(['step'])
+  expect(gridOptions('["model","step","image","info",0]', axes, fields)).toMatchObject({ row: '', column: 'step', group: '' })
 })

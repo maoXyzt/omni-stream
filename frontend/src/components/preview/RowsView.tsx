@@ -636,7 +636,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       </div>
 
       {grid !== null && images && !viewing && pageSettled && rows.length > 0 &&
-        <ExperimentGrid key={JSON.stringify([grid, pageStart])} raw={grid} update={updateGrid}
+        <ExperimentGrid key={JSON.stringify([pageStart, rawImages])} raw={grid} update={updateGrid}
           images={images} start={pageStart} rows={rows} names={[...fieldNames, ...nested]} />}
       {viewing && rowNumber && (
         <DatasetViewer number={rowNumber} total={totalRows} row={waitingForStorage ? undefined : projection ? fullRecord.data : activeRow} focus={focus}

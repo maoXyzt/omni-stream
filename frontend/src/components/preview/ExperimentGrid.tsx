@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { fit } from '@/lib/compare-viewport'
 import type { Comparison, ImagePosition } from '@/lib/dataset-viewer'
-import { gridOptions, gridPng, matrix, type Cell, type GridOptions } from '@/lib/experiment-grid'
+import { gridOptions, gridPng, matrix, scalarAxes, type Cell, type GridOptions } from '@/lib/experiment-grid'
 import { resolveImage } from '@/lib/image-setup'
 import { SetupImage, type CardImageSettings } from './CardImages'
 import { ImageCompare } from './ImageCompare'
@@ -18,7 +18,8 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
   raw: string
   update: (value: string | null) => void
 }) {
-  const options = gridOptions(raw, names, images.fields)
+  const axes = scalarAxes(rows, names)
+  const options = gridOptions(raw, axes, images.fields)
   const { table, columns, labels, page } = matrix(rows, start, images.fields, options)
   const [pin, setPin] = useState('')
   const [reference, setReference] = useState<Cell>()
@@ -26,6 +27,9 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
   const grid = useRef<HTMLTableElement>(null)
   const items = Array.from(table.values()).flatMap(line => [...line.values()].flat())
   const change = (patch: Partial<GridOptions>) => {
+    setReference(undefined)
+    setPair(undefined)
+    if ('row' in patch) setPin('')
     const next = { ...options, page: 0, ...patch }
     update(JSON.stringify([next.row, next.column, next.image, next.group, next.page]))
   }
@@ -34,7 +38,7 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
       <select className="h-8 min-w-0 rounded-md border bg-background px-2 text-foreground" value={options[key]}
         onChange={e => change({ [key]: e.target.value })}>
         {empty && <option value="">{empty}</option>}
-        {(key === 'image' ? images.fields : names).filter(Boolean).map(name => <option key={name} value={name}>{name}</option>)}
+        {(key === 'image' ? images.fields : axes).filter(Boolean).map(name => <option key={name} value={name}>{name}</option>)}
       </select>
     </label>
   }
@@ -71,8 +75,8 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
           {reference && <Button size="xs" variant="secondary" className="max-w-52" onClick={() => setReference(undefined)}>
             <span className="truncate">A · {reference.field} ×</span>
           </Button>}
-          <Button className="ml-auto" size="sm" variant="outline" disabled={!items.length} onClick={() => {
-            try { if (grid.current) gridPng(grid.current) }
+          <Button className="ml-auto" size="sm" variant="outline" disabled={!items.length} onClick={async () => {
+            try { if (grid.current) await gridPng(grid.current) }
             catch (e) { toast.error(e instanceof Error ? e.message : 'Cannot export grid') }
           }}>Export PNG</Button>
         </div>
