@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+### 数据集预览与转换
+
+- 在 **Fields → Schema** 搜索字段，查看当前页前 100 条记录的非空值、缺失值、类型分布和示例。选好字段后可直接应用并分享。([#124](https://github.com/maoXyzt/omni-stream/pull/124))
+- JSONL 或 NDJSON 转 Parquet 时，如果后续记录的字段或类型与抽样结果不符，可点 **Retry with full scan** 重新推断。全量推断可能多读一遍源文件，在 S3 上会增加流量和耗时。([#125](https://github.com/maoXyzt/omni-stream/pull/125))
+
+### 图片实验与对比
+
+- 右键目录选择 **Open as dataset**，按文件名配对原图、输出图、蒙版和附件，无需生成清单。扫描范围为当前目录及最多 8 个直接子目录，每个目录最多 2 页。([#126](https://github.com/maoXyzt/omni-stream/pull/126))
+- 用 **Experiment grid** 按模型、参数或提示词分组对比当前页图片，固定参考行、分享矩阵或导出 PNG。矩阵会区分非有限数值与空值，打开时暂停下一页预取。([#127](https://github.com/maoXyzt/omni-stream/pull/127))
+- 在 **Compare → Blind test** 对当前页的两组图片随机安排左右位置，按需查看提示词，完成后导出 CSV。链接保留随机种子，评分只保存在本机。([#128](https://github.com/maoXyzt/omni-stream/pull/128))
+- 用 **Difference → Heatmap** 查看变化像素比例及蒙版内外统计，或用 **Mask → Inspect mask** 查看覆盖率和轮廓。标有 **Sampled** 的结果为缩小后的估算。([#129](https://github.com/maoXyzt/omni-stream/pull/129))
+- 画廊跨页保留区域蒙版，半透明像素恰好达到阈值时不计为变化。盲测图片和区域蒙版加载失败时可原地重试。([#130](https://github.com/maoXyzt/omni-stream/pull/130))
+
+### 升级提示
+
+- 内嵌 DuckDB 升级至 2.0.1，仍支持旧 SQL 草稿的 `x -> x + 1` 写法。旧版扩展缓存无法复用。首次访问 S3 时需下载匹配版本的 `httpfs`，使用 AWS profile 时还需 `aws`。离线部署请提前用服务账号安装对应平台和版本的扩展。([#123](https://github.com/maoXyzt/omni-stream/pull/123))
+
 ## [0.23.0] - 2027-01-01
 
 ### 卡片视图模板
