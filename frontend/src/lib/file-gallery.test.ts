@@ -68,12 +68,16 @@ it('preserves difference mode in both card and directory viewers', () => {
   ).toEqual(pair)
 })
 
-it('restores a region mask only from listed gallery images', () => {
+it('restores a region mask across pages without accepting paths', () => {
   const pair: Comparison = {
     mode: 'difference', second: { field: 'b.png', index: 1 }, divider: 50, showB: false,
     analysis: { threshold: 40, inverse: false, outline: false, region: { field: 'mask.png', index: 1 } },
   }
   const params = galleryParams(new URLSearchParams(), 'a.png', 'b.png', pair)
-  expect(readPair(params, 'a.png', ['mask.png'])).toEqual(pair)
-  expect(readPair(params, 'a.png', ['other.png'])?.analysis?.region).toBeUndefined()
+  expect(readPair(params, 'a.png')).toEqual(pair)
+  expect(readPair(params, 'other.png')).toEqual(pair)
+  for (const field of ['../mask.png', '/mask.png', 'bad.txt', 'https://example.org/mask.png']) {
+    params.set('pixels', JSON.stringify([40, false, false, field, 1]))
+    expect(readPair(params, 'other.png')?.analysis?.region).toBeUndefined()
+  }
 })

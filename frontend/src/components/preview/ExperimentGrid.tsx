@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Pin } from 'lucide-react'
+import { Loader2, Pin } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -18,6 +18,7 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
   raw: string
   update: (value: string | null) => void
 }) {
+  const [exporting, setExporting] = useState(false)
   const axes = scalarAxes(rows, names)
   const options = gridOptions(raw, axes, images.fields)
   const { table, columns, labels, page } = matrix(rows, start, images.fields, options)
@@ -75,10 +76,12 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
           {reference && <Button size="xs" variant="secondary" className="max-w-52" onClick={() => setReference(undefined)}>
             <span className="truncate">A · {reference.field} ×</span>
           </Button>}
-          <Button className="ml-auto" size="sm" variant="outline" disabled={!items.length} onClick={async () => {
+          <Button className="ml-auto" size="sm" variant="outline" disabled={exporting || !items.length} onClick={async () => {
+            setExporting(true)
             try { if (grid.current) await gridPng(grid.current) }
             catch (e) { toast.error(e instanceof Error ? e.message : 'Cannot export grid') }
-          }}>Export PNG</Button>
+            finally { setExporting(false) }
+          }}>{exporting && <Loader2 className="animate-spin" />}Export PNG</Button>
         </div>
         <div className="min-h-0 overflow-auto rounded-lg border">
           <table ref={grid} className="w-full border-separate border-spacing-0 text-xs">

@@ -13,7 +13,7 @@ export function galleryFiles(entries: FileEntry[]) {
   return entries.filter((e) => !e.is_dir && galleryName(basenameOf(e.key)))
 }
 
-export function readPair(params: URLSearchParams, first: string, names: string[] = []): Comparison | undefined {
+export function readPair(params: URLSearchParams, first: string): Comparison | undefined {
   const name = galleryName(params.get('against'))
   if (!first || !name || first === name) return
   const mode = params.get('blend')
@@ -21,7 +21,7 @@ export function readPair(params: URLSearchParams, first: string, names: string[]
   const opacity = params.get('alpha')
   const color = params.get('tint')
   return {
-    ...readAnalysis(params, names),
+    ...readAnalysis(params, (field, index) => index === 1 && !!galleryName(field)),
     second: { field: name, index: 1 },
     mode:
       mode === 'toggle' ||

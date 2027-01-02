@@ -56,6 +56,8 @@ export function PixelAnalysis({ stage, transform, options, maskOnly, regionUrl, 
 }) {
   const cache = useRef<PixelCache | null>(null)
   const output = useRef<HTMLCanvasElement>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
   const [message, setMessage] = useState('Analyzing…')
   const [region, setRegion] = useState<HTMLImageElement | null>(null)
   const { threshold, outline, inverse } = options
@@ -79,12 +81,17 @@ export function PixelAnalysis({ stage, transform, options, maskOnly, regionUrl, 
   }, [stage, region, needsRegion, maskOnly, threshold, inverse, outline, color, opacity])
 
   return <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-    {needsRegion && regionUrl && <img hidden src={regionUrl} alt="" onLoad={e => setRegion(e.currentTarget)}
-      onError={() => setMessage('Mask failed to load. Choose another mask or clear it.')} />}
+    {needsRegion && regionUrl && <img key={attempt} hidden src={regionUrl} alt="" onLoad={e => setRegion(e.currentTarget)}
+      onError={() => setFailed(true)} />}
     <canvas hidden ref={output} aria-label={maskOnly ? 'Mask overlay' : 'Difference heatmap'}
       className="absolute inset-0 size-full bg-black object-contain" style={{ transform }} />
     <span role="status" className="absolute inset-x-2 bottom-2 mx-auto w-fit rounded-md bg-black/85 px-2 py-1 text-center text-xs text-white tabular-nums">
-      {needsRegion && !regionUrl ? 'Selected mask unavailable in this record.' : message}
+      {needsRegion && !regionUrl ? 'Selected mask unavailable in this record.' : failed ? <>
+        Mask failed to load. <button type="button" className="pointer-events-auto underline" onClick={() => {
+          setFailed(false)
+          setAttempt(n => n + 1)
+        }}>Retry</button>
+      </> : message}
     </span>
   </div>
 }
