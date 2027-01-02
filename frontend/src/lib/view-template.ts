@@ -1,3 +1,4 @@
+import { UiError } from '@/i18n'
 import type { CardSize, Layout } from './card-view'
 import type { Snapshot } from './view-presets'
 
@@ -30,25 +31,25 @@ export function templateFields(t: ViewTemplate) {
 
 // The same allowlist applies to local files and the public catalog.
 export function parseTemplate(text: string): ViewTemplate {
-  if (new TextEncoder().encode(text).length > templateLimit) throw new Error('Template exceeds 32 KiB.')
+  if (new TextEncoder().encode(text).length > templateLimit) throw new UiError('Template exceeds 32 KiB.')
   const t: ViewTemplate = JSON.parse(text)
   if (!t || !label(t.name, 80) || Object.keys(t).some(k =>
     !['name', 'description', 'layout', 'size', 'images', 'fields', 'pins', 'aliases'].includes(k))) {
-    throw new Error('Expected a named template with only supported view settings.')
+    throw new UiError('Expected a named template with only supported view settings.')
   }
   if ((t.description !== undefined && !label(t.description, 240)) ||
     (t.layout !== undefined && !['list', 'grid', 'compact', 'conversation'].includes(t.layout)) ||
     (t.size !== undefined && !['s', 'm', 'l'].includes(t.size)) ||
     (t.images !== undefined && !names(t.images, 32)) ||
     (t.fields !== undefined && !names(t.fields, 64)) ||
-    (t.pins !== undefined && !names(t.pins, 3))) throw new Error('Check layout, size and field lists.')
+    (t.pins !== undefined && !names(t.pins, 3))) throw new UiError('Check layout, size and field lists.')
   if (t.fields?.length === 0 && !t.images?.length && t.layout !== 'conversation') {
-    throw new Error('Choose at least one display or image field, or omit fields for automatic selection.')
+    throw new UiError('Choose at least one display or image field, or omit fields for automatic selection.')
   }
   const fields = templateFields(t)
   if (t.aliases !== undefined && (!t.aliases || typeof t.aliases !== 'object' || Array.isArray(t.aliases) ||
     Object.entries(t.aliases).some(([key, values]) => !fields.includes(key) || !names(values, 12)))) {
-    throw new Error('Aliases must list alternative names for a field in the template.')
+    throw new UiError('Aliases must list alternative names for a field in the template.')
   }
   return t
 }
@@ -61,7 +62,7 @@ export function serializeTemplate(t: ViewTemplate) {
 }
 
 export function exportTemplate(view: Snapshot, name: string) {
-  if (view.rules.length) throw new Error('Use Copy link for advanced rules. Templates support standard card layouts only.')
+  if (view.rules.length) throw new UiError('Use Copy link for advanced rules. Templates support standard card layouts only.')
   return parseTemplate(JSON.stringify({
     name: name.trim(), layout: view.layout, size: view.size,
     images: view.images?.fields, fields: view.fields ?? undefined, pins: view.pins,

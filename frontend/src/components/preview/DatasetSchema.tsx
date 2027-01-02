@@ -65,8 +65,8 @@ export function DatasetSchema({ rows, failure, names, columns, selected, toggle 
   return (
     <section aria-label={tr("Dataset schema")} className="min-h-0 overflow-auto rounded-md border text-xs">
       <div className="sticky top-0 border-b bg-muted px-3 py-2 text-muted-foreground">
-        {tr("Non-null values · First")} {sample.length} {tr("records on this page")}
-        {fields.length > 100 && <div>{tr("Showing 100 of")} {fields.length} {tr("fields. Search to narrow results.")}</div>}
+        {tr('Non-null values · First {0} records on this page', sample.length)}
+        {fields.length > 100 && <div>{tr('Showing 100 of {0} fields. Search to narrow results.', fields.length)}</div>}
         {fields.length < names.length && <div>{tr("Arrays are summarized at the parent field.")}</div>}
       </div>
       {!fields.length && <p className="p-3">{tr("No matching fields")}</p>}

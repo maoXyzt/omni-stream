@@ -58,7 +58,7 @@ export function RowNavigator({ initial, source, total, current, pageStart, rows,
         <DialogTitle>{tr("Navigate records")}</DialogTitle>
         <DialogDescription>
           {total === null ? tr("Streaming file. Jumping forward reads intervening rows. Sampling is limited to this page.") :
-            total.toLocaleString() + ' ' + tr("records. Sampling covers the entire file.")}
+            tr('{0} records. Sampling covers the entire file.', total.toLocaleString())}
         </DialogDescription>
         <form className="flex flex-wrap items-end gap-2" onSubmit={e => {
           e.preventDefault()

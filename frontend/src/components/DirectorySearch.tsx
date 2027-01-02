@@ -210,7 +210,7 @@ function SearchPanel({
             >
               {[5, 20, 50].map((n) => (
                 <option key={n} value={n}>
-                  {tr("Up to")} {n} {tr("requests")}
+                  {tr('Up to {0} requests', n)}
                 </option>
               ))}
             </select>
@@ -222,7 +222,7 @@ function SearchPanel({
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          {tr("Stops at")} {maxEntries.toLocaleString()} {tr("entries or")} {maxHits} {tr("matches. Skips linked folders.")}
+          {tr('Stops at {0} entries or {1} matches. Skips linked folders.', maxEntries.toLocaleString(), maxHits)}
         </p>
         <div className="flex gap-2">
           <Button type="submit" disabled={invalid || busy} aria-busy={busy}>
@@ -240,8 +240,7 @@ function SearchPanel({
         </div>
       </form>
       <div role="status" className="text-xs break-words">
-        {uiLabel(tr, progress.status)}{progress.detail !== undefined && <> {progress.detail ?? tr("Please retry")}</>} · {progress.hits.length} {tr("matches ·")} {progress.scanned} {tr("scanned ·")}{' '}
-        {progress.requests} {tr("requests")}
+        {uiLabel(tr, progress.status)}{progress.detail !== undefined && <> {progress.detail ?? tr("Please retry")}</>} · {tr('{0} matches · {1} scanned · {2} requests', progress.hits.length, progress.scanned, progress.requests)}
       </div>
       {progress.hits.length > 0 && (
         <ul className="max-h-[42dvh] divide-y overflow-y-auto">

@@ -76,10 +76,10 @@ it.each([{ ids: [7] }, { ids: [7, 8] }, { ids: [8] }])('keeps unnamed and real c
 
   const { data } = await readPage(JSON.stringify(ids), unnamed)
   for (const { id, name } of columns) {
-    expect(data.columns).toContainEqual({ id, name: name || unnamed })
-    expect(data.rows[0][name || unnamed]).toBe(row[name])
+    expect(data.columns).toContainEqual({ id, name })
+    expect(data.rows[0][name]).toBe(row[name])
   }
-  expect(data.rows[1]).toEqual({})
+  expect(data.rows).toEqual([row, {}])
 })
 
 it('keeps the selected columns when shrinking the page', async () => {

@@ -52,7 +52,7 @@ function FilterBody({ source, file, storage, visit, applied, apply }: Props & {
   const [draft, setDraft] = useState<Condition>(applied ?? {
     field: columns[0].name, op: '$eq', value: '', start: 1, limit: 10000,
   })
-  const [error, setError] = useState('')
+  const [invalidType, setInvalidType] = useState<string | null>(null)
   const [page, setPage] = useState(0)
   const type = columns.find(c => c.name === draft.field)?.type
   const numeric = type !== 'STRING' && type !== 'BOOLEAN'
@@ -75,8 +75,8 @@ function FilterBody({ source, file, storage, visit, applied, apply }: Props & {
     <form className="flex flex-wrap items-center gap-1.5" onSubmit={event => {
       event.preventDefault()
       const next = parseFilter(JSON.stringify({ ...draft, seed: undefined }), columns, total)
-      if (!next) return setError(tr("Check the value for") + ' ' + type + ' ' + tr("and the scan range. Use true or false for boolean fields."))
-      setError('')
+      if (!next) return setInvalidType(type ?? '')
+      setInvalidType(null)
       setPage(0)
       apply(next)
     }}>
@@ -98,7 +98,7 @@ function FilterBody({ source, file, storage, visit, applied, apply }: Props & {
       <Button size="xs" disabled={query.isFetching}>{query.isFetching && <Loader2 className="animate-spin" />}{tr("Scan")}</Button>
       <Button size="xs" type="button" variant="ghost" onClick={() => apply(null)}>{tr("Clear")}</Button>
     </form>
-    {error && <p role="alert">{error}</p>}
+    {invalidType !== null && <p role="alert">{invalidType === '' ? tr('Select a supported field and check the scan range.') : tr('Check the value for {0} and the scan range. Use true or false for boolean fields.', invalidType)}</p>}
     {query.error && <p role="alert">{query.error.message} <Button size="xs" variant="outline" disabled={query.isFetching}
       onClick={() => void query.refetch()}>{tr("Retry")}</Button></p>}
     {data && applied ? <>

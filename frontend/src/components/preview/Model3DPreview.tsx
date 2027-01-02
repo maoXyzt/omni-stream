@@ -1,4 +1,4 @@
-import { useTr, translate } from '@/i18n'
+import { UiError, useTr, translate } from '@/i18n'
 import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
@@ -29,7 +29,7 @@ export function Model3DPreview({ fileKey, src, storage }: PreviewerProps) {
 
   const loadObject = useCallback(
     async (signal: AbortSignal) => {
-      if (!modelQuery.data) throw new Error(translate("The model bytes are not available."))
+      if (!modelQuery.data) throw new UiError("The model bytes are not available.")
       return parseModelObject(modelQuery.data, fileKey, signal)
     },
     [fileKey, modelQuery.data],

@@ -113,7 +113,7 @@ function FieldsDialog({ pageFailure, rows, preview, nested = [], view, onChange,
         <DialogTitle>{tr("Display fields")}</DialogTitle>
         <DialogDescription>
           {custom ? tr("Selected fields appear before your custom rules.") : tr("Choose fields for all pages. Drag or use the arrows to reorder.")}
-          {' '}{tr("Pin up to")} {MAX_PINNED_FIELDS} {tr("values in the header. Apply to update the link.")}
+          {' '}{tr('Pin up to {0} values in the header. Apply to update the link.', MAX_PINNED_FIELDS)}
         </DialogDescription>
       </DialogHeader>
       {!schema && (<div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">

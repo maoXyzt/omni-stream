@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { setLanguage } from '@/i18n'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
@@ -315,4 +316,24 @@ it('starts a blind test from the narrow viewer menu without losing the compariso
   const link = new URLSearchParams(container.querySelector('output')!.textContent!)
   expect(Number(link.get('blind'))).toBeGreaterThan(0)
   for (const [key, value] of params) expect(link.get(key)).toBe(value)
+})
+
+it('retranslates a broken link and missing storage without changing the shared configuration', async () => {
+  roster.ready = true
+  const params = new URLSearchParams({
+    images: JSON.stringify({ v: 1, storage: 'lost', root: '', fields: ['source'] }),
+    rows: 'bad',
+  })
+  await render(params)
+  const url = container.querySelector('output')!.textContent
+  expect(container.textContent).toContain('Choose an available storage.')
+  try {
+    act(() => setLanguage('zh-CN'))
+    expect(container.textContent).toContain('请选择可用的存储。')
+    expect(container.textContent).toContain('链接中的配置为空或已损坏。')
+    expect(container.textContent).not.toContain('Choose an available storage.')
+    expect(container.querySelector('output')!.textContent).toBe(url)
+  } finally {
+    act(() => setLanguage('auto'))
+  }
 })

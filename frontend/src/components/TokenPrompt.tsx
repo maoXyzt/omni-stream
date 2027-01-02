@@ -57,9 +57,8 @@ export function TokenPrompt({ onSubmit, onCancel }: Props) {
             {tr("Authentication required")}
           </DialogTitle>
           <DialogDescription>
-            {tr("This OmniStream instance is configured with")}{' '}
-            <code>auth.enabled = true</code>. {tr('Paste the bearer token from the server’s')} <code>config.toml</code> {tr("(or the value of")}{' '}
-            <code>OMNI_AUTH_TOKEN</code>).
+            {tr('Authentication is enabled. Paste the bearer token from the server’s {0} or the value of {1}.',
+              'config.toml', 'OMNI_AUTH_TOKEN')}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">

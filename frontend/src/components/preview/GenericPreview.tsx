@@ -48,9 +48,8 @@ export function GenericPreview({ fileKey, src, storage }: PreviewerProps) {
             {name}
           </h2>
           <p className="max-w-xl text-center text-sm text-muted-foreground">
-            {tr("No inline preview for this file type. Choose")}{' '}
-            <span className="text-foreground">{tr("Open in new tab")}</span> {tr("or")}{' '}
-            <span className="text-foreground">{tr("Download")}</span>{tr(", or view it as text if the bytes are decodable.")}
+            {tr('No inline preview for this file type. Choose {0} or {1}, or view it as text if the bytes are decodable.',
+              tr('Open in new tab'), tr('Download'))}
           </p>
           <Button variant="outline" size="sm" onClick={() => setAsText(true)}>
             <FileText className="size-4" />

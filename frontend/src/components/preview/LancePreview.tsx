@@ -148,12 +148,7 @@ export function LanceDataPage({ storage, fileKey, src, version, totalRows, colum
         },
         signal,
       })
-      if (!unnamed || !data.columns.some(c => !c.name)) return data
-      return {
-        ...data,
-        columns: data.columns.map(c => c.name ? c : { ...c, name: unnamed }),
-        rows: data.rows.map(row => '' in row ? { ...row, [unnamed]: row[''] } : row),
-      }
+      return data
     }),
     placeholderData: keepPreviousData,
     retry: false,
@@ -198,6 +193,7 @@ export function LanceDataPage({ storage, fileKey, src, version, totalRows, colum
         {navigation}
       </div>
       <DataTable
+        unnamed={unnamed}
         columns={data.columns}
         rows={data.rows}
         loading={false}

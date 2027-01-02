@@ -86,7 +86,7 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
         <div className="grid min-h-0 gap-4 overflow-y-auto overscroll-contain px-1 py-1">
           <div className="flex min-w-0 flex-col gap-3">
             <fieldset className="min-w-0">
-              <legend className="mb-1.5 text-sm font-medium">{tr("Image fields ·")} {fields.length} {tr("selected")}</legend>
+              <legend className="mb-1.5 text-sm font-medium">{tr("Image fields ·")} {tr('{0} selected', fields.length)}</legend>
               {available.length + nested.length > 8 && (
                 <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr("Find a field…")} aria-label={tr("Find a field")} className="mb-2" />
               )}
@@ -127,7 +127,7 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
                 {!names.length && !nested.some(name => name.toLowerCase().includes(search.trim().toLowerCase())) && <span className="text-xs text-muted-foreground">{tr("No matching fields")}</span>}
               </div>
               <NestedFields names={nested} selected={fields} search={search} toggle={toggle} limit={MAX_IMAGE_FIELDS} />
-              {fields.length >= MAX_IMAGE_FIELDS && <p className="text-xs text-muted-foreground">{tr("Select up to")} {MAX_IMAGE_FIELDS} {tr("fields.")}</p>}
+              {fields.length >= MAX_IMAGE_FIELDS && <p className="text-xs text-muted-foreground">{tr('Select up to {0} fields.', MAX_IMAGE_FIELDS)}</p>}
             </fieldset>
             {storageAlert}
             <fieldset className="min-w-0 space-y-2 border-t pt-2">

@@ -87,7 +87,7 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
     const next = new URLSearchParams({ layout: 'list' })
     setParams(auto ? applyView(next, auto.snapshot) : next, { replace: true })
     if (auto) setApplied(auto.name)
-    if (auto) toast.success(translate("Applied folder view “") + auto.name + '”')
+    if (auto) toast.success(translate('Applied folder view “{0}”', auto.name))
   }, [params, ready, assigned, setParams])
 
   const trimmed = name.trim()
@@ -99,7 +99,7 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
       setApplied(trimmed)
       setName('')
       setDeleting(null)
-      toast.success(tr("Saved view “") + trimmed + '”')
+      toast.success(tr('Saved view “{0}”', trimmed))
     }
   }
 
@@ -114,7 +114,7 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" aria-label={active ? tr("Views:") + ' ' + active.name + (modified ? tr(' (modified)') : '') : tr("Views")} title={tr("Save or apply a card view")}>
           <BookMarked /> <span className="hidden max-w-32 truncate sm:inline">{active?.name ?? tr("Views")}</span>
-          {modified && <span className="text-primary" aria-label={tr("Modified")} title={tr("Modified")}>•</span>}
+          {modified && <span className="text-primary" aria-label={tr('View modified')} title={tr('View modified')}>•</span>}
           {count > 0 && <span className="hidden text-xs text-primary sm:inline" aria-label={tr('{0} recommended', count)}>{count}</span>}
         </Button>
       </DialogTrigger>
@@ -147,7 +147,7 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
         {error && <p role="alert" className="text-sm text-destructive">{uiLabel(tr, error)}</p>}
         <div className="border-t pt-3 text-sm font-medium">{tr("Saved views ·")} {views.length}</div>
         <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">
-          {views.length ? tr("Auto-apply one view to matching files in") + ' ' + storage + ':/' + file.slice(0, file.lastIndexOf('/') + 1) + '. ' + tr('Explicit links take priority.') :
+          {views.length ? tr('Auto-apply one view to matching files in {0}. Explicit links take priority.', storage + ':/' + file.slice(0, file.lastIndexOf('/') + 1)) :
             tr("Save a view to reuse its images, fields, layout, size and rules on other files.")}
         </p>
         <div className="divide-y">
