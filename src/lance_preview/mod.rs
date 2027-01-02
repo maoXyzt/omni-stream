@@ -1,6 +1,7 @@
 mod budget;
 mod decimal;
 mod embedded;
+mod filter;
 mod store;
 pub mod worker;
 
@@ -73,6 +74,8 @@ struct DatasetPage {
   offset: usize,
   columns: Vec<Column>,
   rows: Vec<Value>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  matches: Option<Vec<u64>>,
 }
 
 #[derive(Serialize)]
@@ -198,6 +201,7 @@ async fn page(
   {
     return Err(AppError::InvalidPath(root.into()));
   }
+  filter::validate(&query)?;
   let limit = if query.image_field.is_some() {
     if query.schema_only
       || query.columns.is_some()
@@ -326,15 +330,19 @@ async fn page(
     offset: query.offset,
     columns,
     rows: Vec::new(),
+    matches: None,
     fragments: match &source {
       Source::Dataset(ds) => Some(ds.manifest().fragments.len()),
       Source::File(_) => None,
     },
   };
+  if let (Some(raw), Source::Dataset(ds)) = (&query.filter, &source) {
+    result.matches = Some(filter::scan(ds, raw, read_error).await?);
+  }
   if query.schema_only {
     return Ok(result);
   }
-  let range = query.offset..query.offset.saturating_add(limit).min(total);
+  let range = filter::indices(&query, total, limit)?;
   let mut rows: Vec<Value> = if range.is_empty() || projection.fields.is_empty() {
     vec![json!({}); range.len()]
   } else {
@@ -355,6 +363,17 @@ async fn page(
       }
     }
     let mut batches = match &source {
+      Source::Dataset(ds) if query.indices.is_some() => {
+        // Coalesce sparse reads across matching fragments. A page is at
+        // most 20 rows, and the client splits an over-budget page on 413.
+        let offsets: Vec<_> = range.into_iter().map(|n| n as u64).collect();
+        stream::once(async move {
+          ds.take(&offsets, Arc::new(projection))
+            .await
+            .map_err(read_error)
+        })
+        .boxed()
+      }
       Source::Dataset(ds) => {
         let projection = Arc::new(projection);
         // take() materializes every requested row. Decode successive rows on
@@ -379,7 +398,7 @@ async fn page(
           versions::reader_projection_from_field_ids(f.version(), &projection, &mapping)
             .map_err(read_error)?;
         f.read_stream_projected(
-          ReadBatchParams::Range(range),
+          ReadBatchParams::Range(query.offset..query.offset + range.len()),
           1,
           1,
           projection,

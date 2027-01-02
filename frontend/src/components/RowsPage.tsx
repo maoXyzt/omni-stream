@@ -24,6 +24,7 @@ import { withImageSetup, MAX_IMAGE_FIELDS } from '@/lib/image-setup'
 import { hasCardSettings } from '@/lib/card-view'
 import { detectEmbedded, embeddedSelection } from '@/lib/lance-images'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
+import { LanceFilter } from './preview/LanceFilter'
 import { lanceSource } from '@/lib/lance-source'
 import { loadRowsSource } from '@/lib/rows-source'
 
@@ -42,6 +43,7 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
 
   const lance = !folder && /\.lance\/?$/i.test(path)
   const dataset = lance && path.endsWith('/')
+  const filter = lance ? search.get('lf') : null
   const version = lance ? search.get('version') : null
   const fileKey = folder ? datasetPrefix(path) : dataset ? path.slice(0, -1) : path
   const storagesQuery = useStorages()
@@ -51,16 +53,16 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
   const src = proxyUrl(fileKey, storageName || undefined)
 
   const sourceQuery = useQuery({
-    queryKey: lance ? ['lance-source', storageName, path, version] : [folder ? 'folder-source' : 'rows-source', storageName, fileKey] as const,
+    queryKey: lance ? ['lance-source', storageName, path, version, ...(filter === null ? [] : [filter])] : [folder ? 'folder-source' : 'rows-source', storageName, fileKey] as const,
     queryFn: lance ? async ({ signal }) => {
-      const source = await lanceSource(path, storageName, version, signal)
+      const source = await lanceSource(path, storageName, version, signal, filter)
       if (version === null && source.lance?.version && !signal.aborted) {
-        queryClient.setQueryData(['lance-source', storageName, path, String(source.lance.version)], source)
+        queryClient.setQueryData(['lance-source', storageName, path, String(source.lance.version), ...(filter === null ? [] : [filter])], source)
       }
       return source
     } : folder ? ({ signal }) => folderSource(fileKey, storageName, signal) : () => loadRowsSource(src, fileKey),
     enabled: !!fileKey || (folderRoot && !!storage && !bucketList),
-    staleTime: lance && !version ? 0 : 60_000,
+    staleTime: lance && !version ? 0 : filter !== null ? Infinity : 60_000,
     gcTime: lance && !version ? 0 : undefined,
     refetchOnWindowFocus: folder || lance ? false : undefined,
     retry: folder || lance ? false : 1,
@@ -69,16 +71,16 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
   const info = sourceQuery.data?.lance
   const candidates = info?.embedded ?? []
   const rawEmbedded = search.get('embedded')
-  const auto = !!candidates.length && rawEmbedded === null && (!dataset || !!version)
+  const auto = info?.matches?.length !== 0 && !!candidates.length && rawEmbedded === null && (!dataset || !!version)
   const detection = useQuery({
     queryKey: ['lance-images', storageName, path, info?.snapshot],
-    queryFn: ({ signal }) => detectEmbedded(candidates, path, storageName, info?.version, sourceQuery.data?.totalRows ?? 0, signal),
+    queryFn: ({ signal }) => detectEmbedded(candidates, path, storageName, info?.version, sourceQuery.data?.totalRows ?? 0, signal, info?.matches),
     enabled: auto,
     retry: false,
     staleTime: Infinity,
   })
   const embedded = embeddedSelection(candidates, rawEmbedded, detection.data)
-  const canCopy = hasCardSettings(search) && (!dataset || !!version) && !auto
+  const canCopy = (filter === null || !!info?.matches) && hasCardSettings(search) && (!dataset || !!version) && !auto
 
   const location = useLocation()
   useEffect(() => {
@@ -190,6 +192,8 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
             next.delete('version')
             setSearch(next)
           }}>{tr("Open latest version")}</button>}
+          {(dataset || filter !== null) && <LanceFilter key={filter} raw={filter} columns={info?.filterColumns ?? []}
+            total={info?.unfiltered} count={info?.matches?.length} />}
           {candidates.length > 0 && <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="xs">{tr("Embedded images")} · {auto && detection.isPending ? '…' : embedded.length}</Button>
@@ -220,9 +224,11 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
         {sourceError ? (
           <Alert variant="destructive" className="max-w-xl">
             <AlertCircle className="size-4" />
-            <AlertTitle>{rosterFailed ? tr("Could not load storage list") : folder ? tr("Failed to read folder") : tr("Failed to read data file")}</AlertTitle>
+            <AlertTitle>{rosterFailed ? tr("Could not load storage list") : filter !== null ? tr("Filter failed") : folder ? tr("Failed to read folder") : tr("Failed to read data file")}</AlertTitle>
             <AlertDescription className="flex flex-col gap-3">
-              <span>{sourceError.message}</span>
+              {filter !== null && <span>{tr("Could not apply the filter. Check the conditions or narrow the search.")}</span>}
+              <span>{filter !== null && sourceError.message.includes('More than 100000 matches')
+                ? tr("More than 100,000 matches. Narrow the filter.") : sourceError.message}</span>
               {sourceError.hint && (
                 <span className="text-muted-foreground">
                   {sourceError.hint}

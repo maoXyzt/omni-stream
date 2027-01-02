@@ -5034,6 +5034,8 @@ dependencies = [
  "cap-std",
  "chrono",
  "config",
+ "datafusion-expr",
+ "datafusion-functions",
  "directories",
  "duckdb",
  "futures",

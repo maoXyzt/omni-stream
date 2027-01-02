@@ -25,6 +25,18 @@
 
 数据集链接固定快照版本，例如 `/r/local/experiments/train.lance/?version=7&layout=grid`。旧版本不可用时，可点 **打开最新版本**，保留视图设置，但记录位置可能变化。单个物理文件的链接没有末尾的 `/`，也没有版本保证。
 
+### 先筛选，再选择显示字段
+
+例如，只看评分不低于 90 且带有“夜景”描述的图片。
+
+1. 打开 `.lance/` 数据集的卡片视图，点 **筛选（Filter）**，选择 `score`、`≥`，输入 `90`。
+2. 点 **添加条件**，选择 `caption`、**包含**，输入 `夜景`，点 **应用**。最多 4 个条件，需全部满足。
+3. 在 **字段（Fields）** 中只选 `id` 和 `caption`。筛选仍使用 `score`，卡片按需读取选中的列、固定字段和图片路径。查看原始 JSON 时再读取该行的全部可预览字段。
+
+行号、跳转和抽样以筛选结果为准。**清除筛选** 会回到完整快照的第一页。复制链接会包含条件和输入值，请勿填入敏感信息。视图预设不保存筛选条件。
+
+可筛选顶层整数、浮点数、布尔和文本字段。文本包含区分大小写，`%` 和 `_` 按字面匹配。暂不支持带句点或反引号的字段名、保留列及单个物理文件。匹配超过 10 万条或超出读取预算时会报错，结果不会截断。
+
 ### 图片直接存在字段里怎么办？
 
 进入 **以卡片浏览** 即可。系统最多抽查前 4 个顶层 `Binary` 或 `LargeBinary` 字段的前 2 行，自动展示识别出的静态 JPEG、PNG 和 WebP 图片。无需配置图片根目录。若样本为空，点 **内嵌图片（Embedded images）** 手动勾选字段，也可以取消勾选。支持与路径图片一起查看和对比。
@@ -52,6 +64,8 @@ GET /api/lance/example.lance?storage=local&version=7&image_field=3&offset=0&thum
 GET /api/lance/example.lance/data/part.lance?storage=local&physical=true&offset=0&limit=10
 ```
 
+- 将 `schema_only=true` 与 `filter=[{"field":"score","op":"ge","value":"90"}]` 一起传入（请求时 URL 编码）。`matches` 返回快照中从 0 开始的逻辑行位置，`total` 仍为快照总行数。支持 `eq/ne/gt/ge/lt/le/contains/null/notNull`，空值判断用空字符串作为 `value`。条件总计最多 2048 字节，单个值最多 256 字节。
+- 用同一 `version` 和 `indices=[2,9]` 读取命中行，可同时传 `columns` 做列投影。每次最多 20 个严格递增的位置，不能与分页范围混用。筛选只扫描条件和逻辑行位置，独立进程的 Rust 堆预算为 96 MiB，存储读取预算仍为 32 MiB。
 - `image_field` 使用 Schema 中标记为 `embedded: true` 的字段 ID，每次读取一行一列。数据集需传 `version`，物理文件需传 `physical=true`。省略 `thumbnail` 获取原图。不能同时指定 `columns`、`limit` 或 `schema_only=true`。
 - `schema_only=true` 时忽略 `columns` 参数，只返回摘要与完整字段定义，`rows` 为空。每列的 `id` 是 Lance 顶层字段 ID，可能不连续。空列名在界面上用字段 ID 标识，响应保留原名。
 - 读取数据行时，`columns` 可传入经 URL 编码的字段 ID 数组，例如 `[0,3]`。请从对应快照或物理文件的摘要获取 ID。选列结果去重并按原字段顺序返回。省略参数时沿用默认预览，空数组、未知 ID 或不可预览列返回 HTTP 400。

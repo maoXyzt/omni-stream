@@ -568,5 +568,21 @@ export const dataset = {
   "Full record unavailable": "无法获取完整记录",
   "Embedded images": "内嵌图片",
   "Retry image detection": "重新识别内嵌图片",
-  "Cannot preview this embedded image.": "无法预览这张内嵌图片。"
+  "Cannot preview this embedded image.": "无法预览这张内嵌图片。",
+  "Is null": "为空",
+  "Is not null": "不为空",
+  "Clear filter": "清除筛选",
+  "Filter Lance records": "筛选 Lance 记录",
+  "Match all conditions. Filter values are included in shared links.": "记录需满足全部条件。分享链接会包含筛选值。",
+  "Filter operator": "筛选运算符",
+  "Remove condition": "移除条件",
+  "Add condition": "添加条件",
+  "Use Fields to choose which columns to read. Up to 100,000 matches.": "在“字段”中选择要读取的列。最多支持 10 万条匹配记录。",
+  "{0} of {1} records": "匹配 {0} 条，共 {1} 条",
+  "Invalid filter response. Clear the filter or update the Lance plugin.": "筛选结果无效。请清除筛选或更新 Lance 插件。",
+  "Could not apply the filter. Check the conditions or narrow the search.": "无法应用筛选，请检查条件或缩小范围。",
+  "No matching records": "没有符合条件的记录",
+  "Check the value type and length of each condition.": "请检查筛选值的类型和长度。",
+  "More than 100,000 matches. Narrow the filter.": "匹配记录超过 10 万条，请缩小筛选范围。",
+  "Filter failed": "筛选失败"
 } as const

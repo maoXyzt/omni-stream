@@ -11,8 +11,9 @@ pub fn run() -> anyhow::Result<()> {
   let runtime = tokio::runtime::Runtime::new()?;
   let (status, body) = runtime.block_on(async {
     let backend = build_one(&storage).await?;
-    // Keep the existing decode budget for Data. Schema is metadata only.
-    if !query.schema_only {
+    if query.filter.is_some() {
+      budget::enable_scan();
+    } else if !query.schema_only {
       budget::enable();
     }
     let response = page_response(backend, &key, query)

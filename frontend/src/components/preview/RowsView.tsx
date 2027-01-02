@@ -465,7 +465,7 @@ function RowsContent({ fileKey, source, storage, loading, embedded = [] }: RowsV
     <div className={cn('flex h-full min-h-0 flex-col gap-2', (setup || draft) && 'lg:pr-[28rem]')}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs tabular-nums text-muted-foreground xl:gap-x-2">
-          {!sampling && <span>{formatRowRange(renderedPageIndex, ROWS_PAGE, rows.length, totalRows)}</span>}
+          {!sampling && source.lance?.matches?.length !== 0 && <span>{formatRowRange(renderedPageIndex, ROWS_PAGE, rows.length, totalRows)}</span>}
           {!sampling && source.kind !== 'parquet' && source.kind !== 'folder' && source.kind !== 'lance' && <PartialInfoNotice format={source.kind} compact />}
           {diagnostics?.skippedLines && diagnostics.skippedLines > 0 && (
             <span
@@ -600,7 +600,7 @@ function RowsContent({ fileKey, source, storage, loading, embedded = [] }: RowsV
             <RowSkeletons count={3} ruleCount={rules.length || 1} />
           ) : totalRows === 0 && !errorMessage ? (
             <div className="rounded-md border border-dashed bg-muted/30 p-8 text-center text-sm text-muted-foreground">
-              {tr("Empty file")}
+              {source.lance?.matches ? tr("No matching records") : tr("Empty file")}
             </div>
           ) : (
             <div className={cn('grid min-w-0 items-start gap-2', displayed.layout === 'grid' ? {
