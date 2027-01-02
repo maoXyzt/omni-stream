@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -41,6 +42,7 @@ interface Props {
 }
 
 function Camera({ src, versioned }: { src: string; versioned: boolean }) {
+  const tr = useTr()
   const info = useQuery({
     queryKey: ['jpeg-camera', src],
     queryFn: ({ signal }) => loadCameraInfo(src, signal),
@@ -52,11 +54,11 @@ function Camera({ src, versioned }: { src: string; versioned: boolean }) {
   return (
     <div className="break-all border-b p-1 text-center text-xs" role="status">
       {info.isPending ? (
-        'Reading JPEG header…'
+        tr("Reading JPEG header…")
       ) : info.isError ? (
-        <button onClick={() => void info.refetch()}>Could not load metadata · Retry</button>
+        <button onClick={() => void info.refetch()}>{tr("Could not load metadata · Retry")}</button>
       ) : (
-        info.data || 'No camera information in the first 128 KiB'
+        info.data || tr("No camera information in the first 128 KiB")
       )}
     </div>
   )
@@ -73,6 +75,7 @@ export default function FileGallery({
   retry,
   thumbnails,
 }: Props) {
+  const tr = useTr()
   const [params, setParams] = useSearchParams()
   const [strip, setStrip] = useState(true)
   const [inspect, setInspect] = useState(false)
@@ -141,8 +144,8 @@ export default function FileGallery({
     return () => warm.forEach((image) => image.removeAttribute('src'))
   }, [before, after, files, storage, loading, failed])
   async function share() {
-    if (await copyText(window.location.href)) toast.success('Gallery link copied')
-    else window.prompt('Copy gallery link', window.location.href)
+    if (await copyText(window.location.href)) toast.success(tr("Gallery link copied"))
+    else window.prompt(tr("Copy gallery link"), window.location.href)
   }
   const offset = Math.max(0, Math.min(index - 4, names.length - 9))
   return (
@@ -160,16 +163,16 @@ export default function FileGallery({
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Close gallery"
+            aria-label={tr("Close gallery")}
             onClick={() => replace(galleryParams(params, null))}
           >
             <X />
           </Button>
           <DialogTitle title={name} className="min-w-16 flex-1 truncate text-sm">
-            {name || 'Gallery'}
+            {name || tr("Gallery")}
           </DialogTitle>
           <DialogDescription className="px-1 text-xs tabular-nums">
-            Page {page}
+            {tr("Page")} {page}
             {!locked && index >= 0 ? ' · ' + (index + 1) + ' / ' + names.length : ''}
           </DialogDescription>
           <div className="ml-auto flex items-center gap-1">
@@ -177,8 +180,8 @@ export default function FileGallery({
               variant="ghost"
               size="icon-sm"
               disabled={!name && !ref}
-              title={ref ? 'Unpin B' : 'Pin as B, then browse another image'}
-              aria-label={ref ? 'Unpin reference' : 'Pin reference'}
+              title={ref ? tr("Unpin B") : tr("Pin as B, then browse another image")}
+              aria-label={ref ? tr("Unpin reference") : tr("Pin reference")}
               aria-pressed={!!ref}
               className="aria-pressed:bg-selection"
               onClick={() => replace(galleryParams(params, name, ref ? undefined : name))}
@@ -188,8 +191,8 @@ export default function FileGallery({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Inspect pixels"
-              title="Inspect pixels"
+              aria-label={tr("Inspect pixels")}
+              title={tr("Inspect pixels")}
               aria-pressed={inspect}
               onClick={() => setInspect(!inspect)}
             >
@@ -199,8 +202,8 @@ export default function FileGallery({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="JPEG camera info"
-                title="JPEG camera info"
+                aria-label={tr("JPEG camera info")}
+                title={tr("JPEG camera info")}
                 aria-pressed={info}
                 onClick={() => setInfo(!info)}
               >
@@ -210,8 +213,8 @@ export default function FileGallery({
             <Button
               variant="ghost"
               size="icon-sm"
-              title="Toggle filmstrip"
-              aria-label="Toggle filmstrip"
+              title={tr("Toggle filmstrip")}
+              aria-label={tr("Toggle filmstrip")}
               aria-pressed={strip}
               onClick={() => setStrip(!strip)}
             >
@@ -220,8 +223,8 @@ export default function FileGallery({
             <Button
               variant="ghost"
               size="icon-sm"
-              title="Copy gallery link"
-              aria-label="Copy gallery link"
+              title={tr("Copy gallery link")}
+              aria-label={tr("Copy gallery link")}
               disabled={!name}
               onClick={share}
             >
@@ -230,7 +233,7 @@ export default function FileGallery({
             <Button
               variant="outline"
               size="icon-sm"
-              aria-label="Previous image"
+              aria-label={tr("Previous image")}
               disabled={locked || !previous}
               onClick={() => move(-1)}
             >
@@ -239,7 +242,7 @@ export default function FileGallery({
             <Button
               variant="outline"
               size="icon-sm"
-              aria-label="Next image"
+              aria-label={tr("Next image")}
               disabled={locked || !next}
               onClick={() => move(1)}
             >
@@ -249,15 +252,15 @@ export default function FileGallery({
         </div>
         {failed && name && (
           <div className="text-center text-xs" role="status">
-            Failed to load directory.{' '}
+            {tr("Failed to load directory.")}{' '}
             <button className="underline" onClick={retry}>
-              Retry listing
+              {tr("Retry listing")}
             </button>
           </div>
         )}
         {ref && !pair && (
           <div className="truncate bg-muted p-1 text-center text-xs">
-            Pinned B · {ref} · Choose another image to compare
+            {tr("Pinned B ·")} {ref} {tr("· Choose another image to compare")}
           </div>
         )}
         {info && jpeg && <Camera src={current} versioned={!!files.get(name)?.last_modified} />}
@@ -288,11 +291,11 @@ export default function FileGallery({
           ) : (
             <div className="m-auto p-2 text-sm" role="status">
               {loading ? (
-                <Loader2 className="animate-spin" aria-label="Loading page" />
+                <Loader2 className="animate-spin" aria-label={tr("Loading page")} />
               ) : failed ? (
-                <Button onClick={retry}>Retry listing</Button>
+                <Button onClick={retry}>{tr("Retry listing")}</Button>
               ) : (
-                'No other images on this page. Use the arrows to change pages.'
+                tr("No other images on this page. Use the arrows to change pages.")
               )}
             </div>
           )}
@@ -300,7 +303,7 @@ export default function FileGallery({
         {strip && !locked && images.length > 0 && (
           <div
             role="group"
-            aria-label="Filmstrip"
+            aria-label={tr("Filmstrip")}
             className="flex shrink-0 justify-center gap-1 border-t p-1"
           >
             {images.slice(offset, offset + 9).map((e) => {
@@ -314,7 +317,7 @@ export default function FileGallery({
               return (
                 <button
                   key={e.key}
-                  aria-label={'Show ' + n}
+                  aria-label={tr("Show") + " " + n}
                   aria-pressed={n === name}
                   title={n}
                   disabled={n === ref}

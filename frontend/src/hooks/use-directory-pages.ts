@@ -1,3 +1,4 @@
+import { translate } from '@/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -12,6 +13,7 @@ export function useDirectoryPages(
   page: number,
   gotoPage: (page: number) => void,
 ) {
+
   const directoryKey = `${storage}\0${prefix}`
   const client = useQueryClient()
   const prefetch = usePrefetchListFiles()
@@ -39,7 +41,7 @@ export function useDirectoryPages(
     // URL. Clamp once here instead of issuing another request past EOF.
     if (page !== target) {
       gotoPage(target)
-      toast.info(`Page ${page.toLocaleString()} doesn't exist — showing last page (${target.toLocaleString()}).`)
+      toast.info(translate("Page {0} doesn't exist — showing last page ({1}).", page.toLocaleString(), target.toLocaleString()))
       return
     }
     if (!walking) return
@@ -57,10 +59,10 @@ export function useDirectoryPages(
       } catch (err) {
         if (controller.signal.aborted) return
         if (err instanceof ApiError && err.status === 408) {
-          toast.error(`Couldn't load page ${page.toLocaleString()} — the directory listing timed out. Try a smaller jump or open a narrower folder.`)
+          toast.error(translate("Couldn't load page {0} — the directory listing timed out. Try a smaller jump or open a narrower folder.", page.toLocaleString()))
         } else {
-          const message = err instanceof Error ? err.message : 'unknown error'
-          toast.error(`Failed to load page ${page.toLocaleString()}: ${message}`)
+          const message = err instanceof Error ? err.message : translate("unknown error")
+          toast.error(translate("Failed to load page {0}: {1}", page.toLocaleString(), message))
         }
         gotoPage(known)
       }

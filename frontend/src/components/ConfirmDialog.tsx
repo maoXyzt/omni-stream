@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import type { ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 
@@ -38,13 +39,14 @@ export function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   destructive = false,
   busy = false,
   onConfirm,
   onCancel,
 }: Props) {
+  const tr = useTr()
   return (
     <Dialog
       open={open}
@@ -69,7 +71,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onCancel}
           >
-            {cancelLabel}
+            {cancelLabel ?? tr("Cancel")}
           </Button>
           <Button
             type="button"
@@ -78,7 +80,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
           >
             {busy && <Loader2 className="size-4 animate-spin" />}
-            {confirmLabel}
+            {confirmLabel ?? tr("Confirm")}
           </Button>
         </DialogFooter>
       </DialogContent>

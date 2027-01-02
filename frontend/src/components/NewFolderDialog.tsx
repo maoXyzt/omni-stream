@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -31,8 +32,8 @@ interface Props {
 function validateName(name: string): string | null {
   const trimmed = name.trim()
   if (!trimmed) return null
-  if (trimmed.includes('/')) return 'Name cannot contain "/"'
-  if (trimmed === '.' || trimmed === '..') return 'Invalid folder name'
+  if (trimmed.includes('/')) return translate("Name cannot contain \"/\"")
+  if (trimmed === '.' || trimmed === '..') return translate("Invalid folder name")
   return null
 }
 
@@ -45,6 +46,7 @@ function validateName(name: string): string | null {
 /// Error handling follows NewFileDialog: 409 → overwrite confirm (rare but the
 /// .keep file might already exist), 401 → token prompt → retry.
 export function NewFolderDialog({ storage, prefix, onClose }: Props) {
+  const tr = useTr()
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const [saving, setSaving] = useState(false)
@@ -63,7 +65,7 @@ export function NewFolderDialog({ storage, prefix, onClose }: Props) {
       setSaving(true)
       try {
         await putFile(storage, keepKey, '', overwrite)
-        toast.success(`Created folder ${trimmed}`)
+        toast.success(tr("Created folder {0}", trimmed))
         // Invalidate the current prefix so the new folder appears in the listing.
         queryClient.invalidateQueries({ queryKey: ['list', storage, prefix] })
         onClose()
@@ -81,7 +83,7 @@ export function NewFolderDialog({ storage, prefix, onClose }: Props) {
         setSaving(false)
       }
     },
-    [storage, keepKey, trimmed, prefix, queryClient, onClose],
+    [tr, storage, keepKey, trimmed, prefix, queryClient, onClose],
   )
 
   const canSubmit = trimmed.length > 0 && !nameError && !saving
@@ -96,18 +98,18 @@ export function NewFolderDialog({ storage, prefix, onClose }: Props) {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>New folder</DialogTitle>
+            <DialogTitle>{tr("New folder")}</DialogTitle>
             <DialogDescription>
-              Create a folder in{' '}
+              {tr("Create a folder in")}{' '}
               <span className="font-mono text-foreground">
-                {prefix || '(root)'}
+                {prefix || tr('(root)')}
               </span>
               .
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1">
             <label htmlFor="new-folder-name" className="text-sm font-medium">
-              Folder name
+              {tr("Folder name")}
             </label>
             <Input
               id="new-folder-name"
@@ -136,18 +138,18 @@ export function NewFolderDialog({ storage, prefix, onClose }: Props) {
           </div>
           <DialogFooter>
             <Button variant="outline" disabled={saving} onClick={onClose}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button disabled={!canSubmit} onClick={() => void create(false)}>
               {saving ? (
                 <>
                   <Loader2 className="size-3.5 animate-spin" />
-                  Creating…
+                  {tr("Creating…")}
                 </>
               ) : (
                 <>
                   <FolderPlus className="size-3.5" />
-                  Create
+                  {tr("Create")}
                 </>
               )}
             </Button>
@@ -157,18 +159,17 @@ export function NewFolderDialog({ storage, prefix, onClose }: Props) {
 
       <ConfirmDialog
         open={overwriteConfirm}
-        title="Folder already exists?"
+        title={tr("Folder already exists?")}
         description={
           <>
             <span className="font-mono break-all text-foreground">
               {folderKey}
             </span>{' '}
-            already has a{' '}
-            <span className="font-mono text-foreground">.keep</span> file.
-            Overwrite it?
+            {tr("already has a")}{' '}
+            <span className="font-mono text-foreground">.keep</span> {tr("file. Overwrite it?")}
           </>
         }
-        confirmLabel="Overwrite"
+        confirmLabel={tr("Overwrite")}
         destructive
         busy={saving}
         onConfirm={() => void create(true)}

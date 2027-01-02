@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Loader2, RotateCw } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
@@ -16,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
  * encodes the active storage and is therefore directly shareable.
  */
 export function StorageRedirect() {
+  const tr = useTr()
   const queryClient = useQueryClient()
   const query = useStorages()
   const { data, error, isPending, isFetching, refetch } = query
@@ -47,7 +49,7 @@ export function StorageRedirect() {
   }
 
   if (error || !data) {
-    const message = error instanceof Error ? error.message : 'unknown error'
+    const message = error instanceof Error ? error.message : tr("unknown error")
     return (
       <main
         id="main-content"
@@ -57,7 +59,7 @@ export function StorageRedirect() {
         <h1 className="sr-only">OmniStream</h1>
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertTitle>Failed to load storages</AlertTitle>
+          <AlertTitle>{tr("Failed to load storages")}</AlertTitle>
           <AlertDescription className="flex flex-col gap-3">
             <span>{message}</span>
             <Button
@@ -72,7 +74,7 @@ export function StorageRedirect() {
               ) : (
                 <RotateCw className="size-4" />
               )}
-              Retry
+              {tr("Retry")}
             </Button>
           </AlertDescription>
         </Alert>

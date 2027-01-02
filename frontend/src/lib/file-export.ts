@@ -1,3 +1,4 @@
+import { translate } from '@/i18n'
 import type { FileEntry, StorageDescriptor } from '@/types/storage'
 import { getSidebarEntryRoute } from './route-path'
 import { absolutePathOf } from './path'
@@ -24,9 +25,9 @@ export function previewLink(origin: string, storage: string, entry: FileEntry) {
 
 export function fileCopies(storage: string, entry: FileEntry, origin: string, raw: string) {
   const options = [
-    ['Relative path', entry.key],
-    ['Storage path', storage + ':/' + entry.key],
-    ['Preview URL', previewLink(origin, storage, entry)],
+    [translate("Relative path"), entry.key],
+    [translate("Storage path"), storage + ':/' + entry.key],
+    [translate("Preview URL"), previewLink(origin, storage, entry)],
   ]
   if (!entry.is_dir)
     options.push(
@@ -44,8 +45,8 @@ export function fileCopies(storage: string, entry: FileEntry, origin: string, ra
 export function pathLists(entries: FileEntry[], storage?: StorageDescriptor) {
   const keys = entries.map((e) => e.key)
   const formats = [
-    ['Relative paths', keys.join('\n')],
-    ['JSON / Python list', JSON.stringify(keys, null, 2)],
+    [translate("Relative paths"), keys.join('\n')],
+    [translate("JSON / Python list"), JSON.stringify(keys, null, 2)],
   ]
   if (storage?.s3) formats.push(['S3 URIs', keys.map((k) => absolutePathOf(storage, k)).join('\n')])
   return formats

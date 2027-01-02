@@ -1,3 +1,5 @@
+import { locale } from '@/i18n'
+
 /// Human-friendly byte size: "1.2 MB", "512 KB", etc. Uses 1024-base units to
 /// match what most file managers display (vs. SI 1000-base).
 export function formatBytes(n: number): string {
@@ -63,5 +65,5 @@ export function formatTime(value: string | null): string {
   if (!value) return '—'
   const date = new Date(modifiedMillis(value))
   if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString()
+  return date.toLocaleString(locale())
 }

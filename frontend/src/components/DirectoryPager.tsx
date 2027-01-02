@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
@@ -16,6 +17,7 @@ interface PagerProps {
 }
 
 export function DirectoryPager({ page, total, count, hasNext, loading, failed, onGoto }: PagerProps) {
+  const tr = useTr()
   const [draft, setDraft] = useState<{ page: number; value: string } | null>(null)
   if (draft && draft.page !== page) setDraft(null)
   if (page === 1 && !hasNext && !loading) return null
@@ -26,7 +28,7 @@ export function DirectoryPager({ page, total, count, hasNext, loading, failed, o
     const target = Number(draft.value)
     if (loading || !Number.isSafeInteger(target) || target < 1) return
     if (total !== null && target > total) {
-      toast.info(`Page ${target.toLocaleString()} doesn't exist — only ${total.toLocaleString()} pages available.`)
+      toast.info(tr("Page {0} doesn't exist — only {1} pages available.", target.toLocaleString(), total.toLocaleString()))
     }
     const next = clampPage(target, total)
     if (next !== page) onGoto(next)
@@ -37,33 +39,33 @@ export function DirectoryPager({ page, total, count, hasNext, loading, failed, o
   const canNext = hasNext && !loading
 
   return (
-    <nav aria-label="Directory pages" className="@container/pager shrink-0 border-t pt-2">
+    <nav aria-label={tr("Directory pages")} className="@container/pager shrink-0 border-t pt-2">
       <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs tabular-nums">
         <div role="status" className="mr-auto flex flex-col text-muted-foreground @md/pager:flex-row @md/pager:gap-2">
           {loading ? (
-            <span>Loading page {page.toLocaleString()}…</span>
+            <span>{tr("Loading page {0}…", page.toLocaleString())}</span>
           ) : failed ? (
-            <span>Page {page.toLocaleString()} unavailable</span>
+            <span>{tr("Page {0} unavailable", page.toLocaleString())}</span>
           ) : (
             <>
-              <span>{count.toLocaleString()} {count === 1 ? 'item' : 'items'}<span className="hidden @xl/pager:inline"> on this page</span></span>
+              <span>{tr('{0} item{1}', count.toLocaleString(), count === 1 ? '' : 's')}<span className="hidden @xl/pager:inline"> {tr("on this page")}</span></span>
               {hasNext ? (
-                <span className="font-medium text-primary">More available</span>
+                <span className="font-medium text-primary">{tr("More available")}</span>
               ) : (
-                <span>End of directory</span>
+                <span>{tr("End of directory")}</span>
               )}
             </>
           )}
         </div>
         <div className="flex items-center gap-1 @md/pager:gap-2">
-          <Button type="button" variant="outline" size="sm" aria-label="Previous page"
+          <Button type="button" variant="outline" size="sm" aria-label={tr("Previous page")}
             aria-disabled={!canPrev || undefined} tabIndex={canPrev ? 0 : -1}
             className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
             onClick={() => { if (canPrev) onGoto(page - 1) }}>
             <ChevronLeft />
-            <span className="hidden @md/pager:inline">Prev</span>
+            <span className="hidden @md/pager:inline">{tr("Prev")}</span>
           </Button>
-          <span className="hidden text-muted-foreground @md/pager:inline">Page</span>
+          <span className="hidden text-muted-foreground @md/pager:inline">{tr("Page")}</span>
           <Input
             type="number"
             min={1}
@@ -79,15 +81,15 @@ export function DirectoryPager({ page, total, count, hasNext, loading, failed, o
             }}
             onBlur={commit}
             disabled={loading}
-            aria-label="Jump to page"
+            aria-label={tr("Jump to page")}
             className="h-8 w-12 px-1 text-center tabular-nums @md/pager:w-16"
           />
           {total !== null && <span className="text-muted-foreground">/ {total.toLocaleString()}</span>}
-          <Button type="button" variant={hasNext ? 'default' : 'outline'} size="sm" aria-label="Next page"
+          <Button type="button" variant={hasNext ? 'default' : 'outline'} size="sm" aria-label={tr("Next page")}
             aria-disabled={!canNext || undefined} tabIndex={canNext ? 0 : -1}
             className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
             onClick={() => { if (canNext) onGoto(page + 1) }}>
-            Next <ChevronRight />
+            {tr("Next")} <ChevronRight />
           </Button>
         </div>
       </div>
@@ -100,14 +102,15 @@ export function FilterPageActions({ onClear, onNext, loading }: {
   onNext?: () => void
   loading: boolean
 }) {
+  const tr = useTr()
   return (
     <>
-      {onNext && <p className="text-sm text-muted-foreground">More items are available on the next page.</p>}
+      {onNext && <p className="text-sm text-muted-foreground">{tr("More items are available on the next page.")}</p>}
       <div className="flex flex-wrap justify-center gap-2">
-        <Button variant="outline" size="sm" onClick={onClear}>Clear filters</Button>
+        <Button variant="outline" size="sm" onClick={onClear}>{tr("Clear filters")}</Button>
         {onNext && (
-          <Button size="sm" disabled={loading} onClick={onNext} aria-label="Next page with filters">
-            Next page <ChevronRight />
+          <Button size="sm" disabled={loading} onClick={onNext} aria-label={tr("Next page with filters")}>
+            {tr("Next page")} <ChevronRight />
           </Button>
         )}
       </div>

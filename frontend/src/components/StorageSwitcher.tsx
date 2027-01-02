@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import { useState } from 'react'
 import {
   AlertTriangle,
@@ -41,6 +42,7 @@ export function StorageSwitcher({
   currentBucket,
   className,
 }: Props) {
+  const tr = useTr()
   const [open, setOpen] = useState(false)
   if (storages.length === 0) return null
 
@@ -60,7 +62,7 @@ export function StorageSwitcher({
     if (!only.valid) {
       return (
         <div
-          title={only.error ?? 'storage failed to initialize'}
+          title={only.error ?? tr("storage failed to initialize")}
           className={cn(
             'inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 text-xs text-destructive',
             className,
@@ -84,7 +86,7 @@ export function StorageSwitcher({
               'h-7 max-w-full gap-1.5 border-border bg-muted/40 px-2 text-xs text-muted-foreground',
               className,
             )}
-            aria-label="Show storage details"
+            aria-label={tr("Show storage details")}
           >
             <Database className="size-3.5" />
             <span className="truncate">{only.name}</span>
@@ -94,11 +96,9 @@ export function StorageSwitcher({
         </DialogTrigger>
         <DialogContent className="max-w-lg sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Storage details</DialogTitle>
+            <DialogTitle>{tr("Storage details")}</DialogTitle>
             <DialogDescription>
-              Use the copy icon next to any value to send it to your clipboard.
-              To change which backend is exposed, edit the server config — only
-              one storage is currently configured.
+              {tr("Use the copy icon next to any value to send it to your clipboard. To change which backend is exposed, edit the server config — only one storage is currently configured.")}
             </DialogDescription>
           </DialogHeader>
           <div className="py-1">
@@ -128,7 +128,7 @@ export function StorageSwitcher({
             activeInvalid && 'border-destructive/60 bg-destructive/10 text-destructive',
             className,
           )}
-          aria-label="Switch storage backend"
+          aria-label={tr("Switch storage backend")}
         >
           {activeInvalid ? (
             <AlertTriangle className="size-3.5" />
@@ -143,10 +143,9 @@ export function StorageSwitcher({
       </DialogTrigger>
       <DialogContent className="max-w-lg sm:max-w-2xl lg:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Switch storage</DialogTitle>
+          <DialogTitle>{tr("Switch storage")}</DialogTitle>
           <DialogDescription>
-            Pick a backend to browse. Invalid storages are listed for context but
-            can't be selected — fix the underlying configuration to use them.
+            {tr("Pick a backend to browse. Invalid storages are listed for context but can't be selected — fix the underlying configuration to use them.")}
           </DialogDescription>
         </DialogHeader>
         {/* Scroll the list, not the whole modal, so the header stays anchored
@@ -178,6 +177,7 @@ interface CardProps {
 }
 
 function StorageCard({ storage, active, onPick }: CardProps) {
+  const tr = useTr()
   const disabled = !storage.valid
   const Icon = storage.type === 'local' ? FolderOpen : Database
 
@@ -225,7 +225,7 @@ function StorageCard({ storage, active, onPick }: CardProps) {
         {active && (
           <span className="ml-auto inline-flex items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
             <Check className="size-3" />
-            active
+            {tr("active")}
           </span>
         )}
         {disabled && !active && <InvalidBadge className="ml-auto" />}
@@ -241,8 +241,8 @@ function StorageCard({ storage, active, onPick }: CardProps) {
                 "(all buckets)" so the operator can tell at a glance it's a
                 ListBuckets-backed root rather than a misconfigured empty
                 bucket name. */}
-            <Field label="bucket" value={storage.s3.bucket ?? '(all buckets)'} />
-            <Field label="endpoint" value={storage.s3.endpoint ?? '(AWS default)'} />
+            <Field label="bucket" value={storage.s3.bucket ?? tr("(all buckets)")} />
+            <Field label="endpoint" value={storage.s3.endpoint ?? tr("(AWS default)")} />
             {storage.s3.region && <Field label="region" value={storage.s3.region} />}
           </>
         )}
@@ -285,8 +285,8 @@ function describeStorage(
     const endpoint = storage.s3.endpoint || 'AWS'
     const tooltipBucket = isMulti
       ? currentBucket
-        ? `${currentBucket} (multi-bucket mode)`
-        : '(all buckets — at storage root)'
+        ? translate("{0} (multi-bucket mode)", currentBucket)
+        : translate("(all buckets — at storage root)")
       : configured
     const tooltipLines = [
       `bucket: ${tooltipBucket}`,
@@ -320,17 +320,18 @@ function DetailInline({ detail }: { detail: { primary: string } }) {
 }
 
 function Field({ label, value }: { label: string; value: string }) {
+  const tr = useTr()
   async function copy(e: React.MouseEvent | React.KeyboardEvent) {
     // Stop the outer StorageCard's click handler from firing — copying a
     // field shouldn't double as "select this storage".
     e.stopPropagation()
     try {
       await navigator.clipboard.writeText(value)
-      toast.success(`Copied ${label}`, { description: value })
+      toast.success(tr("Copied {0}", label), { description: value })
     } catch {
       // Fallback for non-secure contexts / locked-down browsers where the
       // Clipboard API is unavailable.
-      window.prompt(`Copy ${label}:`, value)
+      window.prompt(tr("Copy {0}:", label), value)
     }
   }
   return (
@@ -356,8 +357,8 @@ function Field({ label, value }: { label: string; value: string }) {
               void copy(e)
             }
           }}
-          title={`Copy ${label}`}
-          aria-label={`Copy ${label}: ${value}`}
+          title={tr("Copy {0}", label)}
+          aria-label={tr("Copy {0}: {1}", label, value)}
           className="shrink-0 text-muted-foreground/60 hover:text-foreground"
         >
           <CopyIcon className="size-3" />
@@ -376,6 +377,7 @@ function TypeBadge({ type }: { type: StorageDescriptor['type'] }) {
 }
 
 function InvalidBadge({ className }: { className?: string }) {
+  const tr = useTr()
   return (
     <span
       className={cn(
@@ -383,7 +385,7 @@ function InvalidBadge({ className }: { className?: string }) {
         className,
       )}
     >
-      invalid
+      {tr("invalid")}
     </span>
   )
 }

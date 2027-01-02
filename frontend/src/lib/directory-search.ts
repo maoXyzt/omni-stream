@@ -54,7 +54,7 @@ export function matches(entry: FileEntry, c: Criteria) {
   return true
 }
 
-export type Progress = { scanned: number; requests: number; hits: FileEntry[]; status: string }
+export type Progress = { scanned: number; requests: number; hits: FileEntry[]; status: string; detail?: string | null }
 export const initialProgress: Progress = { scanned: 0, requests: 0, hits: [], status: 'Ready' }
 export const maxEntries = 10000
 export const maxHits = 500

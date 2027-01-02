@@ -1,3 +1,4 @@
+import { uiLabel, useTr } from '@/i18n'
 import { Kbd } from '@/components/ui/kbd'
 import {
   Dialog,
@@ -16,18 +17,19 @@ interface ShortcutHelpDialogProps {
 /// the app (when focus is not in an editable element). Lists all registered
 /// shortcuts grouped by area.
 export function ShortcutHelpDialog({ open, onClose }: ShortcutHelpDialogProps) {
+  const tr = useTr()
   const groups = groupedShortcuts()
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-lg gap-4">
         <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogTitle>{tr("Keyboard shortcuts")}</DialogTitle>
         </DialogHeader>
         <div className="grid gap-4">
           {groups.map(({ group, entries }) => (
             <section key={group}>
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {group}
+                {uiLabel(tr, group)}
               </h3>
               <ul className="space-y-1">
                 {entries.map((s) => (
@@ -35,7 +37,7 @@ export function ShortcutHelpDialog({ open, onClose }: ShortcutHelpDialogProps) {
                     key={s.id}
                     className="flex items-center justify-between gap-4 rounded-sm px-1 py-0.5 text-sm"
                   >
-                    <span className="text-foreground">{s.label}</span>
+                    <span className="text-foreground">{uiLabel(tr, s.label)}</span>
                     {/* Each token in displayCombo is a separate keycap. Tokens
                         are whitespace-separated; `/` is a separator not a key. */}
                     <span className="shrink-0 flex items-center gap-0.5 font-mono text-xs text-muted-foreground">
@@ -56,7 +58,7 @@ export function ShortcutHelpDialog({ open, onClose }: ShortcutHelpDialogProps) {
           ))}
         </div>
         <p className="text-center text-xs text-muted-foreground">
-          Press <Kbd variant="default">?</Kbd> to toggle this dialog
+          {tr("Press")} <Kbd variant="default">?</Kbd> {tr("to toggle this dialog")}
         </p>
       </DialogContent>
     </Dialog>

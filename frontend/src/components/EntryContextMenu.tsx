@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { Link } from 'react-router-dom'
 import { datasetRoute } from '@/lib/route-path'
 import { fileCopies, previewLink } from '@/lib/file-export'
@@ -64,6 +65,7 @@ export function EntryContextMenu({
   storageName,
   children,
 }: EntryContextMenuProps) {
+  const tr = useTr()
   const name = basenameOf(entry.key)
   // Cached forever (see useStorages) — cheap to read from any tile / row.
   const { data: storagesData } = useStorages()
@@ -116,7 +118,7 @@ export function EntryContextMenu({
       setBusy(true)
       try {
         await moveFile(storageName, entry.key, newKey, overwrite)
-        toast.success(`Renamed to ${target}`)
+        toast.success(tr("Renamed to {0}", target))
         queryClient.invalidateQueries({ queryKey: ['list', storageName, dir] })
         setOverwriteOpen(false)
         setRenameOpen(false)
@@ -135,14 +137,14 @@ export function EntryContextMenu({
         setBusy(false)
       }
     },
-    [renameValue, dir, storageName, entry.key, queryClient],
+    [tr, renameValue, dir, storageName, entry.key, queryClient],
   )
 
   const doDelete = useCallback(async () => {
     setBusy(true)
     try {
       await deleteFile(storageName, entry.key)
-      toast.success(`Deleted ${name}`)
+      toast.success(tr("Deleted {0}", name))
       queryClient.invalidateQueries({ queryKey: ['list', storageName, dir] })
       setDeleteOpen(false)
     } catch (err) {
@@ -157,11 +159,11 @@ export function EntryContextMenu({
     } finally {
       setBusy(false)
     }
-  }, [storageName, entry.key, name, dir, queryClient])
+  }, [tr, storageName, entry.key, name, dir, queryClient])
 
   async function copyText(text: string, label: string) {
-    if (await writeClipboard(text)) toast.success('Copied ' + label)
-    else window.prompt('Copy ' + label, text)
+    if (await writeClipboard(text)) toast.success(tr("Copied {0}", label))
+    else window.prompt(tr("Copy {0}", label), text)
   }
 
   function entryUrl(): string {
@@ -200,22 +202,22 @@ export function EntryContextMenu({
           {entry.is_dir && storageName && (
             <ContextMenuItem asChild>
               <Link to={datasetRoute(storageName, entry.key)}>
-                <FolderTree /> Open as dataset
+                <FolderTree /> {tr("Open as dataset")}
               </Link>
             </ContextMenuItem>
           )}
-          <ContextMenuItem onClick={() => copyText(name, 'name')}>
+          <ContextMenuItem onClick={() => copyText(name, tr('name'))}>
             <Copy />
-            Copy name
+            {tr("Copy name")}
           </ContextMenuItem>
           {absPath && (
-            <ContextMenuItem onClick={() => copyText(absPath, 'path')}>
+            <ContextMenuItem onClick={() => copyText(absPath, tr('path'))}>
               <FolderTree />
-              {storage?.s3 ? 'Copy S3 URI' : 'Copy path'}
+              {storage?.s3 ? tr("Copy S3 URI") : tr("Copy path")}
             </ContextMenuItem>
           )}
           <ContextMenuSub>
-            <ContextMenuSubTrigger><Copy /> Copy as</ContextMenuSubTrigger>
+            <ContextMenuSubTrigger><Copy /> {tr("Copy as")}</ContextMenuSubTrigger>
             <ContextMenuSubContent>
                 {fileCopies(storageName,entry,window.location.origin,entryUrl()).map(([label,text])=>(
                   <ContextMenuItem key={label} onSelect={()=>void copyText(text,label)}>{label}</ContextMenuItem>
@@ -225,7 +227,7 @@ export function EntryContextMenu({
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => copyText(entryUrl(), 'URL')}>
             <LinkIcon />
-            {entry.is_dir ? 'Copy URL' : 'Copy raw URL'}
+            {entry.is_dir ? tr("Copy URL") : tr("Copy raw URL")}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem
@@ -238,17 +240,17 @@ export function EntryContextMenu({
             }}
           >
             {favorited ? <StarOff /> : <Star />}
-            {favorited ? 'Remove from Favorites' : 'Add to Favorites'}
+            {favorited ? tr("Remove from Favorites") : tr("Add to Favorites")}
           </ContextMenuItem>
           {!entry.is_dir && (
             <>
               <ContextMenuItem onClick={openInNewTab}>
                 <ExternalLink />
-                Open in new tab
+                {tr("Open in new tab")}
               </ContextMenuItem>
               <ContextMenuItem onClick={downloadFile}>
                 <Download />
-                Download
+                {tr("Download")}
               </ContextMenuItem>
             </>
           )}
@@ -262,21 +264,21 @@ export function EntryContextMenu({
                 }}
               >
                 <Pencil />
-                Rename
+                {tr("Rename")}
               </ContextMenuItem>
               <ContextMenuItem
                 className="text-destructive focus:text-destructive focus:bg-destructive/10"
                 onClick={() => setDeleteOpen(true)}
               >
                 <Trash2 />
-                Delete
+                {tr("Delete")}
               </ContextMenuItem>
             </>
           )}
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => setShowDetails(true)}>
             <Info />
-            Properties
+            {tr("Properties")}
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
@@ -300,13 +302,13 @@ export function EntryContextMenu({
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Rename file</DialogTitle>
+            <DialogTitle>{tr("Rename file")}</DialogTitle>
             <DialogDescription className="break-all">
               {name}
             </DialogDescription>
           </DialogHeader>
           <label htmlFor="rename-file-name" className="text-sm font-medium">
-            New file name
+            {tr("New file name")}
           </label>
           <Input
             id="rename-file-name"
@@ -326,11 +328,11 @@ export function EntryContextMenu({
               disabled={busy}
               onClick={() => setRenameOpen(false)}
             >
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button disabled={!canRename} onClick={() => void doRename(false)}>
               <Pencil className="size-3.5" />
-              Rename
+              {tr("Rename")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -338,17 +340,17 @@ export function EntryContextMenu({
 
       <ConfirmDialog
         open={overwriteOpen}
-        title="Overwrite existing file?"
+        title={tr("Overwrite existing file?")}
         description={
           <>
             <span className="font-mono break-all text-foreground">
               {dir}
               {renameTarget}
             </span>{' '}
-            already exists. Overwrite it?
+            {tr("already exists. Overwrite it?")}
           </>
         }
-        confirmLabel="Overwrite"
+        confirmLabel={tr("Overwrite")}
         destructive
         busy={busy}
         onConfirm={() => void doRename(true)}
@@ -357,16 +359,16 @@ export function EntryContextMenu({
 
       <ConfirmDialog
         open={deleteOpen}
-        title="Delete file?"
+        title={tr("Delete file?")}
         description={
           <>
             <span className="font-mono break-all text-foreground">
               {entry.key}
             </span>{' '}
-            will be permanently deleted.
+            {tr("will be permanently deleted.")}
           </>
         }
-        confirmLabel="Delete"
+        confirmLabel={tr("Delete")}
         destructive
         busy={busy}
         onConfirm={() => void doDelete()}

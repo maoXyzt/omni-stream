@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import {
   useEffect,
   useMemo,
@@ -80,6 +81,7 @@ export function Sidebar({
   onNavigate,
   onNavigateEntry,
 }: SidebarProps) {
+  const tr = useTr()
   // Sidebar owns its sort axis — independent from the main view so users can
   // browse the tree A→Z while keeping the main panel reverse-sorted.
   const [sortDir, setSortDir] = useSortDir(SIDEBAR_SORT_KEY)
@@ -165,10 +167,10 @@ export function Sidebar({
     >
       <TabsList
         className="mx-2 grid w-auto shrink-0 grid-cols-2 pointer-coarse:h-11"
-        aria-label="Sidebar views"
+        aria-label={tr("Sidebar views")}
       >
-        <TabsTrigger value="folders">Folders</TabsTrigger>
-        <TabsTrigger value="quick-access">Quick access</TabsTrigger>
+        <TabsTrigger value="folders">{tr("Folders")}</TabsTrigger>
+        <TabsTrigger value="quick-access">{tr("Quick access")}</TabsTrigger>
       </TabsList>
 
       <TabsContent
@@ -182,7 +184,7 @@ export function Sidebar({
               type="button"
               className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-xs font-medium text-muted-foreground hover:text-foreground aria-current:text-primary pointer-coarse:min-h-11"
               aria-current={!prefix ? 'page' : undefined}
-              title="Go to storage root"
+              title={tr("Go to storage root")}
               onClick={() => onNavigate('')}
             >
               <Home className="size-3.5 shrink-0" />
@@ -194,7 +196,7 @@ export function Sidebar({
                   variant="ghost"
                   size="sm"
                   className="size-7 shrink-0 p-0 pointer-coarse:size-11"
-                  aria-label="Collapse tree to current folder"
+                  aria-label={tr("Collapse tree to current folder")}
                   onClick={() => {
                     expand.collapseToPath(prefix)
                     setFocusedKey(prefix || null)
@@ -203,20 +205,20 @@ export function Sidebar({
                   <ChevronsUp className="size-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Collapse other folders</TooltipContent>
+              <TooltipContent>{tr("Collapse other folders")}</TooltipContent>
             </Tooltip>
             <Button
               variant="ghost"
               size="sm"
               className="size-7 shrink-0 p-0 pointer-coarse:size-11"
               aria-label={
-                sortDir === 'asc' ? 'Sort descending' : 'Sort ascending'
+                sortDir === 'asc' ? tr("Sort descending") : tr("Sort ascending")
               }
               aria-pressed={sortDir === 'desc'}
               title={
                 sortDir === 'asc'
-                  ? 'Sort A→Z (click to flip to Z→A)'
-                  : 'Sort Z→A (click to flip to A→Z)'
+                  ? tr("Sort A→Z (click to flip to Z→A)")
+                  : tr("Sort Z→A (click to flip to A→Z)")
               }
               onClick={onToggleSort}
             >
@@ -231,7 +233,7 @@ export function Sidebar({
           <div
             ref={treeRef}
             role="tree"
-            aria-label="Folders"
+            aria-label={tr("Folders")}
             onKeyDown={handleTreeKeyDown}
             className="min-h-24 flex-1 overflow-y-auto px-2"
           >
@@ -262,12 +264,12 @@ export function Sidebar({
         ) : storagesQuery.isError && storagesQuery.data === undefined ? (
           <Alert variant="destructive" className="my-2">
             <AlertCircle />
-            <AlertTitle>Failed to load quick access</AlertTitle>
+            <AlertTitle>{tr("Failed to load quick access")}</AlertTitle>
             <AlertDescription>
               <p>
                 {storagesQuery.error instanceof Error
                   ? storagesQuery.error.message
-                  : 'Failed to load storages.'}
+                  : tr("Failed to load storages.")}
               </p>
               <Button
                 variant="outline"
@@ -281,7 +283,7 @@ export function Sidebar({
                 ) : (
                   <RotateCw className="size-4" />
                 )}
-                Retry
+                {tr("Retry")}
               </Button>
             </AlertDescription>
           </Alert>
@@ -293,15 +295,15 @@ export function Sidebar({
                 className="flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground"
               >
                 <Loader2 className="size-4 animate-spin" />
-                Refreshing quick access…
+                {tr("Refreshing quick access…")}
               </p>
             )}
 
             {validFavorites.length === 0 && validRecents.length === 0 ? (
               <div className="px-2 py-8 text-center text-xs text-muted-foreground">
-                <p>No quick access items yet.</p>
+                <p>{tr("No quick access items yet.")}</p>
                 <p className="mt-1">
-                  Star an item or open a location to add it here.
+                  {tr("Star an item or open a location to add it here.")}
                 </p>
               </div>
             ) : (
@@ -311,7 +313,7 @@ export function Sidebar({
                     <div className="flex items-center gap-1 px-2 py-1.5">
                       <Star className="size-3.5 text-muted-foreground" />
                       <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Favorites
+                        {tr("Favorites")}
                       </h2>
                     </div>
                     <ul className="pb-1">
@@ -363,7 +365,7 @@ export function Sidebar({
                                 variant="ghost"
                                 size="icon-sm"
                                 className="size-5 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
-                                aria-label={`Remove ${presentation.label} from favorites`}
+                                aria-label={tr("Remove {0} from favorites", presentation.label)}
                                 onClick={() =>
                                   removeFavorite(f.storage, f.key)
                                 }
@@ -387,7 +389,7 @@ export function Sidebar({
                     <div className="flex items-center gap-1 px-2 py-1.5">
                       <Clock className="size-3.5 text-muted-foreground" />
                       <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        Recent
+                        {tr("Recent")}
                       </h2>
                     </div>
                     <ul className="pb-1">
@@ -483,6 +485,7 @@ function TreeLevel({
   focusedKey,
   onFocusKey,
 }: TreeLevelProps) {
+  const tr = useTr()
   const query = useInfiniteListFiles(parent, storageName)
   const loadMoreKey = `load-more:${parent}`
 
@@ -586,17 +589,17 @@ function TreeLevel({
               <ChevronDown className="size-3.5" />
             )}
             {query.isFetchingNextPage
-              ? 'Loading folders…'
+              ? tr("Loading folders…")
               : query.isFetchNextPageError
-                ? 'Retry loading folders'
-                : 'Load more folders'}
+                ? tr("Retry loading folders")
+                : tr("Load more folders")}
           </Button>
         </li>
       )}
       {query.isFetching && !query.isFetchingNextPage && (
         <li role="status" className="flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground">
           <Loader2 className="size-3 animate-spin" />
-          Refreshing folders…
+          {tr("Refreshing folders…")}
         </li>
       )}
     </ul>
@@ -632,6 +635,7 @@ function TreeNode({
   tabStop,
   onFocusKey,
 }: TreeNodeProps) {
+  const tr = useTr()
   const name = basenameOf(entry.key)
   // depth=0 in multi-bucket S3 IS the bucket level — everything deeper is
   // a regular folder regardless of mode.
@@ -664,7 +668,7 @@ function TreeNode({
           <button
             type="button"
             tabIndex={-1}
-            aria-label={isExpanded ? `Collapse ${name}` : `Expand ${name}`}
+            aria-label={isExpanded ? tr("Collapse {0}", name) : tr("Expand {0}", name)}
             aria-expanded={isExpanded}
             data-tree-toggle
             onClick={(e) => {
@@ -742,12 +746,13 @@ function LevelSkeleton({ depth }: { depth: number }) {
 }
 
 function LevelEmpty({ depth, atRoot }: { depth: number; atRoot: boolean }) {
+  const tr = useTr()
   return (
     <p
       className="py-1 text-xs italic text-muted-foreground"
       style={{ paddingLeft: depth * 12 + 24 }}
     >
-      {atRoot ? 'No folders at root.' : 'No subfolders.'}
+      {atRoot ? tr("No folders at root.") : tr("No subfolders.")}
     </p>
   )
 }
@@ -760,6 +765,7 @@ interface LevelErrorProps {
 }
 
 function LevelError({ depth, message, onRetry, isRetrying }: LevelErrorProps) {
+  const tr = useTr()
   return (
     <div
       className="flex flex-col gap-1.5 py-1.5"
@@ -777,7 +783,7 @@ function LevelError({ depth, message, onRetry, isRetrying }: LevelErrorProps) {
         className="h-6 self-start px-2 text-xs"
       >
         <RotateCw className={cn('size-3', isRetrying && 'animate-spin')} />
-        Retry
+        {tr("Retry")}
       </Button>
     </div>
   )
@@ -785,5 +791,5 @@ function LevelError({ depth, message, onRetry, isRetrying }: LevelErrorProps) {
 
 function describeQueryError(error: unknown): string {
   if (error instanceof Error) return error.message
-  return 'Failed to load folders.'
+  return translate("Failed to load folders.")
 }

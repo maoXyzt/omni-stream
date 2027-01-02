@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -48,6 +49,7 @@ function formatBytes(bytes: number): string {
 }
 
 export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
+  const tr = useTr()
   const queryClient = useQueryClient()
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -114,7 +116,7 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
             setAuthPending(true)
             setUploading(false)
             if (succeeded > 0)
-              toast.info(`Uploaded ${succeeded} file${succeeded !== 1 ? 's' : ''} before auth expired`)
+              toast.info(tr("Uploaded {0} file{1} before auth expired", succeeded, succeeded !== 1 ? 's' : ''))
             return
           }
           if (err instanceof ApiError && err.status === 409) {
@@ -123,7 +125,7 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
             setOverwriteItem(item)
             setUploading(false)
             if (succeeded > 0)
-              toast.info(`Uploaded ${succeeded} file${succeeded !== 1 ? 's' : ''} so far`)
+              toast.info(tr("Uploaded {0} file{1} so far", succeeded, succeeded !== 1 ? 's' : ''))
             return
           }
           updateItem(item.key, {
@@ -139,12 +141,12 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
       })
       if (succeeded > 0) {
         toast.success(
-          `Uploaded ${succeeded} file${succeeded !== 1 ? 's' : ''}`,
+          tr("Uploaded {0} file{1}", succeeded, succeeded !== 1 ? 's' : ''),
         )
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [storage, prefix],
+    [tr, storage, prefix],
   )
 
   const handleUpload = useCallback(() => {
@@ -212,7 +214,7 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
       if (f) files.push(f)
     }
     if (hadFolder) {
-      toast.warning('Folder upload is not supported — only files were added.')
+      toast.warning(tr("Folder upload is not supported — only files were added."))
     }
     if (files.length > 0) addFiles(files)
   }
@@ -234,13 +236,13 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
       >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Upload files</DialogTitle>
+            <DialogTitle>{tr("Upload files")}</DialogTitle>
             <DialogDescription>
-              Files are uploaded to{' '}
+              {tr("Files are uploaded to")}{' '}
               <span className="font-mono text-foreground">
-                {prefix || '(root)'}
+                {prefix || tr('(root)')}
               </span>
-              . Maximum {formatBytes(MAX_PUT_BYTES)} per file.
+              . {tr('Maximum {0} per file.', formatBytes(MAX_PUT_BYTES))}
             </DialogDescription>
           </DialogHeader>
 
@@ -248,7 +250,7 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
           <div
             role="button"
             tabIndex={0}
-            aria-label="Add files to upload"
+            aria-label={tr("Add files to upload")}
             className={cn(
               'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed p-6 text-sm text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               dragOver
@@ -267,8 +269,8 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
             }}
           >
             <FileUp className="size-8 opacity-60" />
-            <span>Drag files here or click to browse</span>
-            <span className="text-xs opacity-70">Folders are not supported</span>
+            <span>{tr("Drag files here or click to browse")}</span>
+            <span className="text-xs opacity-70">{tr("Folders are not supported")}</span>
             <input
               ref={inputRef}
               type="file"
@@ -297,19 +299,19 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
                       className="text-xs text-muted-foreground"
                     >
                       {item.status === 'too-large'
-                        ? `Too large (${formatBytes(item.file.size)} > ${formatBytes(MAX_PUT_BYTES)})`
+                        ? tr("Too large ({0} > {1})", formatBytes(item.file.size), formatBytes(MAX_PUT_BYTES))
                         : item.status === 'error'
                           ? item.error
                           : item.status === 'uploading'
                             ? `${item.progress}%`
                             : item.status === 'done'
-                              ? `Uploaded · ${formatBytes(item.file.size)}`
+                              ? tr("Uploaded · {0}", formatBytes(item.file.size))
                               : formatBytes(item.file.size)}
                     </div>
                     {item.status === 'uploading' && (
                       <div
                         role="progressbar"
-                        aria-label={`Uploading ${item.file.name}`}
+                        aria-label={tr("Uploading {0}", item.file.name)}
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={Math.round(item.progress)}
@@ -340,7 +342,7 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
 
           <DialogFooter>
             <Button variant="outline" disabled={uploading} onClick={onClose}>
-              {doneCount > 0 && pendingCount === 0 ? 'Close' : 'Cancel'}
+              {doneCount > 0 && pendingCount === 0 ? tr("Close") : tr("Cancel")}
             </Button>
             <Button
               disabled={uploading || pendingCount === 0}
@@ -352,8 +354,8 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
                 <Upload className="size-3.5" />
               )}
               {uploading
-                ? 'Uploading…'
-                : `Upload${pendingCount > 0 ? ` ${pendingCount} file${pendingCount !== 1 ? 's' : ''}` : ''}`}
+                ? tr("Uploading…")
+                : pendingCount > 0 ? tr('Upload {0} file{1}', pendingCount, pendingCount === 1 ? '' : 's') : tr('Upload')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -362,16 +364,16 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
       {overwriteItem && (
         <ConfirmDialog
           open
-          title="File already exists"
+          title={tr("File already exists")}
           description={
             <>
               <span className="font-mono break-all text-foreground">
                 {overwriteItem.key}
               </span>{' '}
-              already exists. Overwrite it?
+              {tr("already exists. Overwrite it?")}
             </>
           }
-          confirmLabel="Overwrite"
+          confirmLabel={tr("Overwrite")}
           destructive
           busy={uploading}
           onConfirm={handleOverwriteConfirm}

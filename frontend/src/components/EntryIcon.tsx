@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { Link2, type LucideIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -29,12 +30,13 @@ export function EntryIcon({
   isSymlink = false,
   className,
 }: EntryIconProps) {
+  const tr = useTr()
   return (
     <span className="relative inline-flex shrink-0">
       <Icon className={cn(color, className)} />
       {isSymlink && (
         <Link2
-          aria-label="symlink"
+          aria-label={tr("symlink")}
           className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-background stroke-[2.5] text-muted-foreground"
         />
       )}
