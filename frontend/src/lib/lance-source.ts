@@ -18,7 +18,6 @@ export interface LancePage {
   rows: Record<string, unknown>[]
 }
 
-
 export function lanceRoute(storage: string, path: string, version?: number, fields?: string[]) {
   const params = withCardView(new URLSearchParams(), { fields })
   if (version !== undefined) params.set('version', String(version))
@@ -53,8 +52,10 @@ export async function lanceSource(path: string, storage: string, raw: string | n
   const { data: schema } = await apiClient.get<LancePage>(url, {
     params: { ...params, schema_only: true, version }, signal,
   })
-  if (physical ? schema.version !== undefined : !Number.isSafeInteger(schema.version) ||
-    !schema.version || (version !== undefined && version !== schema.version)) {
+  if (physical) {
+    if (schema.version !== undefined) throw new Error(translate("Invalid Lance version"))
+  } else if (!Number.isSafeInteger(schema.version) || schema.version === undefined ||
+    schema.version < 1 || (version !== undefined && version !== schema.version)) {
     throw new Error(translate("Invalid Lance version"))
   }
   const columns = lanceFields(schema.columns)

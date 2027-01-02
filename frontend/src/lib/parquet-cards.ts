@@ -18,7 +18,7 @@ export function cardColumns(source: RowsSource, view: CardView, images: string[]
 export async function completeRow(source: RowsSource, index: number, signal?: AbortSignal) {
   const { rows } = source.lance ? await source.readRows(index, index + 1, undefined, signal)
     : await source.readRows(index, index + 1)
+  if (!rows[0]) throw new Error(translate("Full record unavailable"))
   if (tooLarge(rows[0])) throw new Error(translate("Record too large. Select fewer fields."))
-  if (!rows[0]) throw new Error('Full record unavailable')
   return rows[0]
 }
