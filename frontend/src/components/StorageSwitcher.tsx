@@ -311,8 +311,8 @@ function describeStorage(
 function DetailInline({ detail }: { detail: { primary: string } }) {
   return (
     <>
-      <span aria-hidden className="hidden text-muted-foreground/40 lg:inline">·</span>
-      <span className="hidden max-w-[14rem] truncate lg:inline font-mono text-[11px]">
+      <span aria-hidden className="hidden text-muted-foreground/40 xl:inline">·</span>
+      <span className="hidden max-w-[14rem] truncate xl:inline font-mono text-[11px]">
         {detail.primary}
       </span>
     </>

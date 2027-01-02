@@ -25,3 +25,15 @@ describe('InvisiblePathLabel', () => {
     expect(markup).toContain('info⟦U+200B⟧')
   })
 })
+
+it('preserves the last extension and full name without splitting folders or invisible markers', () => {
+  const render = (value: string, keepExtension = true) => renderToStaticMarkup(
+    <InvisiblePathLabel value={value} keepExtension={keepExtension} showInvisible />,
+  )
+  const name = 'training.run.000213.parquet'
+  expect(render(name)).toContain('title="' + name + '"')
+  expect(render(name)).toContain('>.parquet</span>')
+  expect(render(name, false)).toContain('>' + name + '</span>')
+  expect(render('.env')).toContain('>.env</span>')
+  expect(render('file\u200b.png')).toContain('file⟦U+200B⟧.png')
+})
