@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { TriangleAlert } from 'lucide-react'
 
 import {
@@ -20,13 +21,14 @@ interface Props {
 }
 
 export function InvisiblePathLabel({ value, showInvisible, className, keepExtension }: Props) {
+  const tr = useTr()
   const chars = findInvisibleChars(value)
   const hasInvisible = chars.length > 0
   const display = showInvisible && hasInvisible
     ? visualizeInvisibleChars(value)
     : value
   const description = hasInvisible
-    ? `Contains invisible characters: ${describeInvisibleChars(value)}`
+    ? tr("Contains invisible characters: {0}", describeInvisibleChars(value))
     : undefined
 
   // Keep ordinary file extensions visible without splitting hidden-character markers.

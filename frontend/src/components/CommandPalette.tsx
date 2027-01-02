@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 
@@ -23,6 +24,7 @@ function optionId(id: string) {
 }
 
 export function CommandPalette({ open, onClose, items }: Props) {
+  const tr = useTr()
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -109,7 +111,7 @@ export function CommandPalette({ open, onClose, items }: Props) {
       <DialogContent
         showCloseButton={false}
         className="gap-0 overflow-hidden p-0 sm:max-w-lg"
-        aria-label="Command palette"
+        aria-label={tr("Command palette")}
         onOpenAutoFocus={(e) => {
           e.preventDefault()
           inputRef.current?.focus()
@@ -126,7 +128,7 @@ export function CommandPalette({ open, onClose, items }: Props) {
               setActiveIndex(0)
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command or search…"
+            placeholder={tr("Type a command or search…")}
             className="h-8 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
             role="combobox"
             aria-expanded={open}
@@ -141,12 +143,12 @@ export function CommandPalette({ open, onClose, items }: Props) {
           id="cp-listbox"
           ref={listRef}
           role="listbox"
-          aria-label="Command palette results"
+          aria-label={tr("Command palette results")}
           className="max-h-80 overflow-y-auto py-1"
         >
           {results.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-              No results
+              {tr("No results")}
             </p>
           ) : (
             groups.map(({ group, items: groupItems }) => (
@@ -195,17 +197,17 @@ export function CommandPalette({ open, onClose, items }: Props) {
           <span className="flex items-center gap-1">
             <Kbd variant="default" className="ml-0">↑</Kbd>
             <Kbd variant="default" className="ml-0">↓</Kbd>
-            Navigate
+            {tr("Navigate")}
           </span>
           <span aria-hidden="true">·</span>
           <span className="flex items-center gap-1">
             <Kbd variant="default" className="ml-0">Enter</Kbd>
-            Open
+            {tr("Open")}
           </span>
           <span aria-hidden="true">·</span>
           <span className="flex items-center gap-1">
             <Kbd variant="default" className="ml-0">Esc</Kbd>
-            Close
+            {tr("Close")}
           </span>
         </div>
       </DialogContent>

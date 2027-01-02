@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { Images, Download, ExternalLink, Maximize2, Minimize2, X } from 'lucide-react'
 
 import { confirmRawOpen, proxyUrl, rawUrl } from '@/api/storage'
@@ -25,6 +26,7 @@ export interface PreviewFrameProps {
 export function PreviewFrame({
   fileKey, kind, storage, size, version, position, showInvisible, onClose, onGallery, focus,
 }: PreviewFrameProps) {
+  const tr = useTr()
   const src = proxyUrl(fileKey, storage, version)
   const Previewer = getPreviewType(kind)?.Component
   const Title = focus ? 'h2' : DialogTitle
@@ -33,7 +35,7 @@ export function PreviewFrame({
   return (
     <>
       <div className="flex shrink-0 items-center gap-1 border-b pb-1.5">
-        <Button variant="ghost" size="icon-sm" aria-label="Close preview" title="Close preview" onClick={onClose}>
+        <Button variant="ghost" size="icon-sm" aria-label={tr("Close preview")} title={tr("Close preview")} onClick={onClose}>
           <X />
         </Button>
         <Title className="flex min-w-0 flex-1 text-sm font-medium" title={fileKey}>
@@ -41,19 +43,19 @@ export function PreviewFrame({
         </Title>
         {position && (
           <span className="shrink-0 rounded-md bg-muted px-1.5 py-1 text-xs text-muted-foreground tabular-nums"
-            title="File position on this filtered page">
+            title={tr("File position on this filtered page")}>
             {position}
           </span>
         )}
         {onGallery && (
-          <Button variant="ghost" size="icon-sm" title="Open gallery" aria-label="Open gallery" onClick={onGallery}>
+          <Button variant="ghost" size="icon-sm" title={tr("Open gallery")} aria-label={tr("Open gallery")} onClick={onGallery}>
             <Images />
           </Button>
         )}
         {focus && (
-          <Button variant="ghost" size="icon-sm" aria-label="Focus preview" aria-pressed={focus.active}
+          <Button variant="ghost" size="icon-sm" aria-label={tr("Focus preview")} aria-pressed={focus.active}
             className="aria-pressed:bg-selection aria-pressed:text-primary aria-pressed:hover:bg-selection-hover"
-            title={focus.active ? 'Restore panes (Esc)' : 'Focus preview'} onClick={focus.toggle}>
+            title={focus.active ? tr("Restore panes (Esc)") : tr("Focus preview")} onClick={focus.toggle}>
             {focus.active ? <Minimize2 /> : <Maximize2 />}
           </Button>
         )}
@@ -62,8 +64,8 @@ export function PreviewFrame({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Open in new tab"
-              title="Open in new tab"
+              aria-label={tr("Open in new tab")}
+              title={tr("Open in new tab")}
               onClick={() => {
                 if (!confirmRawOpen(fileKey, storage)) return
                 window.open(storage ? rawUrl(fileKey, storage) : src, '_blank', 'noreferrer')
@@ -72,7 +74,7 @@ export function PreviewFrame({
               <ExternalLink />
             </Button>
             <Button variant="ghost" size="icon-sm" asChild>
-              <a href={src} download={basenameOf(fileKey)} aria-label="Download" title="Download">
+              <a href={src} download={basenameOf(fileKey)} aria-label={tr("Download")} title={tr("Download")}>
                 <Download />
               </a>
             </Button>
@@ -81,7 +83,7 @@ export function PreviewFrame({
       </div>
       <div className="flex min-h-0 min-w-0 flex-1">
         {!Previewer ? (
-          <div className="m-auto text-sm text-muted-foreground">No preview available. Open or download this file.</div>
+          <div className="m-auto text-sm text-muted-foreground">{tr("No preview available. Open or download this file.")}</div>
         ) : kind === 'model3d' || kind === 'numpy' ? (
           <LargePreviewGate key={src} fileKey={fileKey} src={src} storage={storage}
             size={size} kind={kind} previewer={Previewer} />

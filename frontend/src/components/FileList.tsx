@@ -1,3 +1,5 @@
+import { LanguagePicker } from './LanguagePicker'
+import { uiLabel, useTr, translate } from '@/i18n'
 import {galleryName,galleryParams} from '@/lib/file-gallery'
 import { datasetRoute } from '@/lib/route-path'
 import { DirectorySearch } from './DirectorySearch'
@@ -189,6 +191,7 @@ function GithubIcon({ className }: { className?: string }) {
 const FileGallery = lazy(() => import('./FileGallery'))
 
 export function FileList() {
+  const tr = useTr()
   const queryClient = useQueryClient()
   const location = useLocation()
   const navigate = useNavigate()
@@ -1257,6 +1260,7 @@ export function FileList() {
   }
 
   const headerSort = viewMode === 'list' && !splitView && filteredEntries.length > 0
+  const sortLabel = fileColumns.find(col => col.field === sortField)?.label ?? 'Name'
   const sortMenu = (
     <DropdownMenu>
       <Tooltip>
@@ -1265,11 +1269,11 @@ export function FileList() {
             <Button
               variant="outline"
               size="sm"
-              aria-label={`Sort by ${sortField}, ${sortDir === 'asc' ? 'ascending' : 'descending'}`}
+              aria-label={tr("Sort by {0}, {1}", tr(sortLabel), sortDir === 'asc' ? tr('Ascending') : tr('Descending'))}
               className={cn('h-8 gap-1', headerSort && '@3xl/file-list:hidden')}
             >
               <ChevronsUpDown className="size-3.5 text-muted-foreground @sm/file-list:hidden" />
-              <span className={cn('text-xs capitalize', !headerSort && 'hidden @sm/file-list:inline')}>{sortField}</span>
+              <span className={cn('text-xs capitalize', !headerSort && 'hidden @sm/file-list:inline')}>{tr(sortLabel)}</span>
               {sortDir === 'asc' ? (
                 <ArrowUp className="size-3 text-muted-foreground" aria-hidden />
               ) : (
@@ -1278,16 +1282,16 @@ export function FileList() {
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent>Sort listing</TooltipContent>
+        <TooltipContent>{tr("Sort listing")}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-40">
-        <DropdownMenuLabel className="text-xs">Sort by</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs">{tr("Sort by")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={sortField}
           onValueChange={(v) => setSortField(v as typeof sortField)}
         >
           {fileColumns.map(({ field, label }) => (
-            <DropdownMenuRadioItem key={field} value={field}>{label}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem key={field} value={field}>{tr(label)}</DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
@@ -1300,7 +1304,7 @@ export function FileList() {
           ) : (
             <ArrowDown className="size-3.5" />
           )}
-          {sortDir === 'asc' ? 'Ascending' : 'Descending'}
+          {sortDir === 'asc' ? tr("Ascending") : tr("Descending")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -1378,12 +1382,12 @@ export function FileList() {
               variant="outline"
               size="sm"
               className="ml-auto h-8 gap-2 text-muted-foreground md:w-[clamp(13rem,22vw,24rem)] xl:w-[min(32vw,24rem)] md:justify-start"
-              aria-label="Open quick open and commands"
+              aria-label={tr("Open quick open and commands")}
               aria-keyshortcuts="Meta+K Control+K"
               onClick={() => setShowCommandPalette(true)}
             >
               <Search className="size-4" />
-              <span className="hidden md:inline">Quick open…</span>
+              <span className="hidden md:inline">{tr("Quick open…")}</span>
               <Kbd
                 variant="default"
                 className="ml-auto hidden md:inline-flex"
@@ -1392,18 +1396,19 @@ export function FileList() {
               </Kbd>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Quick open &amp; commands</TooltipContent>
+          <TooltipContent>{tr("Quick open & commands")}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button asChild variant="ghost" size="icon" className="hidden text-muted-foreground sm:inline-flex">
-              <a href="/docs" target="_blank" rel="noopener noreferrer" aria-label="Documentation">
+              <a href="/docs" target="_blank" rel="noopener noreferrer" aria-label={tr("Documentation")}>
                 <BookOpen />
               </a>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Documentation</TooltipContent>
+          <TooltipContent>{tr("Documentation")}</TooltipContent>
         </Tooltip>
+        <LanguagePicker />
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -1429,7 +1434,7 @@ export function FileList() {
               max={sidebarResize.maxWidth}
               onResize={sidebarResize.resizeTo}
               onReset={() => sidebarResize.resizeTo(256)}
-              ariaLabel="Resize folder sidebar"
+              ariaLabel={tr("Resize folder sidebar")}
               className="hidden md:block"
             />
           </>
@@ -1441,7 +1446,7 @@ export function FileList() {
           className="@container/file-list flex w-full min-w-0 flex-col gap-2 overflow-hidden px-3 py-2 sm:px-4 sm:py-2.5"
         >
           <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-            Opened {prefix || '/'} in {storageName}
+            {tr("Opened {0} in {1}", prefix || '/', storageName)}
           </span>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-1 @4xl/file-list:min-w-44">
@@ -1451,7 +1456,7 @@ export function FileList() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+                      aria-label={sidebarCollapsed ? tr("Show sidebar") : tr("Hide sidebar")}
                       aria-pressed={!sidebarCollapsed}
                       onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
                       className="hidden md:inline-flex"
@@ -1464,7 +1469,7 @@ export function FileList() {
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    {sidebarCollapsed ? 'Show folder sidebar' : 'Hide folder sidebar'}
+                    {sidebarCollapsed ? tr("Show folder sidebar") : tr("Hide folder sidebar")}
                   </TooltipContent>
                 </Tooltip>
               )}
@@ -1499,7 +1504,7 @@ export function FileList() {
               {!splitView && filterBar && !filtersActive && (
                 <Button size="sm" variant="outline" className="@sm/file-list:hidden"
                   aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-                  <ListFilter /> Filter
+                  <ListFilter /> {tr("Filter")}
                 </Button>
               )}
               <Tooltip>
@@ -1507,7 +1512,7 @@ export function FileList() {
                   <Button
                     variant="outline"
                     size="icon"
-                    aria-label="Refresh listing"
+                    aria-label={tr("Refresh listing")}
                     onClick={refresh}
                     disabled={listQuery.isFetching || walking}
                   >
@@ -1519,7 +1524,7 @@ export function FileList() {
                     />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Refresh listing</TooltipContent>
+                <TooltipContent>{tr("Refresh listing")}</TooltipContent>
               </Tooltip>
               {canWrite && (
                 <Tooltip>
@@ -1527,14 +1532,14 @@ export function FileList() {
                     <Button
                       size="sm"
                       className="h-8"
-                      aria-label="Upload files"
+                      aria-label={tr("Upload files")}
                       onClick={() => setShowUpload(true)}
                     >
                       <Upload className="size-4" />
-                      <span className="hidden @sm/file-list:inline">Upload</span>
+                      <span className="hidden @sm/file-list:inline">{tr("Upload")}</span>
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>Upload files here</TooltipContent>
+                  <TooltipContent>{tr("Upload files here")}</TooltipContent>
                 </Tooltip>
               )}
               <div className="ml-auto">
@@ -1546,8 +1551,8 @@ export function FileList() {
                     variant="outline"
                     size="icon"
                     className="relative"
-                    aria-label="More actions"
-                    aria-description={update ? `OmniStream ${update} available` : undefined}
+                    aria-label={tr("More actions")}
+                    aria-description={update ? tr("OmniStream {0} available", update) : undefined}
                   >
                     <Ellipsis className="size-4" />
                     {update && (
@@ -1558,18 +1563,18 @@ export function FileList() {
                 <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto overscroll-contain">
                   {storageName && !inBucketRoot && !inLanceDataset && (
                     <DropdownMenuItem asChild>
-                      <Link to={datasetRoute(storageName, prefix)}><FolderTree /> Open as dataset</Link>
+                      <Link to={datasetRoute(storageName, prefix)}><FolderTree /> {tr("Open as dataset")}</Link>
                     </DropdownMenuItem>
                   )}
                   {canWrite && (
                     <>
                       <DropdownMenuItem onSelect={() => setShowNewFolder(true)}>
                         <FolderPlus className="size-4" />
-                        New folder
+                        {tr("New folder")}
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => setShowNewFile(true)}>
                         <FilePlus className="size-4" />
-                        New file
+                        {tr("New file")}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                     </>
@@ -1577,18 +1582,18 @@ export function FileList() {
                   {viewMode === 'grid' && (
                     <>
                       <DropdownMenuLabel className="text-xs">
-                        Grid layout
+                        {tr("Grid layout")}
                       </DropdownMenuLabel>
                       <DropdownMenuRadioGroup value={gridLayout.value} onValueChange={(value) => {
                         const next = validateGridLayout(value)
                         if (next) gridLayout.set(next)
                       }}>
-                        <DropdownMenuRadioItem value="auto">Automatic</DropdownMenuRadioItem>
-                        <DropdownMenuRadioItem value="compact">Compact</DropdownMenuRadioItem>
-                        <DropdownMenuRadioItem value="gallery">Gallery</DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="auto">{tr("Automatic")}</DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="compact">{tr("Compact")}</DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="gallery">{tr("Gallery")}</DropdownMenuRadioItem>
                       </DropdownMenuRadioGroup>
                       <DropdownMenuLabel className="text-xs">
-                        Thumbnail size
+                        {tr("Thumbnail size")}
                       </DropdownMenuLabel>
                       <DropdownMenuRadioGroup
                         value={gridSize.value}
@@ -1598,21 +1603,21 @@ export function FileList() {
                         }}
                       >
                         {Object.keys(gridSizes).map((size) => (
-                          <DropdownMenuRadioItem key={size} value={size}>{size}</DropdownMenuRadioItem>
+                          <DropdownMenuRadioItem key={size} value={size}>{uiLabel(tr, size)}</DropdownMenuRadioItem>
                         ))}
                       </DropdownMenuRadioGroup>
                       <DropdownMenuLabel className="text-xs">
-                        Thumbnail fit
+                        {tr("Thumbnail fit")}
                       </DropdownMenuLabel>
                       <DropdownMenuRadioGroup
                         value={gridFit}
                         onValueChange={(value) => setGridFit(value as typeof gridFit)}
                       >
                         <DropdownMenuRadioItem value="cover">
-                          Fill thumbnails
+                          {tr("Fill thumbnails")}
                         </DropdownMenuRadioItem>
                         <DropdownMenuRadioItem value="contain">
-                          Fit thumbnails
+                          {tr("Fit thumbnails")}
                         </DropdownMenuRadioItem>
                       </DropdownMenuRadioGroup>
                       <DropdownMenuSeparator />
@@ -1620,27 +1625,27 @@ export function FileList() {
                   )}
                   <DropdownMenuItem onSelect={() => invisiblePathPreference.set(!showInvisiblePathChars)}>
                     {showInvisiblePathChars ? <EyeOff /> : <Eye />}
-                    {showInvisiblePathChars ? 'Hide' : 'Show'} invisible path characters
+                    {showInvisiblePathChars ? tr("Hide") : tr("Show")} {tr("invisible path characters")}
                   </DropdownMenuItem>
                   <DropdownMenuItem disabled={!filteredEntries.length || listQuery.isPlaceholderData} onSelect={() => downloadManifest(storageName, filteredEntries)}>
-                    Export visible page as CSV
+                    {tr("Export visible page as CSV")}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => void copyValue(prefix || '/', 'Path')}>
+                  <DropdownMenuItem onSelect={() => void copyValue(prefix || '/', tr("Path"))}>
                     <Copy />
-                    Copy directory path
+                    {tr("Copy directory path")}
                   </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setShowHelp(true)}>
                     <Keyboard />
-                    Keyboard shortcuts
+                    {tr("Keyboard shortcuts")}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => void copyValue(window.location.href, 'Link')}>
+                  <DropdownMenuItem onSelect={() => void copyValue(window.location.href, tr("Link"))}>
                     <Share2 />
-                    Copy share link
+                    {tr("Copy share link")}
                   </DropdownMenuItem>
                   {serverInfo.data?.auth_enabled && !hasToken && (
                     <DropdownMenuItem onSelect={() => setShowTokenPrompt(true)}>
                       <KeyRound className="size-4" />
-                      Auth token
+                      {tr("Auth token")}
                     </DropdownMenuItem>
                   )}
                   {hasToken && (
@@ -1651,20 +1656,20 @@ export function FileList() {
                       }}
                     >
                       <LogOut className="size-4" />
-                      Sign out
+                      {tr("Sign out")}
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild className="sm:hidden">
                     <a href="/docs" target="_blank" rel="noopener noreferrer">
                       <BookOpen />
-                      Documentation
+                      {tr("Documentation")}
                     </a>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
                       <GithubIcon className="size-4" />
-                      View source on GitHub
+                      {tr("View source on GitHub")}
                     </a>
                   </DropdownMenuItem>
                   {version && (
@@ -1673,7 +1678,7 @@ export function FileList() {
                         <DropdownMenuItem asChild className="text-primary">
                           <a href={`${REPO_URL}/releases/tag/${update}`} target="_blank" rel="noopener noreferrer">
                             <ArrowUpRight />
-                            {update} available
+                            {update} {tr("available")}
                           </a>
                         </DropdownMenuItem>
                       )}
@@ -1685,19 +1690,19 @@ export function FileList() {
                         }}
                       >
                         {release.isFetching ? <Loader2 className="animate-spin" /> : <RotateCw />}
-                        {release.isFetching ? 'Checking GitHub…' : checkFailed ? 'Retry update check' : 'Check for updates'}
+                        {release.isFetching ? tr("Checking GitHub…") : checkFailed ? tr("Retry update check") : tr("Check for updates")}
                       </DropdownMenuItem>
                       {checkFailed && !update && (
                         <DropdownMenuItem asChild>
                           <a href={`${REPO_URL}/releases/latest`} target="_blank" rel="noopener noreferrer">
                             <ArrowUpRight />
-                            View releases on GitHub
+                            {tr("View releases on GitHub")}
                           </a>
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuLabel className="text-xs text-muted-foreground" aria-live="polite">
                         OmniStream v{version}
-                        {checkFailed ? ' · Check failed' : release.data && !release.isFetching && !update && ' · Up to date'}
+                        {checkFailed ? tr("· Check failed") : release.data && !release.isFetching && !update && tr("· Up to date")}
                       </DropdownMenuLabel>
                     </>
                   )}
@@ -1753,9 +1758,9 @@ export function FileList() {
 
           {serverInfo.data && !serverInfo.data.lance_enabled && /\.lance\/$/i.test(prefix) && (
             <p className="text-sm text-muted-foreground">
-              Lance preview is unavailable.{' '}
+              {tr("Lance preview is unavailable.")}{' '}
               <a className="underline" href={`${REPO_URL}/blob/main/docs/plugins.md`} target="_blank" rel="noopener noreferrer">
-                Check plugin setup
+                {tr("Check plugin setup")}
               </a>
             </p>
           )}
@@ -1777,7 +1782,7 @@ export function FileList() {
         >
           {walking && (
             <p role="status" className="pb-2 text-sm text-muted-foreground">
-              Loading page {currentPage.toLocaleString()}…
+              {tr("Loading page")} {currentPage.toLocaleString()}…
             </p>
           )}
           {viewMode === 'grid' ? (
@@ -1835,7 +1840,7 @@ export function FileList() {
               onResize={splitResize.resizeTo}
               onReset={() => splitResize.resizeTo(420)}
               className={focusPreview ? 'hidden' : undefined}
-              ariaLabel="Resize file list"
+              ariaLabel={tr("Resize file list")}
             />
             <div className={cn('flex min-w-0 flex-1 flex-col gap-2', !focusPreview && 'pl-3')}>
               {previewProps && (
@@ -1867,13 +1872,13 @@ export function FileList() {
                   onSelectionToggle={handleSelectionToggle}
                 />
               ) : (
-                <Table aria-label="Files" className="table-fixed">
+                <Table aria-label={tr("Files")} className="table-fixed">
                   <TableHeader className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-0 [&_th]:text-xs [&_th]:text-muted-foreground">
                     <TableRow>
                       <TableHead className="w-8 pointer-coarse:w-11 pointer-coarse:px-0">
                         <Checkbox
                           checked={headerChecked}
-                          aria-label="Select all files on this page"
+                          aria-label={tr("Select all files on this page")}
                           disabled={fileEntries.length === 0}
                           onClick={(e) => e.stopPropagation()}
                           onCheckedChange={(checked) => {
@@ -1905,7 +1910,7 @@ export function FileList() {
                                 if (direction !== sortDir) setSortDir(direction)
                               }}
                             >
-                              {label}
+                              {tr(label)}
                               {active && (sortDir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
                             </button>
                           </TableHead>
@@ -1959,8 +1964,8 @@ export function FileList() {
         <Button
           variant="default"
           size="icon"
-          aria-label="Back to top"
-          title="Back to top"
+          aria-label={tr("Back to top")}
+          title={tr("Back to top")}
           onClick={scrollToTop}
           className="fixed bottom-14 right-5 z-40 size-9 rounded-full shadow-sm"
         >
@@ -1969,7 +1974,7 @@ export function FileList() {
       )}
 
       {galleryOpen && (
-        <Suspense fallback={<div role="status" className="fixed inset-0 z-50 grid place-items-center bg-background">Opening gallery…</div>}>
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-50 grid place-items-center bg-background">{tr("Opening gallery…")}</div>}>
           <FileGallery key={directoryKey} entries={sortedEntries} storage={storageName}
             prefix={prefix} page={currentPage} hasNext={hasNext}
             loading={showListSkeleton || listQuery.isPlaceholderData} failed={listQuery.isError}
@@ -1987,17 +1992,17 @@ export function FileList() {
   )
 }
 
-async function copyValue(value: string, label: 'Path' | 'Link') {
+async function copyValue(value: string, label: string) {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(value)
-      toast.success(`${label} copied`)
+      toast.success(translate('{0} copied', label))
       return
     }
   } catch {
     // Fall back to manual copy when clipboard access is blocked.
   }
-  window.prompt(`Copy this ${label.toLowerCase()}`, value)
+  window.prompt(translate("Copy this {0}", label.toLowerCase()), value)
 }
 
 const fileColumns = [
@@ -2033,6 +2038,7 @@ function FileRow({
   onSelectionToggle,
   rovingTabIndex,
 }: FileRowProps) {
+  const tr = useTr()
   const isBucket = entry.is_dir && inBucketRoot
   const dir = dirVisual(isBucket)
   const Icon = entry.is_dir ? dir.Icon : iconForKey(entry.key)
@@ -2082,7 +2088,7 @@ function FileRow({
           {selectable ? (
             <Checkbox
               checked={selectionChecked ?? false}
-              aria-label={`Select ${name}`}
+              aria-label={tr("Select {0}", name)}
               tabIndex={-1}
             />
           ) : null}
@@ -2106,7 +2112,7 @@ function FileRow({
           </div>
         </TableCell>
         <TableCell className="hidden truncate text-muted-foreground @3xl/file-list:table-cell">
-          {typeLabel}
+          {uiLabel(tr, typeLabel)}
         </TableCell>
         <TableCell className="hidden text-right tabular-nums text-muted-foreground @3xl/file-list:table-cell">
           {entry.is_dir ? '—' : formatBytes(entry.size)}
@@ -2146,6 +2152,7 @@ function ResizeHandle({
   ariaLabel,
   className,
 }: ResizeHandleProps) {
+  const tr = useTr()
   return (
     <div
       role="separator"
@@ -2157,7 +2164,7 @@ function ResizeHandle({
       tabIndex={0}
       onPointerDown={onPointerDown}
       onDoubleClick={onReset}
-      title="Double-click or press Enter to reset width"
+      title={tr("Double-click or press Enter to reset width")}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           event.preventDefault()
@@ -2208,6 +2215,7 @@ function GalleryRow({
   selectionChecked,
   onSelectionToggle,
 }: GalleryRowProps) {
+  const tr = useTr()
   const isBucket = entry.is_dir && inBucketRoot
   const dir = dirVisual(isBucket)
   const Icon = entry.is_dir ? dir.Icon : iconForKey(entry.key)
@@ -2261,7 +2269,7 @@ function GalleryRow({
           {selectable && (
             <Checkbox
               checked={selectionChecked ?? false}
-              aria-label={`Select ${name}`}
+              aria-label={tr("Select {0}", name)}
               tabIndex={-1}
               className={cn(
                 'transition-opacity duration-150',
@@ -2336,6 +2344,7 @@ function FilterBar({
   shownCount,
   totalCount,
 }: FilterBarProps) {
+  const tr = useTr()
   return (
     <div className={cn(
       'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2',
@@ -2347,32 +2356,32 @@ function FilterBar({
           type="search"
           value={nameValue}
           onChange={(e) => onNameChange(e.target.value)}
-          placeholder="Filter this page…"
-          aria-label="Filter this page by name"
+          placeholder={tr("Filter this page…")}
+          aria-label={tr("Filter this page by name")}
           className="pl-8"
         />
       </div>
       <select
         value={typeValue}
         onChange={(e) => onTypeChange(e.target.value)}
-        aria-label="Filter this page by type"
+        aria-label={tr("Filter this page by type")}
         className="h-8 max-w-28 rounded-lg border border-input bg-background px-2 text-sm transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:bg-input/30"
       >
-        <option value="">All types</option>
+        <option value="">{tr("All types")}</option>
         {availableTypes.map((t) => (
           <option key={t} value={t}>
-            {t}
+            {uiLabel(tr, t)}
           </option>
         ))}
       </select>
       {filtersActive && (
         <div className={cn('col-span-2 flex items-center gap-1', inline && '@4xl/file-list:order-first')}>
-          <Button variant="ghost" size="sm" aria-label="Clear filters on this page" onClick={onClear}>
+          <Button variant="ghost" size="sm" aria-label={tr("Clear filters on this page")} onClick={onClear}>
             <X className="size-4" />
-            <span className={inline ? '@4xl/file-list:hidden' : undefined}>Clear</span>
+            <span className={inline ? '@4xl/file-list:hidden' : undefined}>{tr("Clear")}</span>
           </Button>
           <span className="text-xs text-muted-foreground tabular-nums">
-            {shownCount} / {totalCount}<span className="@4xl/file-list:hidden"> on this page</span>
+            {shownCount} / {totalCount}<span className="@4xl/file-list:hidden"> {tr("on this page")}</span>
           </span>
         </div>
       )}
@@ -2405,6 +2414,7 @@ function FileListEmptyState({
   onNewFolder,
   onUpload,
 }: FileListEmptyStateProps) {
+  const tr = useTr()
   const noMatches = state === 'no-matches'
 
   return (
@@ -2420,8 +2430,8 @@ function FileListEmptyState({
         aria-live="polite"
       >
         {noMatches
-          ? 'No items match filters on this page.'
-          : 'This directory is empty.'}
+          ? tr("No items match filters on this page.")
+          : tr("This directory is empty.")}
       </p>
       {noMatches ? (
         <FilterPageActions onClear={onClearFilters} onNext={onNext} loading={refreshing} />
@@ -2429,15 +2439,15 @@ function FileListEmptyState({
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="outline" size="sm" onClick={onNewFolder}>
             <FolderPlus className="size-4" />
-            New folder
+            {tr("New folder")}
           </Button>
           <Button variant="outline" size="sm" onClick={onNewFile}>
             <FilePlus className="size-4" />
-            New file
+            {tr("New file")}
           </Button>
           <Button size="sm" onClick={onUpload}>
             <Upload className="size-4" />
-            Upload files
+            {tr("Upload files")}
           </Button>
         </div>
       ) : (
@@ -2445,12 +2455,12 @@ function FileListEmptyState({
           {onParent && (
             <Button variant="outline" size="sm" onClick={onParent}>
               <ArrowUp />
-              Back to parent
+              {tr("Back to parent")}
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={onRefresh} disabled={refreshing}>
             <RotateCw className={refreshing ? 'animate-spin' : undefined} />
-            Refresh
+            {tr("Refresh")}
           </Button>
         </div>
       )}
@@ -2491,22 +2501,23 @@ interface ErrorStateProps {
 }
 
 function ErrorState({ error, onRetry, isRetrying, onToken }: ErrorStateProps) {
+  const tr = useTr()
   const message =
     error instanceof ApiError
       ? `${error.status} — ${error.message}`
       : error instanceof Error
         ? error.message
-        : 'Unknown error.'
+        : tr("Unknown error.")
   return (
     <Alert variant="destructive">
       <AlertCircle className="size-4" />
-      <AlertTitle>Failed to load directory</AlertTitle>
+      <AlertTitle>{tr("Failed to load directory")}</AlertTitle>
       <AlertDescription className="flex flex-col gap-3">
         <span>{message}</span>
         {onToken && error instanceof ApiError && error.status === 403 && (
           <Button variant="outline" size="sm" onClick={onToken} className="self-start">
             <KeyRound />
-            Enter token
+            {tr("Enter token")}
           </Button>
         )}
         {onRetry && (
@@ -2522,7 +2533,7 @@ function ErrorState({ error, onRetry, isRetrying, onToken }: ErrorStateProps) {
             ) : (
               <RotateCw className="size-4" />
             )}
-            Retry
+            {tr("Retry")}
           </Button>
         )}
       </AlertDescription>

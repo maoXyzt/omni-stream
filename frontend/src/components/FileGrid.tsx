@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { Skeleton } from '@/components/ui/skeleton'
 import { gridColumns, showGalleryTiles, type GridLayout, type GridSize } from '@/lib/grid-layout'
 import { previewableKind } from './preview/registry'
@@ -35,10 +36,11 @@ export function FileGrid({
   selectedKeys,
   onSelectionToggle,
 }: FileGridProps) {
+  const tr = useTr()
   if (entries.length === 0) {
     return (
       <div className="py-10 text-center text-muted-foreground">
-        Empty directory.
+        {tr("Empty directory.")}
       </div>
     )
   }

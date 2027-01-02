@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useState, type FormEvent } from 'react'
 import { Lock } from 'lucide-react'
 
@@ -23,6 +24,7 @@ interface Props {
 }
 
 export function TokenPrompt({ onSubmit, onCancel }: Props) {
+  const tr = useTr()
   const [token, setToken] = useState('')
 
   function handleSubmit(e: FormEvent) {
@@ -52,12 +54,11 @@ export function TokenPrompt({ onSubmit, onCancel }: Props) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Lock className="size-4" />
-            Authentication required
+            {tr("Authentication required")}
           </DialogTitle>
           <DialogDescription>
-            This OmniStream instance is configured with{' '}
-            <code>auth.enabled = true</code>. Paste the bearer token from the
-            server&apos;s <code>config.toml</code> (or the value of{' '}
+            {tr("This OmniStream instance is configured with")}{' '}
+            <code>auth.enabled = true</code>. {tr('Paste the bearer token from the server’s')} <code>config.toml</code> {tr("(or the value of")}{' '}
             <code>OMNI_AUTH_TOKEN</code>).
           </DialogDescription>
         </DialogHeader>
@@ -77,11 +78,11 @@ export function TokenPrompt({ onSubmit, onCancel }: Props) {
           <DialogFooter>
             {onCancel && (
               <Button type="button" variant="outline" onClick={onCancel}>
-                Cancel
+                {tr("Cancel")}
               </Button>
             )}
             <Button type="submit" disabled={!token.trim()}>
-              {onCancel ? 'Save' : 'Save & retry'}
+              {onCancel ? tr("Save") : tr("Save & retry")}
             </Button>
           </DialogFooter>
         </form>

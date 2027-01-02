@@ -1,4 +1,5 @@
 "use client"
+import { useTr } from '@/i18n'
 
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
@@ -57,6 +58,7 @@ function DialogContent({
   showCloseButton?: boolean
   sidePanel?: boolean
 }) {
+  const tr = useTr()
   return (
     <DialogPortal>
       <DialogOverlay className={sidePanel ? "lg:bg-transparent lg:supports-backdrop-filter:backdrop-blur-none" : undefined} />
@@ -79,7 +81,7 @@ function DialogContent({
             >
               <XIcon
               />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{tr("Close")}</span>
             </Button>
           </DialogPrimitive.Close>
         )}
@@ -106,6 +108,7 @@ function DialogFooter({
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean
 }) {
+  const tr = useTr()
   return (
     <div
       data-slot="dialog-footer"
@@ -118,7 +121,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="outline">{tr("Close")}</Button>
         </DialogPrimitive.Close>
       )}
     </div>

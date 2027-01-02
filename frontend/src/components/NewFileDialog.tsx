@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -41,8 +42,8 @@ interface Props {
 function validateName(name: string): string | null {
   const trimmed = name.trim()
   if (!trimmed) return null
-  if (trimmed.includes('/')) return 'Name cannot contain "/"'
-  if (trimmed === '.' || trimmed === '..') return 'Invalid file name'
+  if (trimmed.includes('/')) return translate("Name cannot contain \"/\"")
+  if (trimmed === '.' || trimmed === '..') return translate("Invalid file name")
   return null
 }
 
@@ -51,6 +52,7 @@ function validateName(name: string): string | null {
 /// 409 (offer overwrite) and a 401 (token prompt → retry), then invalidates
 /// the listing so the file appears.
 export function NewFileDialog({ storage, prefix, onClose }: Props) {
+  const tr = useTr()
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const [content, setContent] = useState('')
@@ -91,7 +93,7 @@ export function NewFileDialog({ storage, prefix, onClose }: Props) {
       setSaving(true)
       try {
         await putFile(storage, newKey, content, overwrite)
-        toast.success(`Created ${newKey}`)
+        toast.success(tr("Created {0}", newKey))
         queryClient.invalidateQueries({ queryKey: ['list', storage, prefix] })
         setConfirmCreate(false)
         setOverwriteConfirm(false)
@@ -111,7 +113,7 @@ export function NewFileDialog({ storage, prefix, onClose }: Props) {
         setSaving(false)
       }
     },
-    [storage, newKey, content, prefix, queryClient, onClose],
+    [tr, storage, newKey, content, prefix, queryClient, onClose],
   )
 
   const canSubmit = trimmed.length > 0 && !nameError && !saving
@@ -126,9 +128,9 @@ export function NewFileDialog({ storage, prefix, onClose }: Props) {
       >
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>New file</DialogTitle>
+            <DialogTitle>{tr("New file")}</DialogTitle>
             <DialogDescription>
-              Create a file in{' '}
+              {tr("Create a file in")}{' '}
               <span className="font-mono text-foreground">
                 {prefix || '(root)'}
               </span>
@@ -138,7 +140,7 @@ export function NewFileDialog({ storage, prefix, onClose }: Props) {
           <div className="space-y-3">
             <div className="space-y-1">
               <label htmlFor="new-file-name" className="text-sm font-medium">
-                File name
+                {tr("File name")}
               </label>
               <Input
                 id="new-file-name"
@@ -167,7 +169,7 @@ export function NewFileDialog({ storage, prefix, onClose }: Props) {
             </div>
             <div className="space-y-1">
               <label htmlFor="new-file-content" className="text-sm font-medium">
-                File contents
+                {tr("File contents")}
               </label>
               <div className="hljs max-h-[40vh] min-h-[8rem] overflow-auto rounded-md border border-border bg-muted/20 font-mono text-xs">
                 <Editor
@@ -175,7 +177,7 @@ export function NewFileDialog({ storage, prefix, onClose }: Props) {
                   onValueChange={setContent}
                   highlight={(code) => highlight(code, ready ? lang : 'plaintext')}
                   padding={12}
-                  placeholder="File contents…"
+                  placeholder={tr("File contents…")}
                   textareaId="new-file-content"
                   textareaClassName="focus:outline-none"
                   style={{ minHeight: '8rem' }}
@@ -185,11 +187,11 @@ export function NewFileDialog({ storage, prefix, onClose }: Props) {
           </div>
           <DialogFooter>
             <Button variant="outline" disabled={saving} onClick={onClose}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button disabled={!canSubmit} onClick={() => setConfirmCreate(true)}>
               <FilePlus className="size-3.5" />
-              Create
+              {tr("Create")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -197,29 +199,29 @@ export function NewFileDialog({ storage, prefix, onClose }: Props) {
 
       <ConfirmDialog
         open={confirmCreate}
-        title="Create file?"
+        title={tr("Create file?")}
         description={
           <>
-            This creates{' '}
+            {tr("This creates")}{' '}
             <span className="font-mono break-all text-foreground">{newKey}</span>{' '}
-            on the server.
+            {tr("on the server.")}
           </>
         }
-        confirmLabel="Create"
+        confirmLabel={tr("Create")}
         busy={saving}
         onConfirm={() => void create(false)}
         onCancel={() => setConfirmCreate(false)}
       />
       <ConfirmDialog
         open={overwriteConfirm}
-        title="Overwrite existing file?"
+        title={tr("Overwrite existing file?")}
         description={
           <>
             <span className="font-mono break-all text-foreground">{newKey}</span>{' '}
-            already exists. Overwrite it?
+            {tr("already exists. Overwrite it?")}
           </>
         }
-        confirmLabel="Overwrite"
+        confirmLabel={tr("Overwrite")}
         destructive
         busy={saving}
         onConfirm={() => void create(true)}

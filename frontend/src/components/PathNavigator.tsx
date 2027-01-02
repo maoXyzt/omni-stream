@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { pathTargets } from '@/lib/file-export'
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ArrowRight, CircleX, FolderInput, Loader2, X } from 'lucide-react'
@@ -38,6 +39,7 @@ interface PathNavigatorProps {
 }
 
 export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: PathNavigatorProps) {
+  const tr = useTr()
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const submittingRef = useRef(false)
   const [open, setOpen] = useState(false)
@@ -104,13 +106,13 @@ export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: Pat
             variant="ghost"
             size="icon-sm"
             className="min-w-7 flex-1 justify-start px-1 text-muted-foreground"
-            aria-label="Go to path"
+            aria-label={tr("Go to path")}
             onClick={() => handleOpenChange(true)}
           >
             <FolderInput />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Jump to a folder or file path</TooltipContent>
+        <TooltipContent>{tr("Jump to a folder or file path")}</TooltipContent>
       </Tooltip>
       <DialogContent
         className="sm:max-w-2xl"
@@ -121,23 +123,21 @@ export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: Pat
         }}
       >
         <DialogHeader>
-          <DialogTitle>Go to path</DialogTitle>
+          <DialogTitle>{tr("Go to path")}</DialogTitle>
           <DialogDescription>
-            A path relative to the current storage root, or a full s3:// URI
-            for a configured storage. Paste a folder to browse or a file to open it;
-            leave empty to jump to root.
+            {tr("A path relative to the current storage root, or a full s3:// URI for a configured storage. Paste a folder to browse or a file to open it; leave empty to jump to root.")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           {(targets.length > 1 || (target && target !== activeStorage)) && (
-            <label className="text-sm">Open in
+            <label className="text-sm">{tr("Open in")}
               <select className="ml-2 rounded border bg-background p-1" value={target?.name} disabled={submitting} onChange={e=>setChoice(e.target.value)}>
-                {targets.map(t=><option key={t.name} value={t.name}>{t.name} ({t.s3?.bucket ?? 'all buckets'})</option>)}
+                {targets.map(t=><option key={t.name} value={t.name}>{t.name} ({t.s3?.bucket ?? tr("all buckets")})</option>)}
               </select>
             </label>
           )}
           <label htmlFor="path-navigator-input" className="text-sm font-medium">
-            Storage path
+            {tr("Storage path")}
           </label>
           <div className="relative">
             <textarea
@@ -174,8 +174,8 @@ export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: Pat
                 variant="ghost"
                 size="icon-sm"
                 className="absolute right-1.5 top-1.5 text-muted-foreground"
-                aria-label="Clear path"
-                title="Clear path"
+                aria-label={tr("Clear path")}
+                title={tr("Clear path")}
                 disabled={submitting}
                 onClick={() => {
                   setValue('')
@@ -193,7 +193,7 @@ export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: Pat
               className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-900 dark:text-amber-200"
             >
               <p>
-                Detected invisible characters: {describeInvisibleChars(cleaned)}.
+                {tr("Detected invisible characters:")} {describeInvisibleChars(cleaned)}.
                 They are part of the path and may cause an S3 path mismatch.
               </p>
               <label className="flex items-start gap-2 font-medium">
@@ -204,7 +204,7 @@ export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: Pat
                   }}
                   className="mt-0.5"
                 />
-                <span>Keep these characters and use the exact path</span>
+                <span>{tr("Keep these characters and use the exact path")}</span>
               </label>
             </div>
           )}
@@ -238,14 +238,14 @@ export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: Pat
               onClick={() => setOpen(false)}
               disabled={submitting}
             >
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button
               type="submit"
               disabled={!canSubmit}
             >
               {submitting && <Loader2 className="size-4 animate-spin" />}
-              Go
+              {tr("Go")}
             </Button>
           </DialogFooter>
         </form>

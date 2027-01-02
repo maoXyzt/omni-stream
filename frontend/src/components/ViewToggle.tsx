@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { LayoutGrid, List } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -19,8 +20,9 @@ const views = [
 ] as const
 
 export function ViewToggle({ mode, onChange }: ViewToggleProps) {
+  const tr = useTr()
   return (
-    <div role="group" aria-label="File view" className="flex rounded-lg bg-muted p-0.5">
+    <div role="group" aria-label={tr("File view")} className="flex rounded-lg bg-muted p-0.5">
       {views.map(({ mode: value, label, Icon }) => (
         <Tooltip key={value}>
           <TooltipTrigger asChild>
@@ -29,13 +31,13 @@ export function ViewToggle({ mode, onChange }: ViewToggleProps) {
               size="icon-sm"
               className="w-8 text-muted-foreground hover:text-foreground aria-pressed:border-primary/40 aria-pressed:bg-selection aria-pressed:text-primary aria-pressed:hover:bg-selection-hover"
               aria-pressed={mode === value}
-              aria-label={label}
+              aria-label={tr(label)}
               onClick={() => onChange(value)}
             >
               <Icon className="size-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>{label}</TooltipContent>
+          <TooltipContent>{tr(label)}</TooltipContent>
         </Tooltip>
       ))}
     </div>

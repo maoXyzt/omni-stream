@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 /// File / folder details panel — shows metadata from /api/stat + the storage
 /// descriptor. Opened via "Properties" in EntryContextMenu.
 ///
@@ -40,6 +41,7 @@ export function FileDetailsDialog({
   isDir,
   onClose,
 }: Props) {
+  const tr = useTr()
   const {
     data: storagesData,
     isPending: isStoragesPending,
@@ -65,13 +67,13 @@ export function FileDetailsDialog({
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{isDir ? 'Folder details' : 'File details'}</DialogTitle>
+          <DialogTitle>{isDir ? tr("Folder details") : tr("File details")}</DialogTitle>
           <DialogDescription className="break-all font-mono text-xs">
             {fileKey}
           </DialogDescription>
           {hasInvisibleChars && (
             <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-900 dark:text-amber-200">
-              <div className="mb-1 font-medium">Visible path</div>
+              <div className="mb-1 font-medium">{tr("Visible path")}</div>
               <InvisiblePathLabel
                 value={fileKey}
                 showInvisible
@@ -84,7 +86,7 @@ export function FileDetailsDialog({
         {storagePending || (statEnabled && isPending) ? (
           <div
             role="status"
-            aria-label={`Loading ${entity} metadata`}
+            aria-label={tr("Loading {0} metadata", entity)}
             className="space-y-2 py-1"
           >
             {[0, 1, 2].map((row) => (
@@ -97,9 +99,9 @@ export function FileDetailsDialog({
         ) : storageUnavailable ? (
           <Alert variant="destructive">
             <AlertCircle className="size-4" />
-            <AlertTitle>Storage details unavailable</AlertTitle>
+            <AlertTitle>{tr("Storage details unavailable")}</AlertTitle>
             <AlertDescription className="flex flex-col gap-3">
-              <span>Unable to determine how this folder stores metadata.</span>
+              <span>{tr("Unable to determine how this folder stores metadata.")}</span>
               <Button
                 variant="outline"
                 size="sm"
@@ -112,16 +114,16 @@ export function FileDetailsDialog({
                 ) : (
                   <RotateCw className="size-4" />
                 )}
-                Retry
+                {tr("Retry")}
               </Button>
             </AlertDescription>
           </Alert>
         ) : statEnabled && isError && !meta ? (
           <Alert variant="destructive">
             <AlertCircle className="size-4" />
-            <AlertTitle>Failed to load {entity} metadata</AlertTitle>
+            <AlertTitle>{tr("Failed to load")} {entity} {tr("metadata")}</AlertTitle>
             <AlertDescription className="flex flex-col gap-3">
-              <span>The {entity} metadata request failed.</span>
+              <span>{tr("The")} {entity} {tr("metadata request failed.")}</span>
               <Button
                 variant="outline"
                 size="sm"
@@ -134,7 +136,7 @@ export function FileDetailsDialog({
                 ) : (
                   <RotateCw className="size-4" />
                 )}
-                Retry
+                {tr("Retry")}
               </Button>
             </AlertDescription>
           </Alert>
@@ -143,9 +145,9 @@ export function FileDetailsDialog({
             {statEnabled && meta && isError && (
               <Alert variant="destructive">
                 <AlertCircle className="size-4" />
-                <AlertTitle>Failed to refresh {entity} metadata</AlertTitle>
+                <AlertTitle>{tr("Failed to refresh")} {entity} {tr("metadata")}</AlertTitle>
                 <AlertDescription className="flex flex-col gap-3">
-                  <span>Showing the last available metadata.</span>
+                  <span>{tr("Showing the last available metadata.")}</span>
                   <Button
                     variant="outline"
                     size="sm"
@@ -158,7 +160,7 @@ export function FileDetailsDialog({
                     ) : (
                       <RotateCw className="size-4" />
                     )}
-                    Retry
+                    {tr("Retry")}
                   </Button>
                 </AlertDescription>
               </Alert>
@@ -169,28 +171,28 @@ export function FileDetailsDialog({
                 className="flex items-center gap-2 text-xs text-muted-foreground"
               >
                 <Loader2 className="size-4 animate-spin" />
-                Refreshing metadata
+                {tr("Refreshing metadata")}
               </div>
             )}
             <div className="space-y-0.5">
               {absPath && (
-                <DetailRow label="Location" value={absPath} copyable />
+                <DetailRow label={tr("Location")} value={absPath} copyable />
               )}
               {!isDir && meta && (
                 <>
                   <DetailRow
-                    label="Size"
+                    label={tr("Size")}
                     value={`${formatBytes(meta.size)} (${meta.size.toLocaleString()} bytes)`}
                     copyValue={String(meta.size)}
                   />
                   {meta.content_type && (
-                    <DetailRow label="Type" value={meta.content_type} copyable />
+                    <DetailRow label={tr("Type")} value={meta.content_type} copyable />
                   )}
                 </>
               )}
               {statEnabled && meta?.last_modified && (
                 <DetailRow
-                  label="Modified"
+                  label={tr("Modified")}
                   value={formatTime(meta.last_modified)}
                   copyValue={meta.last_modified}
                 />
@@ -220,6 +222,7 @@ interface DetailRowProps {
 }
 
 function DetailRow({ label, value, copyable, copyValue }: DetailRowProps) {
+  const tr = useTr()
   const [copied, setCopied] = useState(false)
 
   function handleCopy() {
@@ -253,7 +256,7 @@ function DetailRow({ label, value, copyable, copyValue }: DetailRowProps) {
             <Copy className="size-3" />
           )}
           <span className="sr-only">
-            {copied ? `${label} copied` : `Copy ${label}`}
+            {copied ? `${label} copied` : tr("Copy {0}", label)}
           </span>
         </Button>
       )}

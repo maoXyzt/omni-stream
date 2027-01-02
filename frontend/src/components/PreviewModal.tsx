@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useRef, type RefObject } from 'react'
 import { PreviewFrame, type PreviewFrameProps } from './PreviewFrame'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
@@ -16,6 +17,7 @@ export function PreviewModal({
   fallbackFocusRef,
   ...frame
 }: Props) {
+  const tr = useTr()
   const contentRef = useRef<HTMLDivElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   // Arrow-key navigation between files — active only when an `onNavigate`
@@ -72,7 +74,7 @@ export function PreviewModal({
         showCloseButton={false}
         className="flex h-[96dvh] w-[96vw] max-w-[96vw] flex-col gap-2 p-2 sm:max-w-[96vw] sm:p-3"
       >
-        <DialogDescription className="sr-only">Preview of {frame.fileKey}</DialogDescription>
+        <DialogDescription className="sr-only">{tr("Preview of")} {frame.fileKey}</DialogDescription>
         <PreviewFrame {...frame} />
       </DialogContent>
     </Dialog>

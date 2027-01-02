@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useState } from 'react'
 import { FolderInput, Loader2 } from 'lucide-react'
 
@@ -39,6 +40,7 @@ export function BatchMoveDialog({
   onConfirm,
   onCancel,
 }: BatchMoveDialogProps) {
+  const tr = useTr()
   const [value, setValue] = useState(defaultPrefix)
 
   const handleConfirm = () => {
@@ -49,18 +51,18 @@ export function BatchMoveDialog({
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onCancel() }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Move {count} file{count !== 1 ? 's' : ''}</DialogTitle>
+          <DialogTitle>{tr("Move {0} file{1}", count, count !== 1 ? 's' : '')}</DialogTitle>
           <DialogDescription>
-            Enter the destination directory. Each file will be placed at{' '}
+            {tr("Enter the destination directory. Each file will be placed at")}{' '}
             <span className="font-mono text-foreground">
-              &lt;destination&gt;/&lt;filename&gt;
+              {tr("<destination>/<filename>")}
             </span>
             .
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1">
           <label htmlFor="batch-move-destination" className="text-sm font-medium">
-            Destination
+            {tr("Destination")}
           </label>
           <Input
             id="batch-move-destination"
@@ -80,12 +82,12 @@ export function BatchMoveDialog({
             id="batch-move-destination-help"
             className="text-xs text-muted-foreground"
           >
-            Leave empty to move to the root directory.
+            {tr("Leave empty to move to the root directory.")}
           </p>
         </div>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onCancel}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button disabled={busy} onClick={handleConfirm}>
             {busy ? (
@@ -93,7 +95,7 @@ export function BatchMoveDialog({
             ) : (
               <FolderInput className="size-3.5" />
             )}
-            {busy ? 'Moving…' : 'Move'}
+            {busy ? tr("Moving…") : tr("Move")}
           </Button>
         </DialogFooter>
       </DialogContent>

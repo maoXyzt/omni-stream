@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { Fragment } from 'react'
 import { Home } from 'lucide-react'
 
@@ -29,6 +30,7 @@ interface Props {
 const COLLAPSE_THRESHOLD = 4
 
 export function PathBreadcrumb({ prefix, showInvisible, onNavigate }: Props) {
+  const tr = useTr()
   const segments = prefix.split('/').filter(Boolean)
   const crumbs = segments.map((seg, idx) => ({
     label: seg,
@@ -44,11 +46,11 @@ export function PathBreadcrumb({ prefix, showInvisible, onNavigate }: Props) {
           {crumbs.length === 0 ? (
             <BreadcrumbPage className="flex items-center gap-1">
               <Home className="size-4" />
-              <span>Root</span>
+              <span>{tr("Root")}</span>
             </BreadcrumbPage>
           ) : (
             <button type="button"
-              aria-label="Root"
+              aria-label={tr("Root")}
               onClick={() => onNavigate('')}
               className="flex cursor-pointer items-center gap-1"
             >
@@ -115,6 +117,7 @@ function CollapsedCrumbs({
   showInvisible,
   onNavigate,
 }: CollapsedCrumbsProps) {
+  const tr = useTr()
   const first = crumbs[0]
   const last = crumbs[crumbs.length - 1]
   // Everything between first and last goes into the dropdown.
@@ -144,7 +147,7 @@ function CollapsedCrumbs({
             <DropdownMenu>
               <DropdownMenuTrigger
                 className="flex cursor-pointer items-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                aria-label="Show hidden folders"
+                aria-label={tr("Show hidden folders")}
               >
                 <BreadcrumbEllipsis />
               </DropdownMenuTrigger>

@@ -1,3 +1,4 @@
+import { uiLabel, useTr } from '@/i18n'
 // Command palette item factory.
 //
 // Returns a stable (memoised) list of CommandItem[] built from the current
@@ -76,6 +77,7 @@ function displayCombo(id: string): string | undefined {
 }
 
 export function useCommandItems(config: Config): CommandItem[] {
+  const tr = useTr()
   const storagesQuery = useStorages()
   const { recents } = useRecents()
   const { favorites } = useFavorites()
@@ -112,22 +114,22 @@ export function useCommandItems(config: Config): CommandItem[] {
     if (canWrite) {
       items.push({
         id: 'cmd-new-file',
-        label: 'New file',
-        group: 'Commands',
+        label: tr("New file"),
+        group: tr("Commands"),
         keywords: 'create file upload write',
         perform: () => setShowNewFile(true),
       })
       items.push({
         id: 'cmd-new-folder',
-        label: 'New folder',
-        group: 'Commands',
+        label: tr("New folder"),
+        group: tr("Commands"),
         keywords: 'create directory mkdir',
         perform: () => setShowNewFolder(true),
       })
       items.push({
         id: 'cmd-upload',
-        label: 'Upload files',
-        group: 'Commands',
+        label: tr("Upload files"),
+        group: tr("Commands"),
         keywords: 'upload import',
         perform: () => setShowUpload(true),
       })
@@ -136,17 +138,17 @@ export function useCommandItems(config: Config): CommandItem[] {
     const nextView: ViewMode = viewMode === 'list' ? 'grid' : 'list'
     items.push({
       id: 'cmd-toggle-view',
-      label: `Switch to ${nextView} view`,
-      hint: viewMode === 'list' ? 'currently list' : 'currently grid',
-      group: 'Commands',
+      label: tr("Switch to {0} view", tr(nextView)),
+      hint: viewMode === 'list' ? tr("currently list") : tr("currently grid"),
+      group: tr("Commands"),
       keywords: 'view layout grid list toggle',
       perform: () => setViewMode(nextView),
     })
 
     items.push({
       id: 'cmd-refresh',
-      label: 'Refresh listing',
-      group: 'Commands',
+      label: tr("Refresh listing"),
+      group: tr("Commands"),
       keywords: 'reload refresh',
       perform: refresh,
     })
@@ -156,8 +158,8 @@ export function useCommandItems(config: Config): CommandItem[] {
       if (field !== sortField) {
         items.push({
           id: `cmd-sort-${field}`,
-          label: `Sort by ${SORT_LABELS[field]}`,
-          group: 'Commands',
+          label: tr("Sort by {0}", uiLabel(tr, SORT_LABELS[field])),
+          group: tr("Commands"),
           keywords: `sort order ${field}`,
           perform: () => setSortField(field),
         })
@@ -167,18 +169,18 @@ export function useCommandItems(config: Config): CommandItem[] {
     const nextDir: SortDir = sortDir === 'asc' ? 'desc' : 'asc'
     items.push({
       id: 'cmd-toggle-sort-dir',
-      label: sortDir === 'asc' ? 'Sort descending' : 'Sort ascending',
+      label: sortDir === 'asc' ? tr("Sort descending") : tr("Sort ascending"),
       hint: `currently ${sortDir}`,
-      group: 'Commands',
+      group: tr("Commands"),
       keywords: 'sort direction ascending descending reverse',
       perform: () => setSortDir(nextDir),
     })
 
     items.push({
       id: 'cmd-help',
-      label: 'Show keyboard shortcuts',
+      label: tr("Show keyboard shortcuts"),
       hint: displayCombo('help'),
-      group: 'Commands',
+      group: tr("Commands"),
       keywords: 'help keyboard shortcuts hotkeys',
       perform: () => setShowHelp(true),
     })
@@ -191,7 +193,7 @@ export function useCommandItems(config: Config): CommandItem[] {
         id: `storage-${s.name}`,
         label: s.name,
         hint: s.type,
-        group: 'Go to storage',
+        group: tr("Go to storage"),
         keywords: `storage ${s.name} ${s.type}`,
         perform: () => switchStorage(s.name),
       })
@@ -208,7 +210,7 @@ export function useCommandItems(config: Config): CommandItem[] {
         id: `fav-${fav.storage}-${fav.key}`,
         label: fav.key || fav.storage,
         hint: isCurrentStorage ? fav.key || '(root)' : `${fav.storage}:${fav.key || ''}`,
-        group: 'Favorites',
+        group: tr("Favorites"),
         keywords: `favorite ${fav.storage} ${fav.key}`,
         perform: () => jumpTo(fav.storage, fav.key, fav.type),
       })
@@ -224,7 +226,7 @@ export function useCommandItems(config: Config): CommandItem[] {
         id: `recent-${rec.storage}-${rec.key}`,
         label: rec.key || rec.storage,
         hint: isCurrentStorage ? rec.key || '(root)' : `${rec.storage}:${rec.key || ''}`,
-        group: 'Recent',
+        group: tr("Recent"),
         keywords: `recent ${rec.storage} ${rec.key}`,
         perform: () => jumpTo(rec.storage, rec.key, rec.type),
       })
@@ -240,7 +242,7 @@ export function useCommandItems(config: Config): CommandItem[] {
         id: `entry-${entry.key}`,
         label,
         hint: entry.key,
-        group: 'On this page',
+        group: tr("On this page"),
         keywords: `${name} ${entry.key}`,
         perform: () => {
           if (entry.is_dir) {
@@ -254,6 +256,7 @@ export function useCommandItems(config: Config): CommandItem[] {
 
     return items
   }, [
+    tr,
     canWrite,
     viewMode,
     sortField,

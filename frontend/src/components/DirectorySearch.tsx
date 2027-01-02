@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Loader2, Search } from 'lucide-react'
@@ -26,6 +27,7 @@ interface Props {
 }
 const selectStyle = 'h-9 min-w-0 rounded-md border bg-background px-2 text-sm'
 export function DirectorySearch(props: Props) {
+  const tr = useTr()
   const [params, setParams] = useSearchParams()
   const raw = params.get('find')
   // Keep this panel mounted across its own URL replacements (including the
@@ -48,8 +50,8 @@ export function DirectorySearch(props: Props) {
       <Button
         variant="ghost"
         size="icon-sm"
-        title="Search across pages"
-        aria-label="Search across pages"
+        title={tr("Search across pages")}
+        aria-label={tr("Search across pages")}
         onClick={() =>
           update({ ...parseSearch(null), name: props.initialName.slice(0, 200) }, false)
         }
@@ -76,6 +78,7 @@ function SearchPanel({
   initial,
   update,
 }: Props & { initial: Criteria; update: (c: Criteria) => void }) {
+  const tr = useTr()
   const [criteria, set] = useState(initial)
   const [progress, show] = useState(initialProgress)
   const controller = useRef<AbortController | null>(null)
@@ -104,8 +107,8 @@ function SearchPanel({
         show((prev) => ({
           ...prev,
           status:
-            'Search failed · partial results · ' +
-            (error instanceof Error ? error.message : 'Please retry'),
+            tr("Search failed · partial results ·") +
+            (error instanceof Error ? error.message : tr("Please retry")),
         }))
     } finally {
       if (controller.current === ctrl) controller.current = null
@@ -114,22 +117,22 @@ function SearchPanel({
   function stop() {
     controller.current?.abort()
     controller.current = null
-    show((prev) => ({ ...prev, status: 'Stopped · partial results' }))
+    show((prev) => ({ ...prev, status: tr("Stopped · partial results") }))
   }
   async function share() {
     const url = new URL(window.location.href)
     url.searchParams.set('find', JSON.stringify(criteria))
     update(criteria)
-    if (await copyText(url.href)) toast.success('Copied search conditions')
-    else window.prompt('Copy search link', url.href)
+    if (await copyText(url.href)) toast.success(tr("Copied search conditions"))
+    else window.prompt(tr("Copy search link"), url.href)
   }
   const invalid = !!criteria.max && Number(criteria.min) > Number(criteria.max)
   return (
     <DialogContent className="sm:max-w-2xl">
       <DialogHeader>
-        <DialogTitle>Search across pages</DialogTitle>
+        <DialogTitle>{tr("Search across pages")}</DialogTitle>
         <DialogDescription className="break-all">
-          {storage}:/{prefix} · Starts on page 1. Remote listings may cost money.
+          {storage}:/{prefix} {tr("· Starts on page 1. Remote listings may cost money.")}
         </DialogDescription>
       </DialogHeader>
       <form
@@ -143,35 +146,35 @@ function SearchPanel({
           <div className="flex gap-2">
             <select
               className={selectStyle}
-              aria-label="Match"
+              aria-label={tr("Match")}
               value={criteria.mode}
               onChange={(e) => change('mode', e.target.value)}
             >
-              <option value="contains">Contains</option>
-              <option value="prefix">Starts with (Aa)</option>
+              <option value="contains">{tr("Contains")}</option>
+              <option value="prefix">{tr("Starts with (Aa)")}</option>
             </select>
             <Input
               type="search"
               maxLength={200}
-              placeholder="File or folder name"
-              aria-label="Name"
+              placeholder={tr("File or folder name")}
+              aria-label={tr("Name")}
               value={criteria.name}
               onChange={(e) => change('name', e.target.value)}
             />
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
             <label>
-              Extension
+              {tr("Extension")}
               <Input
                 maxLength={50}
-                placeholder="e.g. jpg"
+                placeholder={tr("e.g. jpg")}
                 value={criteria.extension}
                 onChange={(e) => change('extension', e.target.value)}
               />
             </label>
             {(['min', 'max'] as const).map((k) => (
               <label key={k}>
-                {k === 'min' ? 'Min' : 'Max'} MiB
+                {k === 'min' ? tr("Min") : tr("Max")} MiB
                 <Input
                   type="number"
                   step="any"
@@ -182,7 +185,7 @@ function SearchPanel({
               </label>
             ))}
             <label>
-              Modified since (UTC)
+              {tr("Modified since (UTC)")}
               <Input
                 type="date"
                 value={criteria.since}
@@ -193,22 +196,22 @@ function SearchPanel({
           <div className="flex flex-wrap items-center gap-2">
             <select
               className={selectStyle}
-              aria-label="Scope"
+              aria-label={tr("Scope")}
               value={criteria.scope}
               onChange={(e) => change('scope', e.target.value)}
             >
-              <option value="folder">Current folder</option>
-              <option value="tree">Include subfolders</option>
+              <option value="folder">{tr("Current folder")}</option>
+              <option value="tree">{tr("Include subfolders")}</option>
             </select>
             <select
               className={selectStyle}
-              aria-label="Request limit"
+              aria-label={tr("Request limit")}
               value={criteria.budget}
               onChange={(e) => change('budget', e.target.value)}
             >
               {[5, 20, 50].map((n) => (
                 <option key={n} value={n}>
-                  Up to {n} requests
+                  {tr("Up to")} {n} {tr("requests")}
                 </option>
               ))}
             </select>
@@ -216,30 +219,30 @@ function SearchPanel({
         </fieldset>
         {invalid && (
           <p role="alert" className="text-xs text-destructive">
-            Minimum size exceeds maximum.
+            {tr("Minimum size exceeds maximum.")}
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          Stops at {maxEntries.toLocaleString()} entries or {maxHits} matches. Skips linked folders.
+          {tr("Stops at")} {maxEntries.toLocaleString()} {tr("entries or")} {maxHits} {tr("matches. Skips linked folders.")}
         </p>
         <div className="flex gap-2">
           <Button type="submit" disabled={invalid || busy} aria-busy={busy}>
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            Search
+            {tr("Search")}
           </Button>
           {busy && (
             <Button type="button" variant="outline" onClick={stop}>
-              Stop
+              {tr("Stop")}
             </Button>
           )}
           <Button type="button" variant="ghost" disabled={invalid} onClick={share}>
-            Copy link
+            {tr("Copy link")}
           </Button>
         </div>
       </form>
       <div role="status" className="text-xs break-words">
-        {progress.status} · {progress.hits.length} matches · {progress.scanned} scanned ·{' '}
-        {progress.requests} requests
+        {progress.status} · {progress.hits.length} {tr("matches ·")} {progress.scanned} {tr("scanned ·")}{' '}
+        {progress.requests} {tr("requests")}
       </div>
       {progress.hits.length > 0 && (
         <ul className="max-h-[42dvh] divide-y overflow-y-auto">
@@ -261,13 +264,13 @@ function SearchPanel({
                   {e.key.slice(prefix.length)}
                 </Link>
                 <span className="text-xs text-muted-foreground">
-                  {e.is_dir ? 'Folder' : formatBytes(e.size)}
+                  {e.is_dir ? tr("Folder") : formatBytes(e.size)}
                 </span>
                 <Link
                   className="shrink-0 text-xs underline"
                   to={getSidebarEntryRoute({ storage, key: folder, type: 'folder' })}
                 >
-                  Open folder
+                  {tr("Open folder")}
                 </Link>
               </li>
             )

@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
@@ -7,12 +8,13 @@ function Table({
   "aria-label": ariaLabel,
   ...props
 }: React.ComponentProps<"table">) {
+  const tr = useTr()
   return (
     <div
       data-slot="table-container"
       className="relative w-full overflow-x-auto"
       role="region"
-      aria-label={ariaLabel ?? "Scrollable table"}
+      aria-label={ariaLabel ?? tr("Scrollable table")}
       tabIndex={0}
     >
       <table

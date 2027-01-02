@@ -1,3 +1,4 @@
+import { uiLabel, useTr } from '@/i18n'
 import { memo, useState } from 'react'
 import { ImageOff, Link2 } from 'lucide-react'
 
@@ -57,6 +58,7 @@ export const FileTile = memo(function FileTile({
   selectionChecked,
   onSelectionToggle,
 }: FileTileProps) {
+  const tr = useTr()
   const name = displayName(entry.key, prefix)
   const isImage = !entry.is_dir && previewableKind(entry.key) === 'image'
   const dir = dirVisual(entry.is_dir && inBucketRoot)
@@ -123,17 +125,17 @@ export const FileTile = memo(function FileTile({
           <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5 text-sm', gallery && 'w-full px-3 py-2')}>
             <InvisiblePathLabel value={name} keepExtension={!entry.is_dir} showInvisible={showInvisible} />
             {entry.is_dir && gallery && (
-              <span className="text-xs text-muted-foreground">{typeLabelForEntry(entry.key, true, inBucketRoot)}</span>
+              <span className="text-xs text-muted-foreground">{uiLabel(tr, typeLabelForEntry(entry.key, true, inBucketRoot))}</span>
             )}
             {!entry.is_dir && (
               <span className="flex gap-1 text-xs text-muted-foreground">
-                <span className="truncate">{typeLabelForEntry(entry.key, false)}</span>
+                <span className="truncate">{uiLabel(tr, typeLabelForEntry(entry.key, false))}</span>
                 <span className="shrink-0">· {formatBytes(entry.size)}</span>
               </span>
             )}
           </div>
           {entry.is_symlink && (
-            <Link2 aria-label="symlink" className="absolute right-1 top-1 size-3.5 rounded-full bg-background" />
+            <Link2 aria-label={tr("symlink")} className="absolute right-1 top-1 size-3.5 rounded-full bg-background" />
           )}
         </button>
         {/* Selection checkbox — top-left overlay, sibling to the tile button so
@@ -156,7 +158,7 @@ export const FileTile = memo(function FileTile({
           >
             <Checkbox
               checked={selectionChecked ?? false}
-              aria-label={`Select ${name}`}
+              aria-label={tr("Select {0}", name)}
               tabIndex={-1}
               className="before:bg-background/90 before:shadow-sm"
             />
@@ -175,6 +177,7 @@ interface ImageContentProps {
 }
 
 function ImageContent({ entry, storageName, alt, fit }: ImageContentProps) {
+  const tr = useTr()
   const [loaded, setLoaded] = useState(false)
   const [errored, setErrored] = useState(false)
   const [usingFallback, setUsingFallback] = useState(false)
@@ -194,10 +197,10 @@ function ImageContent({ entry, storageName, alt, fit }: ImageContentProps) {
     return (
       <div
         className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground"
-        title={`Preview unavailable. ${OBJECT_READ_PERMISSION_HINT}`}
+        title={tr("Preview unavailable. {0}", OBJECT_READ_PERMISSION_HINT)}
       >
         <ImageOff className="size-10" />
-        <span className="text-[10px]">Preview unavailable</span>
+        <span className="text-[10px]">{tr("Preview unavailable")}</span>
       </div>
     )
   }
