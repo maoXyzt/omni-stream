@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.24.0] - 2027-01-02
+
 ### 数据集预览与转换
 
 - 在 **Fields → Schema** 搜索字段，查看当前页前 100 条记录的非空值、缺失值、类型分布和示例。选好字段后可直接应用并分享。([#124](https://github.com/maoXyzt/omni-stream/pull/124))
