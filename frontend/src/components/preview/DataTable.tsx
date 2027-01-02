@@ -295,7 +295,7 @@ export function DataTable({ columns, unnamed, rows, loading, pageIndex, pageSize
         </Table>
       </div>
       <CellValueDialog
-        cell={expanded && !expanded.column && unnamed ? { ...expanded, column: unnamed } : expanded}
+        cell={expanded?.column === '' && unnamed ? { ...expanded, column: unnamed } : expanded}
         onClose={() => setExpanded(null)}
       />
     </>
