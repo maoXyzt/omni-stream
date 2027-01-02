@@ -598,5 +598,18 @@ export const dataset = {
   "Distance metric": "距离度量",
   "Squared L2": "L2 距离平方",
   "Maximum results": "最多返回条数",
-  "End similarity search": "结束相似搜索"
+  "End similarity search": "结束相似搜索",
+  "Version history": "版本历史",
+  "Field changes": "字段变化",
+  "Field added": "新增",
+  "Field removed": "移除",
+  "Field changed": "变更",
+  "Showing the first 100 field changes.": "仅显示前 100 项字段变化。",
+  "Compare full snapshots, independent of card filters. Row counts show net changes only.": "对比完整快照，不受卡片筛选影响。行数仅反映净变化。",
+  "Compare with current version (v{0})": "选择要与当前版本（v{0}）对比的版本",
+  "Choose a version": "选择版本",
+  "No other versions": "没有其他版本",
+  "Could not read version history. Check snapshot availability and the Lance plugin.": "无法读取版本历史，请检查快照是否可用及 Lance 插件版本。",
+  "This comparison version is unavailable.": "该对比版本不可用。",
+  "Open v{0}": "打开 v{0}"
 } as const

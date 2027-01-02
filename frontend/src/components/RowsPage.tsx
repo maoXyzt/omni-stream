@@ -25,7 +25,8 @@ import { hasCardSettings } from '@/lib/card-view'
 import { detectEmbedded, embeddedSelection } from '@/lib/lance-images'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { SimilarRecords } from './preview/SimilarRecords'
-import { similarParams } from '@/lib/lance-similar'
+import { switchVersion } from '@/lib/lance-history'
+import { LanceHistory } from './preview/LanceHistory'
 import { LanceFilter } from './preview/LanceFilter'
 import { lanceSource } from '@/lib/lance-source'
 import { loadRowsSource } from '@/lib/rows-source'
@@ -187,13 +188,12 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
         className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2 sm:px-5"
       >
         {lance && <div className="flex flex-wrap items-center gap-x-3 pb-1 text-xs text-muted-foreground">
+          {dataset && info?.version ? <LanceHistory storage={storageName} path={path} version={info.version} /> :
           <span className="max-w-full truncate font-medium text-foreground">
             {dataset ? 'Lance' + (version ? ' · v' + version : '') : 'Lance · ' + tr("Physical rows · May include deleted records")}
-          </span>
+          </span>}
           {version !== null && <button className="cursor-pointer underline underline-offset-2" onClick={() => {
-            const next = similar === null ? new URLSearchParams(search) : similarParams(search, null)
-            next.delete('version')
-            setSearch(next)
+            setSearch(switchVersion(search))
           }}>{tr("Open latest version")}</button>}
           {(dataset || filter !== null) && <LanceFilter key={filter} raw={filter} columns={info?.filterColumns ?? []}
             total={info?.unfiltered} count={similar === null ? info?.matches?.length : undefined} />}

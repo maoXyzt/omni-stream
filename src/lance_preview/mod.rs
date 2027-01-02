@@ -34,6 +34,7 @@ use std::{
   sync::Arc,
 };
 
+const MAX_SHARED_VERSION: u64 = (1u64 << 53) - 1;
 const PAGE_ROWS: usize = 20;
 const DISPLAY_LIMIT: &str = "The preview exceeds the 4 MiB display limit.";
 
@@ -65,6 +66,10 @@ struct DatasetPage {
   image: Option<Vec<u8>>,
   #[serde(skip_serializing_if = "Option::is_none")]
   version: Option<u64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  versions: Option<Vec<u64>>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  committed_at: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   file_format: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -212,6 +217,20 @@ async fn page(
     return Err(AppError::InvalidPath(root.into()));
   }
   filter::validate(&query)?;
+  if query.history
+    && (query.physical
+      || !query.schema_only
+      || !matches!(query.version, Some(1..=MAX_SHARED_VERSION))
+      || query.filter.is_some()
+      || query.similar.is_some()
+      || query.columns.is_some()
+      || query.offset != 0
+      || query.limit.is_some())
+  {
+    return Err(AppError::Unsupported(
+      "history requires a pinned dataset schema".into(),
+    ));
+  }
   let limit = if query.image_field.is_some() {
     if query.schema_only
       || query.columns.is_some()
@@ -342,6 +361,15 @@ async fn page(
     rows: Vec::new(),
     matches: None,
     distances: None,
+    versions: if query.history {
+      Some(store.history().await?)
+    } else {
+      None
+    },
+    committed_at: match &source {
+      Source::Dataset(ds) if query.schema_only => Some(ds.manifest().timestamp().to_rfc3339()),
+      _ => None,
+    },
     fragments: match &source {
       Source::Dataset(ds) => Some(ds.manifest().fragments.len()),
       Source::File(_) => None,
@@ -718,6 +746,44 @@ mod tests {
       ds.get_fragments()[0].metadata().files[0].path
     );
     ds.delete("id = 1").await.unwrap();
+    let history = || PageQuery {
+      history: true,
+      schema_only: true,
+      version: Some(1),
+      ..Default::default()
+    };
+    let first = page(storage.clone(), "fixture.lance/", history())
+      .await
+      .unwrap();
+    assert_eq!(first.versions, Some(vec![2, 1]));
+    assert!(first.committed_at.is_some());
+    assert_eq!(first.total, 2);
+    assert!(first.rows.is_empty());
+    assert!(result.versions.is_none());
+    for bad in [
+      PageQuery {
+        physical: true,
+        ..history()
+      },
+      PageQuery {
+        version: Some(MAX_SHARED_VERSION + 1),
+        ..history()
+      },
+      PageQuery {
+        version: Some(0),
+        ..history()
+      },
+      PageQuery {
+        version: None,
+        ..history()
+      },
+      PageQuery {
+        schema_only: false,
+        ..history()
+      },
+    ] {
+      assert!(page(storage.clone(), "fixture.lance/", bad).await.is_err());
+    }
     let query = |physical| PageQuery {
       physical,
       ..Default::default()

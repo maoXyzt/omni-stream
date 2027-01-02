@@ -17,6 +17,7 @@ pub struct PageQuery {
   pub image_field: Option<i32>,
   pub thumbnail: bool,
   pub schema_only: bool,
+  pub history: bool,
   pub storage: Option<String>,
   // JSON array of top-level Lance field IDs, passed through unchanged.
   pub columns: Option<String>,

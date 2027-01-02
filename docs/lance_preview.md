@@ -25,6 +25,14 @@
 
 数据集链接固定快照版本，例如 `/r/local/experiments/train.lance/?version=7&layout=grid`。旧版本不可用时，可点 **打开最新版本**，保留视图设置，但记录位置可能变化。单个物理文件的链接没有末尾的 `/`，也没有版本保证。
 
+### 查看版本历史和差异
+
+1. 点击卡片页左上角的 **Lance · v2**，选择另一个版本，例如 v1。
+2. 左侧是所选版本，右侧是当前版本。对比提交时间、总行数、分片数，以及顶层字段的新增、移除、类型和可空性变化。按字段名对比，重命名显示为移除和新增，最多展示前 100 项变化。
+3. 点 **复制链接** 分享这次对比（例如 `?version=2&history=1`），或点 **打开 v1** 切换快照。切换版本会保留筛选和显示设置，重置页码、抽样、对比和相似搜索。如果字段已移除，请清除相关筛选。
+
+对比基于完整快照，不受卡片筛选影响。行数差只表示净变化，不能据此判断哪些记录被修改。物理文件没有版本历史。
+
 ### 先筛选，再选择显示字段
 
 例如，只看评分不低于 90 且带有“夜景”描述的图片。
@@ -72,6 +80,7 @@ GET /api/lance/example.lance?storage=local&version=7&image_field=3&offset=0&thum
 GET /api/lance/example.lance/data/part.lance?storage=local&physical=true&offset=0&limit=10
 ```
 
+- `schema_only=true&version=2&history=true` 返回当前快照摘要、提交时间 `committed_at` 和降序版本号 `versions`。只列举当前数据集的 `_versions/`（最多 10,000 个文件），不逐个读取历史清单。选择另一版本时用 `schema_only=true&version=1` 读取摘要。
 - 将 `schema_only=true` 与 `filter=[{"field":"score","op":"ge","value":"90"}]` 一起传入（请求时 URL 编码）。`matches` 返回快照中从 0 开始的逻辑行位置，`total` 仍为快照总行数。支持 `eq/ne/gt/ge/lt/le/contains/null/notNull`，空值判断用空字符串作为 `value`。条件总计最多 2048 字节，单个值最多 256 字节。
 - 搜索时传入 `schema_only=true`、固定的 `version` 和 `similar={"field":"embedding","row":14,"k":10,"metric":"cosine"}`（URL 编码）。`row` 是从 1 开始的快照行号，`metric` 可选 `cosine` 或 `l2`。可叠加 `filter`。`matches` 按距离排列，与 `distances` 一一对应，取行时先将位置升序排序，再恢复排名。
 - 用同一 `version` 和 `indices=[2,9]` 读取命中行，可同时传 `columns` 做列投影。每次最多 20 个严格递增的位置，不能与分页范围混用。筛选只扫描条件和逻辑行位置，独立进程的 Rust 堆预算为 96 MiB，存储读取预算仍为 32 MiB。

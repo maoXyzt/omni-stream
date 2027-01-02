@@ -11,7 +11,7 @@ pub fn run() -> anyhow::Result<()> {
   let runtime = tokio::runtime::Runtime::new()?;
   let (status, body) = runtime.block_on(async {
     let backend = build_one(&storage).await?;
-    if query.filter.is_some() || query.similar.is_some() {
+    if query.history || query.filter.is_some() || query.similar.is_some() {
       budget::enable_scan();
     } else if !query.schema_only {
       budget::enable();
