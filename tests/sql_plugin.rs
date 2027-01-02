@@ -117,13 +117,29 @@ async fn end_to_end_local_convert() {
   assert_eq!(status, StatusCode::ACCEPTED);
 
   // Poll until terminal state.
-  let result = poll_until_done(state, sql_st, &accepted.job_id).await;
+  let result = poll_until_done(state.clone(), Arc::clone(&sql_st), &accepted.job_id).await;
   assert_eq!(result.state, "done", "job failed: {result:?}");
   assert_eq!(result.rows_written, Some(2));
   assert_eq!(result.output_key.as_deref(), Some("test_e2e.parquet"));
   assert!(
     parquet_path.exists(),
     "parquet file should have been written"
+  );
+
+  let path = parquet_path.to_string_lossy().replace('\'', "''");
+  let Json(result) = query_handler(
+    State(state),
+    Extension(sql_st),
+    Json(QueryRequest {
+      sql: format!("SELECT id, name FROM '{path}' ORDER BY id"),
+      storage: None,
+    }),
+  )
+  .await
+  .expect("read back converted Parquet through the SQL sandbox");
+  assert_eq!(
+    serde_json::json!(result.rows),
+    serde_json::json!([[1, "alice"], [2, "bob"]])
   );
 }
 
@@ -205,6 +221,50 @@ async fn end_to_end_local_convert_tsv() {
     "parquet file should have been written"
   );
 }
+
+async fn local_query_rows(sql: &str) -> serde_json::Value {
+  let dir = tempfile::tempdir().unwrap();
+  let mut cfg = local_config(dir.path(), true);
+  cfg.sql.threads = 2;
+  cfg.sql.memory_limit = "256MiB".into();
+  let reg = omni_stream::storage::factory::create_registry(&cfg)
+    .await
+    .unwrap();
+  let app = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
+  let res = query_handler(
+    State(app),
+    Extension(Arc::new(SqlState::from_config(&cfg).with_worker(worker()))),
+    Json(QueryRequest {
+      sql: sql.into(),
+      storage: None,
+    }),
+  )
+  .await
+  .expect("local query should succeed");
+  serde_json::json!(res.0.rows)
+}
+
+#[tokio::test]
+async fn local_worker_locks_resource_limits_and_disables_external_access() {
+  let rows = local_query_rows(
+    "SELECT current_setting('threads'), current_setting('memory_limit'),
+            current_setting('lock_configuration'), current_setting('enable_external_access')",
+  )
+  .await;
+  assert_eq!(rows, serde_json::json!([[2, "256.0 MiB", true, false]]));
+}
+
+#[tokio::test]
+async fn supports_legacy_and_modern_lambdas_alongside_json_arrows() {
+  let rows = local_query_rows(
+    r#"SELECT list_transform([2], x -> x + 1)[1],
+              list_transform([3], lambda x: x + 1)[1],
+              ('{"key":"value"}'::JSON ->> 'key')"#,
+  )
+  .await;
+  assert_eq!(rows, serde_json::json!([[3, 4, "value"]]));
+}
+
 #[tokio::test]
 async fn executes_select_end_to_end() {
   let dir = tempfile::tempdir().unwrap();
