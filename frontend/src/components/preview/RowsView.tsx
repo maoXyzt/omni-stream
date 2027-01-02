@@ -490,7 +490,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             visit={n => visit(n, sampling && sample ? sample : undefined)} />}
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-1">
-          <CardControls preview={setDraft} nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
+          <CardControls pageFailure={errorMessage ? { message: errorMessage, retry } : undefined}
+            rows={pageSettled ? rows : null} preview={setDraft} nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
             onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
           {setup && !pageSettled && source.kind === 'parquet' && (
             <Button size="sm" variant="ghost" onClick={() => setSetup(null)}>Cancel image setup</Button>
