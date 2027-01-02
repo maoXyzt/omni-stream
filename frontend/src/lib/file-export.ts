@@ -51,7 +51,7 @@ export function pathLists(entries: FileEntry[], storage?: StorageDescriptor) {
   return formats
 }
 
-function csvField(value: string) {
+export function csvField(value: string) {
   const safe = /^\s*[=+@-]|^[\t\r\n]/.test(value) ? "'" + value : value
   return '"' + safe.replaceAll('"', '""') + '"'
 }

@@ -175,3 +175,35 @@ it('keeps the grid controls mounted across URL updates', async () => {
   expect(axis.isConnected).toBe(true)
   expect(axis.value).toBe('source')
 })
+
+it('keeps blind votes local, gates rating on both loads and restores progress after leaving', async () => {
+  roster.ready = true
+  const params = new URLSearchParams({
+    images: JSON.stringify({ v: 1, storage: 'local', root: '', fields: ['source', 'mask'] }),
+    row: '1', viewer: '1', field: 'source', index: '1', compare: 'split', fieldB: 'mask', indexB: '1', blind: '42',
+  })
+  await render(params)
+  const dialog = () => document.querySelector<HTMLElement>('[role=dialog]')!
+  const button = (label: string) => [...dialog().querySelectorAll('button')].find(b => b.textContent === label)!
+  expect(dialog().textContent).not.toContain('source')
+  expect(button('↓ Tie').disabled).toBe(true)
+  await act(async () => dialog().querySelectorAll('img').forEach(img => img.dispatchEvent(new Event('load'))))
+  expect(button('↓ Tie').disabled).toBe(false)
+  await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })) })
+  expect(dialog().textContent).toContain('1 / 2')
+  expect(container.querySelector('output')!.textContent).toBe('?' + params)
+  act(() => root.unmount())
+  root = createRoot(container)
+  await render(params)
+  expect(dialog().textContent).toContain('1 / 2')
+  await act(async () => button('Exit').click())
+  expect(dialog().textContent).toContain('Blind test')
+  await act(async () => button('Blind test').click())
+  expect(dialog().textContent).toContain('0 / 2')
+  await act(async () => button('Skip').click())
+  await act(async () => button('Skip').click())
+  expect(dialog().textContent).toContain('Results')
+  expect(dialog().textContent).toContain('source [1]')
+  await act(async () => button('Undo').click())
+  expect(dialog().textContent).toContain('1 / 2')
+})

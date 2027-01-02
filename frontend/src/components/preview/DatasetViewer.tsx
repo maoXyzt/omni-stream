@@ -25,6 +25,7 @@ import type { CardImageSettings } from './CardImages'
 type RecordData = Record<string, unknown>
 
 interface Props {
+  startBlind?: () => void
   focus?: boolean
   number: number
   sample?: { sequence: number[]; cursor: number }
@@ -44,7 +45,7 @@ interface Props {
   close: () => void
 }
 
-export function DatasetViewer({ focus, sample, navigationOpen, navigate, number, total, row, nextRow, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
+export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navigate, number, total, row, nextRow, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
   const surface = useRef<HTMLDivElement>(null)
   const [help, setHelp] = useState(false)
   const [inspect, setInspect] = useState(false)
@@ -133,6 +134,9 @@ export function DatasetViewer({ focus, sample, navigationOpen, navigate, number,
           </DialogTitle>
           <Button size="icon-sm" variant="ghost" aria-label="Next row" title="Next row (→)"
             disabled={!row || !canNext} onClick={() => step(1)}><ChevronRight /></Button>
+          {comparison && startBlind && <Button size="xs" variant="outline" disabled={!ready} onClick={startBlind}>
+            Blind test
+          </Button>}
           <Button variant="ghost" size="icon-sm" className="ml-auto" title={focus ? 'Copy focus link' : 'Copy image link'} aria-label={focus ? 'Copy focus link' : 'Copy image link'}
             disabled={!row || (!focus && !comparison && !current)} onClick={async () => {
               if (await copyText(shareUrl(window.location.href, number, comparison ? preferred : (current ?? preferred), comparison))) toast.success(focus ? 'Focus link copied' : 'Image link copied')

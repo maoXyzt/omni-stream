@@ -1,3 +1,4 @@
+import { BlindTest } from './BlindTest'
 import { ExperimentGrid } from './ExperimentGrid'
 import { QuickFilter } from './QuickFilter'
 import { cardColumns, completeRow } from '@/lib/parquet-cards'
@@ -154,6 +155,14 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const focus = position.viewer && searchParams.get('focus') === '1'
   const viewing = position.viewer && (!!savedImages || focus)
   const comparison = readComparison(searchParams, savedImages?.fields ?? [])
+  const seed = Number(searchParams.get('blind'))
+  const blind = comparison && Number.isInteger(seed) && seed > 0 && seed <= 0xffffffff
+  function changeTest(value?: number) {
+    const next = new URLSearchParams(searchParams)
+    if (value) next.set('blind', String(value))
+    else next.delete('blind')
+    setSearchParams(next, { replace: true, state: location.state })
+  }
   const waitingForStorage = !!savedImages && !images
   const rawSample = searchParams.get('sample')
   const sample = readSample(rawSample)
@@ -383,7 +392,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     if (document.querySelector('[role=menu]') || (!viewing && document.querySelector('[role=dialog]'))) return
     e.preventDefault()
     setNavigation('jump')
-  }, { active: !navigatorOpen && !(viewing && waitingForStorage) && pageSettled && !!rows.length })
+  }, { active: !blind && !navigatorOpen && !(viewing && waitingForStorage) && pageSettled && !!rows.length })
   useEffect(() => {
     if (returnRow || !pageSettled || !rows.length || (!activeRow && pageStart === 1)) return
     try { localStorage.setItem(historyKey, String(activeRow && rowNumber ? rowNumber : pageStart)) } catch { /* optional */ }
@@ -638,8 +647,13 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       {grid !== null && images && !viewing && pageSettled && rows.length > 0 &&
         <ExperimentGrid key={JSON.stringify([pageStart, rawImages])} raw={grid} update={updateGrid}
           images={images} start={pageStart} rows={rows} names={[...fieldNames, ...nested]} />}
-      {viewing && rowNumber && (
-        <DatasetViewer number={rowNumber} total={totalRows} row={waitingForStorage ? undefined : projection ? fullRecord.data : activeRow} focus={focus}
+      {blind && comparison && <BlindTest
+        rows={pageSettled ? rows : []} start={pageStart} images={images}
+        pair={[position, comparison.second]} seed={seed} file={historyKey} change={changeTest}
+        error={waitingForStorage && storagesIsError ? describeError(storagesError) : errorMessage}
+        retry={waitingForStorage && storagesIsError ? () => void refetchStorages() : retry} />}
+      {!blind && viewing && rowNumber && (
+        <DatasetViewer startBlind={() => changeTest(crypto.getRandomValues(new Uint32Array(1))[0] || 1)} number={rowNumber} total={totalRows} row={waitingForStorage ? undefined : projection ? fullRecord.data : activeRow} focus={focus}
           images={images ?? { fields: [], onRepair: repair, baseFor: () => ({ ok: false, reason: 'No image setup' }) }}
           navigationOpen={navigatorOpen} navigate={() => setNavigation('jump')}
           sample={sampling ? { sequence, cursor } : undefined}
