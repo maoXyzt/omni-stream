@@ -78,7 +78,7 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
     staleTime: Infinity,
   })
   const embedded = embeddedSelection(candidates, rawEmbedded, detection.data)
-  const canCopy = hasCardSettings(search) && (!dataset || !!version) && !(auto && detection.isPending)
+  const canCopy = hasCardSettings(search) && (!dataset || !!version) && !auto
 
   const location = useLocation()
   useEffect(() => {

@@ -90,6 +90,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
         // Native images expose no byte progress. Bound time in a slot from
         // admission, including stalled response bodies, but leave the viewer alone.
         deadline = window.setTimeout(() => {
+          controller.abort()
           img.removeAttribute('src')
           finish(true, true)
         }, 60_000)

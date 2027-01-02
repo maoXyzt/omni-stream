@@ -210,9 +210,10 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
 }
 
 function smallThumbnail(base: ImageBase, path: string | undefined, sizes?: number[] | null) {
-  if (!base.ok || !path || sizes === null || sizes?.length === 0) return
+  if (!base.ok || !path) return
   const result = resolveImage(base, path)
   if (result.ok && result.embeddedThumbnail) return result.embeddedThumbnail
+  if (sizes === null || sizes?.length === 0) return
   if (result.ok && result.key && canThumbnail(extensionOf(result.key))) {
     return thumbUrl(result.key, { storage: base.target.name, width: sizes?.[0] ?? 160 })
   }

@@ -129,7 +129,9 @@ export function PixelInspector({ surface }: { surface: Surface }) {
           if (!point || !ctx) continue
           const { col, row } = point
           const prefix = img.dataset.original + ' (' + col + ', ' + row + ') '
-          if (!img.getAttribute('src')?.startsWith('/api/proxy/')) {
+          const src = img.getAttribute('src') ?? ''
+          const lance = src.startsWith('/api/lance/') || (src.startsWith('blob:') && img.dataset.lance === 'true')
+          if (!lance && !src.startsWith('/api/proxy/')) {
             labels.push(prefix + tr("RGB unavailable"))
             continue
           }

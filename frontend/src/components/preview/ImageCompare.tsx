@@ -249,7 +249,7 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
                 ) : (
                   <>
                     {status[i] === 'loading' && <Loader2 className="animate-spin" aria-label={tr("Loading") + ' ' + side} />}
-                    <img data-original={side} fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-contain" draggable={false}
+                    <img data-original={side} data-lance={source.embeddedThumbnail ? true : undefined} fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-contain" draggable={false}
                       alt={tr("Image") + ' ' + side} src={urls[i]} decoding="async"
                       style={{ transform, opacity: tint ? 0 : 1 }}
                       onLoad={event => {

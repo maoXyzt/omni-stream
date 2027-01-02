@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { apiClient, setStoredToken } from '@/api/client'
 import { CardImageContext, useCardImages } from '@/hooks/use-card-images'
 import { imageLocations } from '@/lib/image-setup'
 import { CardImages } from './CardImages'
@@ -61,6 +62,30 @@ it('waits for viewport admission before requesting a cross-storage thumbnail', a
   expect(img.hasAttribute('src')).toBe(false)
   await act(async () => observers.get(img)!(true))
   expect(img.getAttribute('src')).toBe('/api/thumb/train/0.jpg?storage=media&w=320')
+})
+
+it('aborts stalled authenticated embedded requests before handing back the slot', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const get = vi.spyOn(apiClient, 'get').mockImplementation(() => new Promise(() => {}))
+  setStoredToken('test')
+  function Tile() {
+    const loading = useCardImages()
+    return <CardImageContext.Provider value={loading.context}>
+      <RowImage framed onOpen={vi.fn()} image={{ ok: true, key: 'a.lance', rendered: 'a',
+        url: '/api/lance/a.lance', embeddedThumbnail: '/api/lance/a.lance?thumbnail=true' }} />
+    </CardImageContext.Provider>
+  }
+  try {
+    await act(async () => root.render(<Tile />))
+    await act(async () => observers.forEach(show => show(true)))
+    const signal = get.mock.calls[0][1]?.signal
+    expect(signal?.aborted).toBe(false)
+    await act(async () => { vi.advanceTimersByTime(60_000) })
+    expect(signal?.aborted).toBe(true)
+  } finally {
+    get.mockRestore()
+    setStoredToken(null)
+  }
 })
 
 it('aborts stalled originals, admits the next card and retries only failures', async () => {

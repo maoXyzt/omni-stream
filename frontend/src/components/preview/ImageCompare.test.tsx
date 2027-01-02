@@ -240,6 +240,20 @@ it('samples only the visible Toggle panel while both originals are mounted', asy
     act(() => { surface.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, clientY: 5 })) })
     expect(context.drawImage).toHaveBeenCalledTimes(1)
     expect(context.drawImage.mock.calls[0][0]).toBe(surface.querySelector('img'))
+    const image = surface.querySelector('img')!
+    const sample = () => act(() => { surface.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, clientY: 5 })) })
+    image.src = '/api/lance/a?image_field=1'
+    sample()
+    expect(context.drawImage).toHaveBeenCalledTimes(2)
+    image.src = 'blob:test'
+    sample()
+    expect(context.drawImage).toHaveBeenCalledTimes(2)
+    image.dataset.lance = 'true'
+    sample()
+    expect(context.drawImage).toHaveBeenCalledTimes(3)
+    image.src = 'https://example.org/image'
+    sample()
+    expect(context.drawImage).toHaveBeenCalledTimes(3)
   } finally {
     canvas.mockRestore()
   }
