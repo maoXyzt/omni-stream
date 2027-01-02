@@ -1,3 +1,5 @@
+import { initialAnalysis } from '@/lib/image-analysis'
+import { PixelAnalysis } from './PixelAnalysis'
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { Contrast, ArrowLeftRight, Columns2, Blend, Paintbrush, GalleryHorizontal, GripVertical, Image as ImageIcon, Layers, Loader2, Minus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -42,10 +44,18 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
   const { second } = comparison
   const positions = [first, second]
   const indices = positions.map(pos => items.findIndex(item => sameImage(item, pos)))
+  const resolve = (item: DatasetImage) => fileSource ? fileSource(item) : resolveImage(baseFor(item.field), item.path)
   const sources = indices.map(index => {
     const item = items[index]
-    return item && (fileSource ? fileSource(item) : resolveImage(baseFor(item.field), item.path))
+    return item && resolve(item)
   })
+  const regions = comparison.mode === 'difference' && comparison.analysis
+    ? items.flatMap(item => {
+      if (positions.some(pos => sameImage(item, pos))) return []
+      const resolution = resolve(item)
+      return resolution.ok && resolution.key
+        ? [{ field: item.field, index: item.index, url: resolution.url }] : []
+    }) : []
   const update = (patch: Partial<Comparison>) => change(first, { ...comparison, ...patch })
   return (
     <section aria-label="Image comparison" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
@@ -75,7 +85,7 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
           onClick={() => change(first)}><ImageIcon /> <span className="max-[360px]:hidden">Single</span></Button>
       </div>
       {ready ? <Stage {...settings} stage={stage} key={JSON.stringify(sources.map(s => s?.ok ? s.url : null))}
-        sources={sources} comparison={comparison} update={update} /> : <Loader2 className="m-auto animate-spin" aria-label="Loading comparison" />}
+        regions={regions} sources={sources} comparison={comparison} update={update} /> : <Loader2 className="m-auto animate-spin" aria-label="Loading comparison" />}
     </section>
   )
 }
@@ -84,12 +94,13 @@ type LoadStatus = 'missing' | 'external' | 'loading' | 'loaded' | 'error'
 
 interface StageProps extends ViewSettings {
   stage: RefObject<HTMLDivElement | null>
+  regions: (ImagePosition & { url: string })[]
   sources: (SrcResolution | undefined)[]
   comparison: Comparison
   update: (patch: Partial<Comparison>) => void
 }
 
-function Stage({ stage, sources, comparison, update, initialView, saveView, immersive }: StageProps) {
+function Stage({ stage, regions, sources, comparison, update, initialView, saveView, immersive }: StageProps) {
   const { mode, divider, showB } = comparison
   const [view, setView] = useState(initialView)
   useEffect(() => saveView(view), [view, saveView])
@@ -111,6 +122,12 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
   const toggle = mode === 'toggle' && !blocked
   const visibleB = held ? !showB : showB
   const percent = dragDivider ?? divider
+  const canAnalyze = (mask || mode === 'difference') && sources.every(s => s?.ok && s.key)
+  const analysis = canAnalyze && comparison.analysis
+  const activeRegion = analysis && analysis.region
+  const regionIndex = activeRegion ? regions.findIndex(r => sameImage(r, activeRegion)) : -1
+  const regionUrl = regions[regionIndex]?.url
+  const analysisZoom = view.actual ? view.zoom * Math.max(sizes[0].w, sizes[0].h) : view.zoom
   const overlay = !split && (mask || mode === 'overlay')
   useEffect(() => {
     const el = stage.current
@@ -246,6 +263,10 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
             </div>
           )
         })}
+        {analysis && status.every(s => s === 'loaded') &&
+          <PixelAnalysis key={JSON.stringify([mode, regionUrl, !!activeRegion])} stage={stage}
+            transform={'translate(' + visible.x * 100 + '%, ' + visible.y * 100 + '%) scale(' + analysisZoom + ')'}
+            maskOnly={mask} options={analysis} regionUrl={regionUrl} color={color} opacity={opacity} />}
         {!split && mode === 'slider' && (
           <div role="slider" tabIndex={0} aria-label="Comparison divider" aria-valuemin={1} aria-valuemax={99}
             aria-valuenow={percent} style={{ left: percent + '%' }}
@@ -280,7 +301,7 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
             <Button key={value} size="sm" variant="ghost" aria-label={name} title={name}
               className="px-2 aria-pressed:bg-background aria-pressed:shadow-sm" aria-pressed={value === mode}
               onClick={e => {
-                update({ mode: value })
+                update({ mode: value, analysis: value === mode ? comparison.analysis : undefined })
                 // Pointer users can hold Space immediately after choosing Toggle.
                 if (value === 'toggle' && e.detail > 0) stage.current?.focus()
               }}>
@@ -293,11 +314,43 @@ function Stage({ stage, sources, comparison, update, initialView, saveView, imme
             A {dimensions[0]} · B {dimensions[1]} · {view.actual ? 'Original scale' : 'Fit each separately'}
           </span>}
         {externalMask && <span className="text-xs">Choose a storage image for mask B.</span>}
-        {overlay && (
+        {canAnalyze && <Button variant="outline" size="sm" aria-pressed={!!analysis}
+          className="aria-pressed:bg-accent" onClick={() => update({ analysis: analysis ? undefined : initialAnalysis })}>
+          {mask ? 'Inspect mask' : 'Heatmap'}
+        </Button>}
+        {analysis && <>
+          {!mask && <>
+            <label className="flex items-center gap-1 text-xs" title="Maximum change in any RGB channel, 0–255">
+              Threshold
+              <input type="range" min={0} max={255} className="w-24" value={analysis.threshold}
+                onChange={e => update({ analysis: { ...analysis, threshold: e.target.valueAsNumber } })} />
+              {analysis.threshold}
+            </label>
+            {(regions.length > 0 || activeRegion) && <select value={regionIndex} aria-label="Region mask"
+              className="h-8 max-w-44 rounded border bg-background text-xs"
+              onChange={e => {
+                const item = regions[Number(e.target.value)]
+                update({ analysis: { ...analysis, region: item && { field: item.field, index: item.index } } })
+              }}>
+              {activeRegion && regionIndex < 0 && <option value={-1} disabled>Mask unavailable</option>}
+              <option value={activeRegion && regionIndex < 0 ? -2 : -1}>No region mask</option>
+              {regions.map((r, i) => <option key={i} value={i}>{label(r)}</option>)}
+            </select>}
+          </>}
+          {(mask || activeRegion) && <label className="flex items-center gap-1 text-xs">
+            <input type="checkbox" checked={analysis.inverse}
+              onChange={e => update({ analysis: { ...analysis, inverse: e.target.checked } })} />Invert
+          </label>}
+          {mask && <label className="flex items-center gap-1 text-xs">
+            <input type="checkbox" checked={analysis.outline}
+              onChange={e => update({ analysis: { ...analysis, outline: e.target.checked } })} />Outline only
+          </label>}
+        </>}
+        {(overlay || analysis) && (
           <div className="flex items-center gap-2 px-1 text-xs">
             {mask && <input type="color" aria-label="Mask color" className="size-7 cursor-pointer" value={color}
               onChange={e => update({ color: e.target.value })} />}
-            <label className="flex items-center gap-2">B
+            <label className="flex items-center gap-2">{analysis ? 'Opacity' : 'B'}
               <input type="range" aria-label="Overlay opacity" min={0} max={100} className="w-24 accent-primary"
                 value={opacity} onChange={e => update({ opacity: e.target.valueAsNumber })} />
               <span className="w-9 tabular-nums">{opacity}%</span>

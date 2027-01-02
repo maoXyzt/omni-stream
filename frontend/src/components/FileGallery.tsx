@@ -86,7 +86,7 @@ export default function FileGallery({
   const requested = galleryName(params.get('gallery'))
   const edge = params.has('lastImage') ? names.slice().reverse() : names
   const name = requested || (!loading && !failed && edge.find((n) => n !== ref)) || ''
-  const pair = readPair(params, name)
+  const pair = readPair(params, name, names)
   const index = names.indexOf(name)
   const choices = Array.from(new Set([name, ref, ...names].filter(Boolean)))
   const items = choices.map((field) => ({ field, index: 1, path: prefix + field }))

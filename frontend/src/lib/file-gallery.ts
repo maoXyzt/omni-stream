@@ -1,3 +1,4 @@
+import { readAnalysis, writeAnalysis } from './image-analysis'
 import type { FileEntry } from '@/types/storage'
 import { previewableKind } from '@/components/preview/registry'
 import { basenameOf } from './path'
@@ -12,7 +13,7 @@ export function galleryFiles(entries: FileEntry[]) {
   return entries.filter((e) => !e.is_dir && galleryName(basenameOf(e.key)))
 }
 
-export function readPair(params: URLSearchParams, first: string): Comparison | undefined {
+export function readPair(params: URLSearchParams, first: string, names: string[] = []): Comparison | undefined {
   const name = galleryName(params.get('against'))
   if (!first || !name || first === name) return
   const mode = params.get('blend')
@@ -20,6 +21,7 @@ export function readPair(params: URLSearchParams, first: string): Comparison | u
   const opacity = params.get('alpha')
   const color = params.get('tint')
   return {
+    ...readAnalysis(params, names),
     second: { field: name, index: 1 },
     mode:
       mode === 'toggle' ||
@@ -43,13 +45,14 @@ export function galleryParams(
   settings?: Comparison,
 ) {
   const p = new URLSearchParams(original)
-  for (const k of ['gallery', 'against', 'blend', 'splitAt', 'flip', 'alpha', 'tint', 'lastImage'])
+  for (const k of ['gallery', 'against', 'blend', 'splitAt', 'flip', 'alpha', 'tint', 'lastImage', 'pixels'])
     p.delete(k)
   if (name === null) return p
   p.set('gallery', name)
   if (ref) {
     p.set('against', ref)
     if (settings) {
+      writeAnalysis(p, settings.analysis)
       p.set('blend', settings.mode)
       p.set('splitAt', String(settings.divider))
       if (settings.showB) p.set('flip', '1')

@@ -271,3 +271,56 @@ it('flags different image dimensions and double-clicks between fit and actual pi
   toggle()
   expect(document.querySelector('[aria-label="Fit both images"]')?.getAttribute('aria-pressed')).toBe('true')
 })
+
+it('enables heatmaps only for storage images and sends the settings to the viewer', async () => {
+  const comparison = await render('difference')
+  const toggle = () => [...document.querySelectorAll('button')].find(b => b.textContent === 'Heatmap')
+  expect(toggle()).toBeTruthy()
+  act(() => toggle()!.click())
+  expect(go).toHaveBeenCalledWith(20, first, { ...comparison, analysis: { threshold: 16, inverse: false, outline: false } })
+  await render('difference', 'https://example.invalid/image.png')
+  expect(toggle()).toBeUndefined()
+})
+
+it.each([1, 2])('measures a third mask and rejects mismatched dimensions (width %i)', async width => {
+  const comparison: Comparison = {
+    mode: 'difference', second, divider: 50, showB: false,
+    analysis: { threshold: 16, outline: false, inverse: false, region: { field: 'extra', index: 1 } },
+  }
+  const context = {
+    drawImage: vi.fn(), clearRect: vi.fn(), putImageData: vi.fn(),
+    getImageData: vi.fn().mockReturnValueOnce({ data: new Uint8ClampedArray([0, 0, 0, 255]) })
+      .mockReturnValue({ data: new Uint8ClampedArray([255, 255, 255, 255]) }),
+  }
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+  function load(img: HTMLImageElement, w = 1) {
+    Object.defineProperties(img, { naturalWidth: { value: w }, naturalHeight: { value: 1 } })
+    img.dispatchEvent(new Event('load'))
+  }
+  try {
+    await act(async () => root.render(<DatasetViewer number={20} total={30} hasNext fields={null} error={null}
+      retry={vi.fn()} close={vi.fn()} go={go} preferred={first} comparison={comparison} images={images}
+      row={{ input: 'a.png', mask: [null, 'b.png'], extra: 'extra.jpg' }} />))
+    act(() => document.querySelectorAll<HTMLImageElement>('img[data-original]').forEach(img => load(img)))
+    const region = document.querySelector<HTMLImageElement>('img[hidden]')!
+    expect(region.src).toContain('/images/extra.jpg')
+    act(() => load(region, width))
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)) })
+    if (width === 1) {
+      expect(document.body.textContent).toContain('Inside 100.0% · Outside —')
+      expect(context.putImageData).toHaveBeenCalledOnce()
+      await act(async () => root.render(<DatasetViewer number={20} total={30} hasNext fields={null} error={null}
+        retry={vi.fn()} close={vi.fn()} go={go} preferred={first} comparison={{ ...comparison, opacity: 75 }} images={images}
+        row={{ input: 'a.png', mask: [null, 'b.png'], extra: 'extra.jpg' }} />))
+      await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)) })
+      expect(context.putImageData).toHaveBeenCalledTimes(2)
+      expect(context.getImageData).toHaveBeenCalledTimes(3)
+      expect(document.body.textContent).toContain('Inside 100.0%')
+    } else {
+      expect(document.body.textContent).toContain('requires identical image dimensions')
+      expect(context.drawImage).not.toHaveBeenCalled()
+    }
+  } finally {
+    spy.mockRestore()
+  }
+})

@@ -1,3 +1,4 @@
+import { readAnalysis, writeAnalysis, type Analysis } from './image-analysis'
 import { readSample, sampleRows } from './sampling'
 import { fieldValue } from './nested-fields'
 import { cellValueToPath } from './rows-paths'
@@ -24,6 +25,7 @@ export interface Comparison {
   second: ImagePosition
   divider: number
   showB: boolean
+  analysis?: Analysis
   opacity?: number
   color?: string
 }
@@ -44,6 +46,7 @@ export function readComparison(params: URLSearchParams, fields: string[]): Compa
   const opacity = params.get('opacity')
   const color = params.get('maskColor')
   return {
+    ...readAnalysis(params, fields),
     ...(opacity && /^(100|[1-9]?[0-9])$/.test(opacity) && { opacity: Number(opacity) }),
     ...(color && /^[a-fA-F0-9]{6}$/.test(color) && { color: '#' + color }),
     mode, second: { field, index }, divider: divider && divider <= 99 ? divider : 50,
@@ -64,7 +67,7 @@ export function readPosition(params: URLSearchParams) {
 
 export function pageParams(params: URLSearchParams, pageIndex: number) {
   const next = new URLSearchParams(params)
-  for (const key of ['row', 'viewer', 'focus', 'sampleReturn', 'field', 'index', 'compare', 'fieldB', 'indexB', 'divider', 'side', 'opacity', 'maskColor']) next.delete(key)
+  for (const key of ['row', 'viewer', 'focus', 'sampleReturn', 'field', 'index', 'compare', 'fieldB', 'indexB', 'divider', 'side', 'opacity', 'maskColor', 'pixels', 'blind']) next.delete(key)
   if (pageIndex > 0) next.set('page', String(pageIndex + 1))
   else next.delete('page')
   return next
@@ -94,6 +97,7 @@ export function rowParams(params: URLSearchParams, row: number, image?: ImagePos
     next.set('field', image.field)
     next.set('index', String(image.index))
     if (comparison) {
+      writeAnalysis(next, comparison.analysis)
       next.set('compare', comparison.mode)
       next.set('fieldB', comparison.second.field)
       next.set('indexB', String(comparison.second.index))
