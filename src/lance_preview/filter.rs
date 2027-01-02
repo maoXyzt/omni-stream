@@ -13,7 +13,12 @@ fn invalid() -> AppError {
 }
 
 pub(super) fn validate(q: &PageQuery) -> Result<(), AppError> {
-  if let Some(raw) = &q.filter
+  if let Some(similar) = &q.similar
+    && (similar.len() > 2048 || q.version.is_none() || q.indices.is_some())
+  {
+    return Err(invalid());
+  }
+  if let Some(raw) = q.filter.as_ref().or(q.similar.as_ref())
     && (raw.len() > 2048
       || !q.schema_only
       || q.physical
@@ -134,20 +139,23 @@ fn predicate(schema: &Schema, c: Condition) -> Result<Expr, AppError> {
   })
 }
 
+pub(super) fn expression(schema: &Schema, raw: &str) -> Result<Expr, AppError> {
+  let conditions: Vec<Condition> = serde_json::from_str(raw).map_err(|_| invalid())?;
+  if !(1..=4).contains(&conditions.len()) || schema.fields.iter().any(|f| f.name == "_rowoffset") {
+    return Err(invalid());
+  }
+  let mut conditions = conditions.into_iter().map(|c| predicate(schema, c));
+  let first = conditions.next().ok_or_else(invalid)??;
+  let expr = conditions.try_fold(first, |a, b| b.map(|b| a.and(b)))?;
+  Ok(expr)
+}
+
 pub(super) async fn scan(
   ds: &lance::Dataset,
   raw: &str,
   map: impl Fn(lance::Error) -> AppError + Copy,
 ) -> Result<Vec<u64>, AppError> {
-  let conditions: Vec<Condition> = serde_json::from_str(raw).map_err(|_| invalid())?;
-  if !(1..=4).contains(&conditions.len())
-    || ds.schema().fields.iter().any(|f| f.name == "_rowoffset")
-  {
-    return Err(invalid());
-  }
-  let mut conditions = conditions.into_iter().map(|c| predicate(ds.schema(), c));
-  let first = conditions.next().ok_or_else(invalid)??;
-  let expr = conditions.try_fold(first, |a, b| b.map(|b| a.and(b)))?;
+  let expr = expression(ds.schema(), raw)?;
   let mut scanner = ds.scan();
   // Logical offsets account for deleted records. Project only the virtual
   // offset so neither large display columns nor binary values enter the scan.

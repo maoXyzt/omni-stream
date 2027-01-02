@@ -46,7 +46,7 @@ required-features = ["duckdb"]
 
 [features]
 default = []
-lance = ["dep:datafusion-expr", "dep:datafusion-functions", "dep:lance", "dep:lance-io", "dep:lance-file", "dep:lance-encoding", "dep:object_store", "dep:arrow-array", "dep:chrono", "dep:arrow-json", "dep:arrow-schema", "dep:async-stream", "dep:url"]
+lance = ["dep:lance-linalg", "dep:datafusion-expr", "dep:datafusion-functions", "dep:lance", "dep:lance-io", "dep:lance-file", "dep:lance-encoding", "dep:object_store", "dep:arrow-array", "dep:chrono", "dep:arrow-json", "dep:arrow-schema", "dep:async-stream", "dep:url"]
 # Read-only SQL query endpoint backed by an embedded DuckDB engine.
 # Off by default so `cargo install omni-stream` / crates.io builds skip the
 # heavy bundled C++ build. Enabling it builds a separate worker.
@@ -56,6 +56,7 @@ duckdb = ["dep:duckdb"]
 datafusion-expr = { version = "54", default-features = false, optional = true }
 datafusion-functions = { version = "54", default-features = false, features = ["string_expressions"], optional = true }
 lance = { version = "13.0", default-features = false, optional = true }
+lance-linalg = { version = "13.0", default-features = false, optional = true }
 lance-file = { version = "13.0", default-features = false, optional = true }
 lance-encoding = { version = "13.0", default-features = false, optional = true }
 lance-io = { version = "13.0", default-features = false, optional = true }

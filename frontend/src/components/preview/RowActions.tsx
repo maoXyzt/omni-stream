@@ -22,7 +22,8 @@ async function copy(text: string) {
 
 export type RowFocus = (image: ImagePosition, comparison?: Comparison) => void
 
-export function RowActions({ loadFull, index, row, images, pins, onFocusRecord }: {
+export function RowActions({ similarity, loadFull, index, row, images, pins, onFocusRecord }: {
+  similarity?: React.ReactNode
   pins?: string[]
   onFocusRecord?: RowFocus
   loadFull?: () => Promise<Record<string, unknown>>
@@ -77,6 +78,7 @@ export function RowActions({ loadFull, index, row, images, pins, onFocusRecord }
         onClick={() => void copyAction('link', shareUrl(window.location.href, index + 1))}>
         #{(index + 1).toLocaleString()} {copied?.kind === 'link' ? <Check className="text-primary" /> : <Link2 />}
       </Button>
+      {similarity}
       <PinnedFields pins={pins} row={row} />
       {onFocusRecord && <>
         {first && second && <Button type="button" variant="ghost" size="xs" data-card-action="compare"

@@ -5046,6 +5046,7 @@ dependencies = [
  "lance-encoding",
  "lance-file",
  "lance-io",
+ "lance-linalg",
  "mime_guess",
  "nu-ansi-term",
  "object_store 0.14.2",

@@ -584,5 +584,19 @@ export const dataset = {
   "No matching records": "没有符合条件的记录",
   "Check the value type and length of each condition.": "请检查筛选值的类型和长度。",
   "More than 100,000 matches. Narrow the filter.": "匹配记录超过 10 万条，请缩小筛选范围。",
-  "Filter failed": "筛选失败"
+  "Filter failed": "筛选失败",
+  "Invalid similarity search": "相似搜索参数或结果无效",
+  "Similarity search failed": "相似搜索失败",
+  "Check the reference row, vector field and snapshot. Cosine requires a nonzero vector.": "请检查参考行、向量字段和快照。计算余弦距离需要非零向量。",
+  "Find similar records": "查找相似记录",
+  "Snapshot row {0} · Distance {1}": "快照第 {0} 行 · 距离 {1}",
+  "Find similar to snapshot row {0}": "查找与快照第 {0} 行相似的记录",
+  "Similar to #{0}": "与第 {0} 行相似",
+  "Cosine": "余弦距离",
+  "Uses the vector from snapshot row {0}. The reference is excluded. Smaller distances are closer.": "使用快照第 {0} 行的向量，结果不包含参考行。距离越小，记录越相似。",
+  "Vector field": "向量字段",
+  "Distance metric": "距离度量",
+  "Squared L2": "L2 距离平方",
+  "Maximum results": "最多返回条数",
+  "End similarity search": "结束相似搜索"
 } as const

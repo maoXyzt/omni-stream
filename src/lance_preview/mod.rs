@@ -2,6 +2,7 @@ mod budget;
 mod decimal;
 mod embedded;
 mod filter;
+mod similar;
 mod store;
 pub mod worker;
 
@@ -76,6 +77,8 @@ struct DatasetPage {
   rows: Vec<Value>,
   #[serde(skip_serializing_if = "Option::is_none")]
   matches: Option<Vec<u64>>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  distances: Option<Vec<f32>>,
 }
 
 #[derive(Serialize)]
@@ -86,6 +89,8 @@ struct Column {
   data_type: String,
   #[serde(skip_serializing_if = "std::ops::Not::not")]
   embedded: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  dimensions: Option<i32>,
   omitted: bool,
   nullable: bool,
 }
@@ -171,6 +176,11 @@ fn preview_columns(schema: &Schema, query: &PageQuery) -> Result<(Vec<Column>, S
       name: field.name.clone(),
       data_type: ty.to_string(),
       embedded,
+      dimensions: if query.physical {
+        None
+      } else {
+        similar::dimensions(&field.name, &ty)
+      },
       omitted,
       nullable: field.nullable,
     });
@@ -331,12 +341,18 @@ async fn page(
     columns,
     rows: Vec::new(),
     matches: None,
+    distances: None,
     fragments: match &source {
       Source::Dataset(ds) => Some(ds.manifest().fragments.len()),
       Source::File(_) => None,
     },
   };
-  if let (Some(raw), Source::Dataset(ds)) = (&query.filter, &source) {
+  if let (Some(raw), Source::Dataset(ds)) = (&query.similar, &source) {
+    let (positions, distances) =
+      similar::search(ds, raw, query.filter.as_deref(), total, read_error).await?;
+    result.matches = Some(positions);
+    result.distances = Some(distances);
+  } else if let (Some(raw), Source::Dataset(ds)) = (&query.filter, &source) {
     result.matches = Some(filter::scan(ds, raw, read_error).await?);
   }
   if query.schema_only {

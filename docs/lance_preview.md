@@ -37,6 +37,14 @@
 
 可筛选顶层整数、浮点数、布尔和文本字段。文本包含区分大小写，`%` 和 `_` 按字面匹配。暂不支持带句点或反引号的字段名、保留列及单个物理文件。匹配超过 10 万条或超出读取预算时会报错，结果不会截断。
 
+### 用一张图片找相似记录
+
+1. 打开含有图片和对应向量的 Lance 数据集，在参考卡片上点 **查找相似记录**（扫描图标）。也可以先筛选候选范围。
+2. 选择向量字段，例如 `embedding`，保留默认的余弦距离和 10 条结果，点击搜索。结果按距离从小到大排列，排除参考行。也可选择 L2 距离平方，最多返回 50 条。
+3. 点击顶部的相似搜索按钮调整设置，或点旁边的 × 返回原筛选。复制链接可还原快照、参考行和搜索参数。
+
+仅支持数据集顶层 1–2048 维的 `FixedSizeList<Float32>`。使用已有向量，不会上传图片或生成向量。参考向量需有效，余弦距离要求非零向量。搜索精确扫描候选向量，不依赖近似索引，沿用筛选读取预算，大数据集可能超限。
+
 ### 图片直接存在字段里怎么办？
 
 进入 **以卡片浏览** 即可。系统最多抽查前 4 个顶层 `Binary` 或 `LargeBinary` 字段的前 2 行，自动展示识别出的静态 JPEG、PNG 和 WebP 图片。无需配置图片根目录。若样本为空，点 **内嵌图片（Embedded images）** 手动勾选字段，也可以取消勾选。支持与路径图片一起查看和对比。
@@ -65,6 +73,7 @@ GET /api/lance/example.lance/data/part.lance?storage=local&physical=true&offset=
 ```
 
 - 将 `schema_only=true` 与 `filter=[{"field":"score","op":"ge","value":"90"}]` 一起传入（请求时 URL 编码）。`matches` 返回快照中从 0 开始的逻辑行位置，`total` 仍为快照总行数。支持 `eq/ne/gt/ge/lt/le/contains/null/notNull`，空值判断用空字符串作为 `value`。条件总计最多 2048 字节，单个值最多 256 字节。
+- 搜索时传入 `schema_only=true`、固定的 `version` 和 `similar={"field":"embedding","row":14,"k":10,"metric":"cosine"}`（URL 编码）。`row` 是从 1 开始的快照行号，`metric` 可选 `cosine` 或 `l2`。可叠加 `filter`。`matches` 按距离排列，与 `distances` 一一对应，取行时先将位置升序排序，再恢复排名。
 - 用同一 `version` 和 `indices=[2,9]` 读取命中行，可同时传 `columns` 做列投影。每次最多 20 个严格递增的位置，不能与分页范围混用。筛选只扫描条件和逻辑行位置，独立进程的 Rust 堆预算为 96 MiB，存储读取预算仍为 32 MiB。
 - `image_field` 使用 Schema 中标记为 `embedded: true` 的字段 ID，每次读取一行一列。数据集需传 `version`，物理文件需传 `physical=true`。省略 `thumbnail` 获取原图。不能同时指定 `columns`、`limit` 或 `schema_only=true`。
 - `schema_only=true` 时忽略 `columns` 参数，只返回摘要与完整字段定义，`rows` 为空。每列的 `id` 是 Lance 顶层字段 ID，可能不连续。空列名在界面上用字段 ID 标识，响应保留原名。
