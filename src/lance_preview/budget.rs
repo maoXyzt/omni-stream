@@ -10,6 +10,14 @@ use std::{
 };
 
 pub(super) const EXCEEDED: i32 = 75;
+static LIMIT: std::sync::atomic::AtomicUsize =
+  std::sync::atomic::AtomicUsize::new(super::DISPLAY_BYTES);
+
+// Called only after reading the single bounded Arrow value in a disposable worker.
+pub(super) fn begin_image_decode() {
+  LIMIT.store(128 << 20, std::sync::atomic::Ordering::Relaxed);
+}
+
 static LIVE: OnceLock<Mutex<Live>> = OnceLock::new();
 #[derive(Default)]
 struct Live {
@@ -67,7 +75,9 @@ impl WorkerAllocator {
       busy.set(true);
       let Ok(mut live) = live.lock() else { stop() };
       // Bound the pointer table as well as the allocations it tracks.
-      if size > super::DISPLAY_BYTES - live.bytes || live.pointers.len() >= 65536 {
+      if size > LIMIT.load(std::sync::atomic::Ordering::Relaxed) - live.bytes
+        || live.pointers.len() >= 65536
+      {
         stop();
       }
       if live.pointers.try_reserve(1).is_err() {

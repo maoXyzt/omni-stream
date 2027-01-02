@@ -3,6 +3,18 @@ import { readSample, sampleRows } from './sampling'
 import { fieldValue } from './nested-fields'
 import { cellValueToPath } from './rows-paths'
 
+// These coordinates are image references only, never ordinary record values.
+const inline = new WeakMap<object, { fields: ReadonlySet<string>; offset: number }>()
+
+export function attachImageRow(row: object, fields: ReadonlySet<string>, offset: number) {
+  inline.set(row, { fields, offset })
+}
+
+export function imageValue(row: Record<string, unknown>, field: string) {
+  const ref = inline.get(row)
+  return ref?.fields.has(field) ? String(ref.offset) : fieldValue(row, field)
+}
+
 export const ROWS_PAGE = 20
 
 // Both the URL and visible labels use one-based positions, including holes in arrays.
@@ -122,7 +134,7 @@ export function collectImages(row: Record<string, unknown>, fields: string[], li
   const items: DatasetImage[] = []
   let count = 0
   for (const field of fields) {
-    const value = fieldValue(row, field)
+    const value = imageValue(row, field)
     const values = Array.isArray(value) ? value : [value]
     for (let i = 0; i < values.length; i++) {
       const path = cellValueToPath(values[i])
@@ -147,7 +159,7 @@ export function cardPair(row: Record<string, unknown>, fields: string[]) {
   let first: DatasetImage | undefined
   let alternative: DatasetImage | undefined
   for (const field of fields) {
-    const value = fieldValue(row, field)
+    const value = imageValue(row, field)
     const values = Array.isArray(value) ? value : [value]
     for (let i = 0; i < values.length; i++) {
       const path = cellValueToPath(values[i])

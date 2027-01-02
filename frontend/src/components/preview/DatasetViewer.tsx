@@ -1,3 +1,5 @@
+import { MediaImage } from './MediaImage'
+import { needsBearer } from '@/hooks/use-lance-media'
 import { useTr } from '@/i18n'
 import { fieldValue } from '@/lib/nested-fields'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,7 +14,7 @@ import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 import { fieldLimits, rankFields, rowJson } from '@/lib/card-view'
 import { copyText } from '@/lib/clipboard'
 import { fit, type Viewport } from '@/lib/compare-viewport'
-import { collectImages, sameImage, imageOffset, shareUrl, type Comparison, type DatasetImage, type ImagePosition } from '@/lib/dataset-viewer'
+import { imageValue, collectImages, sameImage, imageOffset, shareUrl, type Comparison, type DatasetImage, type ImagePosition } from '@/lib/dataset-viewer'
 import { resolveImage, type ImageBase } from '@/lib/image-setup'
 import { formatCellExpanded } from '@/lib/parquet'
 import { extensionOf } from '@/lib/path'
@@ -208,8 +210,10 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
 }
 
 function smallThumbnail(base: ImageBase, path: string | undefined, sizes?: number[] | null) {
-  if (!base.ok || !path || sizes === null || sizes?.length === 0) return
+  if (!base.ok || !path) return
   const result = resolveImage(base, path)
+  if (result.ok && result.embeddedThumbnail) return result.embeddedThumbnail
+  if (sizes === null || sizes?.length === 0) return
   if (result.ok && result.key && canThumbnail(extensionOf(result.key))) {
     return thumbUrl(result.key, { storage: base.target.name, width: sizes?.[0] ?? 160 })
   }
@@ -230,11 +234,11 @@ function ViewerImage({ image, base, nextRow, warmed, onWarm, immersive, initialV
   const [loaded, setLoaded] = useState(false)
   const [initialWarm] = useState(warmed)
   const thumbnail = smallThumbnail(base, image.path, sizes)
-  const value = nextRow && fieldValue(nextRow, image.field)
+  const value = nextRow && imageValue(nextRow, image.field)
   const path = cellValueToPath(Array.isArray(value) ? value[image.index - 1] : image.index === 1 ? value : null)
   const next = smallThumbnail(base, path ?? undefined, sizes)
   useEffect(() => {
-    if (!loaded || !thumbnail || !next || next === thumbnail || next === warmed) return
+    if (!loaded || !thumbnail || !next || needsBearer(next) || next === thumbnail || next === warmed) return
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return
     const img = new Image()
     const timer = window.setTimeout(() => {
@@ -261,7 +265,7 @@ function ViewerImage({ image, base, nextRow, warmed, onWarm, immersive, initialV
     )
   }
   return <ImagePreview immersive={immersive} initialView={initialView} saveView={saveView} onOriginalLoad={() => setLoaded(true)} warmedThumbnail={initialWarm === thumbnail ? initialWarm : undefined}
-    src={result.url} fileKey={result.key ?? ''} storage={base.ok ? base.target.name : undefined} />
+    src={result.url} fileKey={result.embeddedThumbnail ? '' : result.key ?? ''} storage={base.ok ? base.target.name : undefined} />
 }
 
 function Filmstrip({ ready, items, offset, baseFor, select }: {
@@ -288,7 +292,7 @@ function Filmstrip({ ready, items, offset, baseFor, select }: {
             className="relative h-12 min-w-0 max-w-20 flex-1 overflow-hidden rounded border bg-muted text-xs aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
             onClick={() => select(n)}>
             {src && (
-              <img fetchPriority="low" key={src} className="h-full w-full object-contain" alt="" onError={(e) => { e.currentTarget.hidden = true }}
+              <MediaImage fetchPriority="low" key={src} className="h-full w-full object-contain" alt="" onError={(e) => { e.currentTarget.hidden = true }}
                 src={src} />
             )}
             <span className="absolute inset-x-0 bottom-0 truncate bg-background/80 text-[10px]">

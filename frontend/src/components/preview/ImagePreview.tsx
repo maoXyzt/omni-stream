@@ -1,3 +1,4 @@
+import { useLanceMedia } from '@/hooks/use-lance-media'
 import { useTr } from '@/i18n'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Expand, Maximize, RotateCw, Shrink, ZoomIn, ZoomOut } from 'lucide-react'
@@ -279,10 +280,11 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
     return () => el.removeEventListener('scroll', remember)
   }, [zoom, loaded, initial, saveView])
   const scale = typeof zoom === 'number' ? zoom : null
-  const imageSrc =
+  const requestSrc =
     loadAttempt === 0
       ? src
       : `${src}${src.includes('?') ? '&' : '?'}_retry=${loadAttempt}`
+  const imageSrc = useLanceMedia(requestSrc)
 
   return (
     <div
@@ -328,7 +330,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
           <img
             key={loadAttempt}
             onDoubleClick={() => setZoom(1)}
-            data-original="A" data-rotation={rotation} src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
+            data-original="A" data-lance={src.startsWith('/api/lance/') || undefined} data-rotation={rotation} src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
             alt={fileKey}
             onLoad={onLoad}
             onError={() => setLoadFailed(true)}
@@ -365,7 +367,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
             } : undefined}>
               <img
                 key={loadAttempt}
-                data-original="A" data-rotation={rotation} src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
+                data-original="A" data-lance={src.startsWith('/api/lance/') || undefined} data-rotation={rotation} src={imageSrc} fetchPriority={onOriginalLoad ? 'high' : 'auto'}
                 alt={fileKey}
                 onLoad={onLoad}
                 onError={() => setLoadFailed(true)}
@@ -393,7 +395,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
           onRetry={retryLoad}
           className="absolute inset-0 z-20 bg-muted/95"
         >
-          <ImageDiagnostic src={imageSrc} />
+          <ImageDiagnostic src={requestSrc} />
         </PreviewLoadError>
       )}
 

@@ -5,10 +5,10 @@ import { expect, it } from 'vitest'
 import { withImageSetup } from '@/lib/image-setup'
 import { RowsPage } from './RowsPage'
 
-function renderPage(client: QueryClient, search = '') {
+function renderPage(client: QueryClient, search = '', file = 'train.jsonl') {
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/r/data/train.jsonl' + search]}>
+      <MemoryRouter initialEntries={['/r/data/' + file + search]}>
         <Routes>
           <Route path="/r/:storage/*" element={<RowsPage />} />
         </Routes>
@@ -38,6 +38,21 @@ it.each([true, false])('offers retry after the first storage request fails (shar
   expect(html).toContain('Network unavailable')
   expect(html).toContain('Retry</button>')
   expect(html).not.toContain('Image storage unavailable')
+})
+
+it('keeps copy disabled after failed detection until an explicit embedded selection is saved', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
+  client.setQueryData(['lance-source', 'data', 'a.lance/', '1'], {
+    kind: 'lance', columns: [], totalRows: 0,
+    lance: { version: 1, snapshot: 'v1', embedded: [{ name: 'photo', id: 0 }], omitted: [] },
+  })
+  await client.prefetchQuery({ queryKey: ['lance-images', 'data', 'a.lance/', 'v1'],
+    queryFn: async () => { throw new Error('Offline') }, retry: false })
+  const render = (extra = '') => renderPage(client, '?version=1&layout=list' + extra, 'a.lance/')
+  const copy = (html: string) => html.match(/<button[^>]*aria-label="Copy card link"[^>]*>/)?.[0]
+  expect(render()).toContain('Retry image detection')
+  expect(copy(render())).toContain(' disabled=')
+  expect(copy(render('&embedded=[]'))).not.toContain(' disabled=')
 })
 
 it('waits for a resolved view before offering to copy a bare link', () => {

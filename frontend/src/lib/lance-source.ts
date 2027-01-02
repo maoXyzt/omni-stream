@@ -1,6 +1,7 @@
 import { apiClient, ApiError } from '@/api/client'
 import { statFile } from '@/api/storage'
 import { translate } from '@/i18n'
+import { attachImageRow } from './dataset-viewer'
 import { encodeKey } from './path'
 import { encodePathSegments } from './route-path'
 import { withCardView } from './card-view'
@@ -14,7 +15,7 @@ export interface LancePage {
   offset: number
   fragments?: number
   file_size?: number
-  columns: { name: string; type: string; omitted?: boolean; id: number; nullable: boolean }[]
+  columns: { name: string; type: string; omitted?: boolean; embedded?: boolean; id: number; nullable: boolean }[]
   rows: Record<string, unknown>[]
 }
 
@@ -25,9 +26,9 @@ export function lanceRoute(storage: string, path: string, version?: number, fiel
 }
 
 // Empty names need a stable key in saved views, independent of UI language.
-export function lanceFields(columns: LancePage['columns']) {
+export function lanceFields(columns: LancePage['columns'], embedded = false) {
   const names = new Set(columns.map(c => c.name))
-  return columns.filter(c => !c.omitted).map(c => {
+  return columns.filter(c => embedded ? c.embedded : !c.omitted).map(c => {
     let name = c.name || '#' + c.id
     while (!c.name && names.has(name)) name += '_'
     return { ...c, name, original: c.name }
@@ -59,13 +60,15 @@ export async function lanceSource(path: string, storage: string, raw: string | n
     throw new Error(translate("Invalid Lance version"))
   }
   const columns = lanceFields(schema.columns)
+  const embedded = lanceFields(schema.columns, true)
+  const binaryNames = new Set(embedded.map(c => c.name))
   const unnamed = columns.find(c => !c.original)
   const total = schema.total
   const snapshot = stat ? JSON.stringify([stat.etag, stat.last_modified, stat.size]) : 'v' + schema.version
   return {
     kind: 'lance', columns, totalRows: total,
-    lance: { snapshot, version: schema.version,
-      omitted: schema.columns.filter(c => c.omitted).map(c => (c.name || '#' + c.id) + ' · ' + c.type) },
+    lance: { snapshot, version: schema.version, embedded,
+      omitted: schema.columns.filter(c => c.omitted && !c.embedded).map(c => (c.name || '#' + c.id) + ' · ' + c.type) },
     async readRows(start, end, names, signal) {
       const wanted = names && new Set(names)
       const ids = wanted && new Set(columns.filter(c => wanted.has(c.name)).map(c => c.id))
@@ -103,6 +106,14 @@ export async function lanceSource(path: string, storage: string, raw: string | n
         for (let offset = start; offset < Math.min(end, total); offset += 20) {
           await read(offset, Math.min(20, end - offset, total - offset))
         }
+      }
+      // Binary-only datasets need no JSON row request. Keep coordinates out
+      // of Object.keys, raw JSON, clipboard content and field suggestions.
+      if (!columns.length && embedded.length) {
+        for (let i = start; i < Math.min(end, total); i++) rows.push({})
+      }
+      for (const [i, row] of rows.entries()) {
+        if (embedded.length && !tooLarge(row)) attachImageRow(row, binaryNames, start + i)
       }
       return { rows, totalRows: total, hasMore: end < total }
     },

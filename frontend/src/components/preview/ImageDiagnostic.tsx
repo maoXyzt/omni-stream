@@ -16,6 +16,7 @@ function diagnosis(status: number, thumbnail: boolean): Message {
 
 // Only inspect our media routes. A shared dataset may contain external URLs.
 function initialMessage(src: string, timedOut: boolean): Message | undefined {
+  if (src.startsWith('/api/lance/')) return "Cannot preview this embedded image."
   if (timedOut) return diagnosis(408, false)
   if (!/^\/api\/(thumb|proxy)\//.test(src)) return "Check the external URL and image format."
   const entries = performance.getEntriesByName?.(new URL(src, location.href).href, 'resource')

@@ -1,3 +1,4 @@
+import { MediaImage } from './MediaImage'
 import { useTr, translate } from '@/i18n'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { analysisSize, analyzePixels, percent, type Analysis } from '@/lib/image-analysis'
@@ -84,7 +85,7 @@ export function PixelAnalysis({ stage, immersive, transform, options, maskOnly, 
   }, [tr, stage, region, needsRegion, maskOnly, threshold, inverse, outline, color, opacity])
 
   return <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-    {needsRegion && regionUrl && <img key={attempt} hidden src={regionUrl} alt="" onLoad={e => setRegion(e.currentTarget)}
+    {needsRegion && regionUrl && <MediaImage key={attempt} hidden src={regionUrl} alt="" onLoad={e => setRegion(e.currentTarget)}
       onError={() => setFailed(true)} />}
     <canvas hidden ref={output} aria-label={maskOnly ? tr("Mask overlay") : tr("Difference heatmap")}
       className="absolute inset-0 size-full bg-black object-contain" style={{ transform }} />

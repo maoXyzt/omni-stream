@@ -1,5 +1,6 @@
 mod budget;
 mod decimal;
+mod embedded;
 mod store;
 pub mod worker;
 
@@ -58,6 +59,8 @@ impl Write for PageBuffer {
 
 #[derive(Serialize)]
 struct DatasetPage {
+  #[serde(skip)]
+  image: Option<Vec<u8>>,
   #[serde(skip_serializing_if = "Option::is_none")]
   version: Option<u64>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -78,6 +81,8 @@ struct Column {
   name: String,
   #[serde(rename = "type")]
   data_type: String,
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  embedded: bool,
   omitted: bool,
   nullable: bool,
 }
@@ -88,6 +93,9 @@ async fn page_response(
   query: PageQuery,
 ) -> Result<Response, AppError> {
   let page = page(backend, key, query).await?;
+  if let Some(bytes) = page.image {
+    return Ok(bytes.into_response());
+  }
   let mut output = PageBuffer::default();
   budget::format_output(|| serde_json::to_writer(&mut output, &page)).map_err(|e| {
     if e.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
@@ -142,6 +150,15 @@ fn preview_columns(schema: &Schema, query: &PageQuery) -> Result<(Vec<Column>, S
       continue;
     }
     let ty = field.data_type();
+    let embedded = matches!(ty, DataType::Binary | DataType::LargeBinary)
+      && !field.is_blob()
+      && !field.is_blob_v2();
+    if let Some(id) = query.image_field {
+      if id == field.id && embedded {
+        projection.fields.push(field.clone());
+      }
+      continue;
+    }
     let omitted = !projected(&ty);
     if !query.schema_only && !omitted {
       projection.fields.push(field.clone());
@@ -150,9 +167,15 @@ fn preview_columns(schema: &Schema, query: &PageQuery) -> Result<(Vec<Column>, S
       id: field.id,
       name: field.name.clone(),
       data_type: ty.to_string(),
+      embedded,
       omitted,
       nullable: field.nullable,
     });
+  }
+  if query.image_field.is_some() && projection.fields.len() != 1 {
+    return Err(AppError::Unsupported(
+      "expected one inline binary field".into(),
+    ));
   }
   if ids.is_some_and(|ids| ids.is_empty() || ids.len() != projection.fields.len()) {
     return Err(AppError::Unsupported(
@@ -175,7 +198,20 @@ async fn page(
   {
     return Err(AppError::InvalidPath(root.into()));
   }
-  let limit = query.limit.unwrap_or(PAGE_ROWS);
+  let limit = if query.image_field.is_some() {
+    if query.schema_only
+      || query.columns.is_some()
+      || query.limit.is_some()
+      || (!query.physical && query.version.is_none())
+    {
+      return Err(AppError::Unsupported(
+        "image reads require a single field and a pinned dataset or physical file".into(),
+      ));
+    }
+    1
+  } else {
+    query.limit.unwrap_or(PAGE_ROWS)
+  };
   if !(1..=PAGE_ROWS).contains(&limit) {
     return Err(AppError::InvalidRange("limit must be 1..20".into()));
   }
@@ -275,13 +311,14 @@ async fn page(
       None,
     ),
   };
-  if query.offset > total {
+  if query.offset > total || (query.image_field.is_some() && query.offset == total) {
     return Err(AppError::InvalidRange(
       "offset exceeds dataset row count".into(),
     ));
   }
   let (columns, mut projection) = preview_columns(schema, &query)?;
   let mut result = DatasetPage {
+    image: None,
     version,
     file_format,
     file_size,
@@ -354,6 +391,18 @@ async fn page(
         .boxed()
       }
     };
+    if query.image_field.is_some() {
+      let batch = batches
+        .try_next()
+        .await?
+        .ok_or_else(|| AppError::NotFound("missing row".into()))?;
+      result.image = Some(
+        tokio::task::spawn_blocking(move || embedded::render(batch, query.thumbnail))
+          .await
+          .map_err(|e| AppError::Backend(e.to_string()))??,
+      );
+      return Ok(result);
+    }
     let mut writer: arrow_json::ArrayWriter<_> = arrow_json::WriterBuilder::new()
       .with_encoder_factory(Arc::new(decimal::DecimalStrings))
       .build(PageBuffer::default());
@@ -439,6 +488,34 @@ mod tests {
   }
 
   #[test]
+  fn separates_inline_images_from_json_projections() {
+    use arrow_schema::Field;
+    let schema = Schema::try_from(&arrow_schema::Schema::new(vec![
+      Field::new("caption", DataType::Utf8, true),
+      Field::new("image", DataType::Binary, true),
+      Field::new("result", DataType::LargeBinary, true),
+    ]))
+    .unwrap();
+    let (columns, projection) = preview_columns(&schema, &PageQuery::default()).unwrap();
+    assert_eq!(projection.fields.len(), 1);
+    assert!(columns[1].embedded && columns[1].omitted && columns[2].embedded);
+    for id in [0, 1, 2, 3] {
+      let query = PageQuery {
+        image_field: Some(id),
+        ..Default::default()
+      };
+      let result = preview_columns(&schema, &query);
+      if id == 1 || id == 2 {
+        let fields = result.unwrap().1.fields;
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].id, id);
+      } else {
+        assert!(result.is_err());
+      }
+    }
+  }
+
+  #[test]
   fn selects_top_level_ids_in_schema_order() {
     use arrow_schema::Field;
 
@@ -497,6 +574,76 @@ mod tests {
         assert_eq!(result.columns.len(), 1);
         assert_eq!(result.columns[0].name, field.name);
         assert_eq!(result.rows, [json!({(&field.name): value})]);
+      }
+    }
+  }
+
+  #[tokio::test]
+  async fn reads_only_the_requested_inline_cell() {
+    use crate::storage::local::LocalFsBackend;
+    use arrow_array::{BinaryArray, RecordBatch, RecordBatchIterator};
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(16, 8)
+      .write_to(&mut bytes, image::ImageFormat::WebP)
+      .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let batch = RecordBatch::try_from_iter([(
+      "image",
+      Arc::new(BinaryArray::from(vec![
+        None,
+        Some(bytes.get_ref().as_slice()),
+      ])) as _,
+    )])
+    .unwrap();
+    let schema = batch.schema();
+    let key = "images.lance";
+    let ds = lance::Dataset::write(
+      RecordBatchIterator::new([Ok(batch)], schema),
+      root.path().join(key).to_str().unwrap(),
+      None,
+    )
+    .await
+    .unwrap();
+    let file = format!("{key}/data/{}", ds.manifest().fragments[0].files[0].path);
+    let storage = Arc::new(LocalFsBackend::new(root.path(), false, true));
+    let query = |physical: bool| PageQuery {
+      physical,
+      version: (!physical).then_some(1),
+      image_field: Some(0),
+      offset: 1,
+      ..Default::default()
+    };
+    for (path, physical) in [(key, false), (file.as_str(), true)] {
+      let result = page(storage.clone(), path, query(physical)).await.unwrap();
+      assert!(result.rows.is_empty());
+      assert_eq!(result.image.as_ref(), Some(bytes.get_ref()));
+      for invalid in [
+        PageQuery {
+          offset: 0,
+          ..query(physical)
+        },
+        PageQuery {
+          offset: 2,
+          ..query(physical)
+        },
+        PageQuery {
+          schema_only: true,
+          ..query(physical)
+        },
+        PageQuery {
+          limit: Some(1),
+          ..query(physical)
+        },
+        PageQuery {
+          columns: Some("[0]".into()),
+          ..query(physical)
+        },
+        PageQuery {
+          version: physical.then_some(1),
+          ..query(physical)
+        },
+      ] {
+        assert!(page(storage.clone(), path, invalid).await.is_err());
       }
     }
   }

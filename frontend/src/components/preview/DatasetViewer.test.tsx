@@ -2,6 +2,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { CardImageContext } from '@/hooks/use-card-images'
+import { ImageQueue } from '@/lib/card-image-loading'
 import { imageLocations } from '@/lib/image-setup'
 import { DatasetViewer } from './DatasetViewer'
 
@@ -38,6 +40,17 @@ function render(number: number, next = 'next.png') {
 }
 const original = () => document.querySelector<HTMLImageElement>('img[src^="/api/proxy/"]')
 const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+
+it('keeps embedded filmstrip images when storage thumbnails are disabled', () => {
+  const base = baseFor('mask')
+  const embedded = { ...images, baseFor: () => ({ ...base, embedded: (row: number) => '/api/lance/train.lance?offset=' + row }) }
+  act(() => root.render(<CardImageContext.Provider value={{ queue: new ImageQueue(), sizes: [], register: () => () => {} }}>
+    <DatasetViewer number={1} total={1} hasNext={false} fields={null} error={null}
+      retry={vi.fn()} close={vi.fn()} go={vi.fn()} preferred={{ field: 'mask', index: 1 }} images={embedded}
+      row={{ mask: ['0', '1'] }} />
+  </CardImageContext.Provider>))
+  expect(document.querySelectorAll('img[src*="thumbnail=true"]')).toHaveLength(2)
+})
 
 it('loads a direct link immediately and skips intermediate records during rapid navigation', () => {
   render(2)

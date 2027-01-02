@@ -96,7 +96,7 @@ export function detectImageFields(rows: Record<string, unknown>[], nested: strin
 }
 
 export type ImageBase =
-  | { ok: true; prefix: string; target: StorageDescriptor }
+  | { ok: true; prefix: string; target: StorageDescriptor; embedded?: (row: number) => string }
   | { ok: false; reason: string }
 
 export function imageBase(
@@ -150,6 +150,11 @@ export function imageLocations(setup: ImageSetup, storages: readonly StorageDesc
 
 export function resolveImage(base: ImageBase, value: string): SrcResolution {
   if (!base.ok) return base
+  if (base.embedded) {
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) return { ok: false, reason: translate('Invalid image path.') }
+    const url = base.embedded(Number(value))
+    return { ok: true, key: base.prefix, url, rendered: base.prefix + ' #' + (Number(value) + 1), embeddedThumbnail: url + '&thumbnail=true' }
+  }
   if (/[\uD800-\uDFFF]/u.test(value)) return { ok: false, reason: translate('Invalid image path.') }
   if (/^https?:\/\//i.test(value)) return { ok: true, url: value, rendered: value }
   const absolute = hasUriScheme(value) || value.startsWith('/')
