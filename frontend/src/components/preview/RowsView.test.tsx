@@ -158,6 +158,9 @@ it('opens a shared experiment grid and compares images from different records', 
   const comparison = document.querySelector('[aria-label="Image comparison"]')!
   expect(comparison.querySelector('select[aria-label="Image A"]')?.getAttribute('title')).toContain('#1')
   expect(comparison.querySelector('select[aria-label="Image B"]')?.getAttribute('title')).toContain('#2')
+  await act(async () => comparison.querySelector<HTMLButtonElement>('[aria-label="Difference"]')!.click())
+  await act(async () => [...comparison.querySelectorAll('button')].find(b => b.textContent === 'Heatmap')!.click())
+  expect(comparison.querySelectorAll('[aria-label="Region mask"] option')).toHaveLength(3)
 })
 
 it('keeps the grid controls mounted across URL updates', async () => {

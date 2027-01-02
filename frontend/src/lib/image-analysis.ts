@@ -68,7 +68,7 @@ export function analyzePixels(a: Uint8ClampedArray, b: Uint8ClampedArray | undef
       a[i + c] = base
     }
     a[i + 3] = 255
-    const edge = flag[p] && (p % width === 0 || p % width === width - 1 ||
+    const edge = flag[p] && (p < width || p >= n - width || p % width === 0 || p % width === width - 1 ||
       !flag[p - 1] || !flag[p + 1] || !flag[p - width] || !flag[p + width])
     if (!maskOnly && delta > settings.threshold) {
       changed++

@@ -67,3 +67,13 @@ it('preserves difference mode in both card and directory viewers', () => {
     readComparison(rowParams(new URLSearchParams(), 1, { field: a, index: 1 }, pair), [a, b]),
   ).toEqual(pair)
 })
+
+it('restores a region mask only from listed gallery images', () => {
+  const pair: Comparison = {
+    mode: 'difference', second: { field: 'b.png', index: 1 }, divider: 50, showB: false,
+    analysis: { threshold: 40, inverse: false, outline: false, region: { field: 'mask.png', index: 1 } },
+  }
+  const params = galleryParams(new URLSearchParams(), 'a.png', 'b.png', pair)
+  expect(readPair(params, 'a.png', ['mask.png'])).toEqual(pair)
+  expect(readPair(params, 'a.png', ['other.png'])?.analysis?.region).toBeUndefined()
+})

@@ -309,6 +309,13 @@ it.each([1, 2])('measures a third mask and rejects mismatched dimensions (width 
     if (width === 1) {
       expect(document.body.textContent).toContain('Inside 100.0% · Outside —')
       expect(context.putImageData).toHaveBeenCalledOnce()
+      await act(async () => root.render(<DatasetViewer number={20} total={30} hasNext fields={null} error={null}
+        retry={vi.fn()} close={vi.fn()} go={go} preferred={first} comparison={{ ...comparison, opacity: 75 }} images={images}
+        row={{ input: 'a.png', mask: [null, 'b.png'], extra: 'extra.jpg' }} />))
+      await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)) })
+      expect(context.putImageData).toHaveBeenCalledTimes(2)
+      expect(context.getImageData).toHaveBeenCalledTimes(3)
+      expect(document.body.textContent).toContain('Inside 100.0%')
     } else {
       expect(document.body.textContent).toContain('requires identical image dimensions')
       expect(context.drawImage).not.toHaveBeenCalled()

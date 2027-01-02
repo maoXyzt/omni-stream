@@ -44,14 +44,15 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
   const { second } = comparison
   const positions = [first, second]
   const indices = positions.map(pos => items.findIndex(item => sameImage(item, pos)))
+  const resolve = (item: DatasetImage) => fileSource ? fileSource(item) : resolveImage(baseFor(item.field), item.path)
   const sources = indices.map(index => {
     const item = items[index]
-    return item && (fileSource ? fileSource(item) : resolveImage(baseFor(item.field), item.path))
+    return item && resolve(item)
   })
-  const regions = comparison.mode === 'difference' && comparison.analysis && baseFor
+  const regions = comparison.mode === 'difference' && comparison.analysis
     ? items.flatMap(item => {
       if (positions.some(pos => sameImage(item, pos))) return []
-      const resolution = resolveImage(baseFor(item.field), item.path)
+      const resolution = resolve(item)
       return resolution.ok && resolution.key
         ? [{ field: item.field, index: item.index, url: resolution.url }] : []
     }) : []
