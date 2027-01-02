@@ -14,6 +14,7 @@ import { useStorages } from '@/hooks/use-storage'
 import { extractErrorDetail } from '@/lib/api-error'
 import { copyText } from '@/lib/clipboard'
 import { folderSource } from '@/lib/folder-source'
+import { isMultiBucketS3 } from '@/lib/storage-display'
 import { datasetPrefix } from '@/lib/route-path'
 import { folderLink } from '@/lib/image-inspection'
 import { withImageSetup, MAX_IMAGE_FIELDS } from '@/lib/image-setup'
@@ -34,12 +35,15 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
 
   const fileKey = folder ? datasetPrefix(path) : path
   const storagesQuery = useStorages()
+  const storage = storagesQuery.data?.storages.find(s => s.name === storageName)
+  const folderRoot = folder && !fileKey
+  const bucketList = folderRoot && isMultiBucketS3(storage)
   const src = proxyUrl(fileKey, storageName || undefined)
 
   const sourceQuery = useQuery({
     queryKey: [folder ? 'folder-source' : 'rows-source', storageName, fileKey] as const,
     queryFn: folder ? ({ signal }) => folderSource(fileKey, storageName, signal) : () => loadRowsSource(src, fileKey),
-    enabled: fileKey.length > 0,
+    enabled: !!fileKey || (folderRoot && !!storage && !bucketList),
     staleTime: 60_000,
     refetchOnWindowFocus: folder ? false : undefined,
     retry: folder ? false : 1,
@@ -47,18 +51,13 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
 
   // Validate storage exists in the user's roster — typo'd / removed storage
   // bounces to root instead of looping on a perpetual error.
-  if (
-    storagesQuery.data &&
-    storageName &&
-    !storagesQuery.data.storages.some((s) => s.name === storageName)
-  ) {
+  if (storagesQuery.data && storageName && !storage) {
     return <Navigate to="/" replace />
   }
 
-  // Missing file path means the URL is malformed (`/r/storage/`). Send the
-  // user to the storage's file list rather than rendering a data loader
-  // pointed at nothing.
-  if (!fileKey) {
+  // An empty prefix is valid only for a folder dataset. A multi-bucket
+  // storage must select a bucket before we can scan its contents.
+  if ((!folder && !fileKey) || bucketList) {
     return (
       <Navigate
         to={`/s/${encodeURIComponent(storageName)}/`}
@@ -92,10 +91,10 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
 
   const backToBrowser = () => navigate(folderLink(storageName, fileKey))
 
-  const fileName = fileKey.replace(/\/$/, '').split('/').pop() ?? fileKey
-  const sourceError = sourceQuery.error
-    ? extractErrorDetail(sourceQuery.error)
-    : null
+  const fileName = folderRoot ? storageName : fileKey.replace(/\/$/, '').split('/').pop() ?? fileKey
+  const rosterFailed = folderRoot && !storage && storagesQuery.isError
+  const request = rosterFailed ? storagesQuery : sourceQuery
+  const sourceError = request.error ? extractErrorDetail(request.error) : null
 
   return (
     <div className="flex h-dvh w-full flex-col">
@@ -114,7 +113,7 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
             {fileName}
           </h1>
           <span className="truncate text-[11px] text-muted-foreground" title={fileKey}>
-            {storageName} · {folder ? fileKey : fileKey.slice(0, -fileName.length) || '/'}
+            {storageName} · {folder ? fileKey || '/' : fileKey.slice(0, -fileName.length) || '/'}
           </span>
         </div>
         <Button variant="outline" size="sm" aria-label="Copy card link" disabled={!canCopy}
@@ -142,7 +141,7 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
         {sourceError ? (
           <Alert variant="destructive" className="max-w-xl">
             <AlertCircle className="size-4" />
-            <AlertTitle>Failed to read data file</AlertTitle>
+            <AlertTitle>{rosterFailed ? 'Could not load storage list' : folder ? 'Failed to read folder' : 'Failed to read data file'}</AlertTitle>
             <AlertDescription className="flex flex-col gap-3">
               <span>{sourceError.message}</span>
               {sourceError.hint && (
@@ -153,11 +152,11 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void sourceQuery.refetch()}
-                disabled={sourceQuery.isFetching}
+                onClick={() => void request.refetch()}
+                disabled={request.isFetching}
                 className="self-start"
               >
-                {sourceQuery.isFetching ? (
+                {request.isFetching ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
                   <RotateCw className="size-4" />

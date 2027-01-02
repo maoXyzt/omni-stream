@@ -42,3 +42,13 @@ it('canonicalizes and escapes folder links without changing the storage key', ()
   expect(datasetRoute('a b', '/r #?/a/')).toBe('/dataset/a%20b/r%20%23%3F/a/')
   expect(datasetRoute('s', 'x')).toBe(datasetRoute('s', 'x/'))
 })
+
+it('pairs storage-root images with direct subfolders and preserves root-relative paths', async () => {
+  list.mockResolvedValueOnce(page(['1.jpg', '1_result.jpg', 'labels/']))
+    .mockResolvedValueOnce(page(['labels/1.png']))
+  const source = await folderSource('', 'data', signal)
+  expect(list).toHaveBeenNthCalledWith(1, '', undefined, 'data', undefined, signal)
+  expect((await source.readRows(0, 1)).rows).toEqual([{
+    id: '1', image: './1.jpg', result: './1_result.jpg', 'folder:labels': './labels/1.png',
+  }])
+})

@@ -61,8 +61,16 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
     <DialogContent className="flex h-dvh max-h-dvh max-w-full flex-col gap-2 max-sm:rounded-none max-sm:p-3 sm:h-[92dvh] sm:max-w-[95vw]" onEscapeKeyDown={e => {
       if (pair) { e.preventDefault(); setPair(undefined) }
     }}>
-      <DialogTitle>Experiment grid</DialogTitle>
-      <DialogDescription className={pair ? "sr-only" : "pr-8 text-xs"}>Current page · {rows.length} records · First image per field. Select two images to compare.</DialogDescription>
+      <div className="flex h-7 shrink-0 items-center gap-2 pr-10 pointer-coarse:h-11">
+        <DialogTitle className="shrink-0">Experiment grid</DialogTitle>
+        {reference && !pair && <Button size="xs" variant="secondary" className="min-w-0 max-w-52 shrink"
+          aria-label={'Clear reference ' + reference.field} title={reference.field} onClick={() => setReference(undefined)}>
+          <span className="truncate">A · {reference.field}</span> ×
+        </Button>}
+      </div>
+      <DialogDescription className={pair ? "sr-only" : "text-xs"}>
+        {rows.length} rows on page · First image per field. Pick two to compare.
+      </DialogDescription>
       {pair ? <>
         <Button className="self-start" variant="outline" size="sm" onClick={() => setPair(undefined)}>Back to grid</Button>
         <ImageCompare ready items={items} first={pair.first} comparison={pair.comparison} initialView={fit}
@@ -83,9 +91,6 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
             <span className="max-w-48 truncate" title={labels[page]}>{page + 1}/{labels.length} · {labels[page]}</span>
             <Button size="xs" variant="outline" disabled={page + 1 >= labels.length} onClick={() => change({ page: page + 1 })}>Next</Button>
           </>}
-          {reference && <Button size="xs" variant="secondary" className="max-w-52" onClick={() => setReference(undefined)}>
-            <span className="truncate">A · {reference.field} ×</span>
-          </Button>}
           {options.column && exportButton}
         </div>
         <div className="min-h-40 overflow-auto rounded-lg border">
