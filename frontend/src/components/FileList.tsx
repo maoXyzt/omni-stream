@@ -1,4 +1,5 @@
 import {galleryName,galleryParams} from '@/lib/file-gallery'
+import { datasetRoute } from '@/lib/route-path'
 import { DirectorySearch } from './DirectorySearch'
 import { downloadManifest } from '@/lib/file-export'
 import {
@@ -18,6 +19,7 @@ import type {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
+  Link,
   Navigate,
   useLocation,
   useNavigate,
@@ -38,6 +40,8 @@ import {
   EyeOff,
   FilePlus,
   FolderPlus,
+  FolderTree,
+  ListFilter,
   KeyRound,
   Loader2,
   LogOut,
@@ -474,6 +478,7 @@ export function FileList() {
   // Client-side filters, scoped to the current page only. Filters reset on
   // prefix change (entering a new directory wants a fresh view); they
   // persist across pagination within the same prefix.
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [nameFilter, setNameFilter] = useState('')
   useEffect(() => {
     setNameFilter('')
@@ -1251,6 +1256,56 @@ export function FileList() {
     refreshing: listQuery.isFetching,
   }
 
+  const headerSort = viewMode === 'list' && !splitView && filteredEntries.length > 0
+  const sortMenu = (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Sort by ${sortField}, ${sortDir === 'asc' ? 'ascending' : 'descending'}`}
+              className={cn('h-8 gap-1', headerSort && '@3xl/file-list:hidden')}
+            >
+              <ChevronsUpDown className="size-3.5 text-muted-foreground @sm/file-list:hidden" />
+              <span className={cn('text-xs capitalize', !headerSort && 'hidden @sm/file-list:inline')}>{sortField}</span>
+              {sortDir === 'asc' ? (
+                <ArrowUp className="size-3 text-muted-foreground" aria-hidden />
+              ) : (
+                <ArrowDown className="size-3 text-muted-foreground" aria-hidden />
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Sort listing</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="w-40">
+        <DropdownMenuLabel className="text-xs">Sort by</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={sortField}
+          onValueChange={(v) => setSortField(v as typeof sortField)}
+        >
+          {fileColumns.map(({ field, label }) => (
+            <DropdownMenuRadioItem key={field} value={field}>{label}</DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')}
+          className="gap-2"
+        >
+          {sortDir === 'asc' ? (
+            <ArrowUp className="size-3.5" />
+          ) : (
+            <ArrowDown className="size-3.5" />
+          )}
+          {sortDir === 'asc' ? 'Ascending' : 'Descending'}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
   const filterBar = sortedEntries.length > 0 && (
     <FilterBar
       inline={!splitView}
@@ -1310,7 +1365,7 @@ export function FileList() {
         </h1>
         {storagesQuery.data && (
           <StorageSwitcher
-            className="min-w-0 max-sm:flex-1"
+            className="min-w-0 max-sm:flex-1 sm:max-w-[32vw] xl:max-w-[38vw]"
             storages={storagesQuery.data.storages}
             active={storageName}
             onChange={switchStorage}
@@ -1322,7 +1377,7 @@ export function FileList() {
             <Button
               variant="outline"
               size="sm"
-              className="ml-auto h-8 gap-2 text-muted-foreground md:w-[min(32vw,24rem)] md:justify-start"
+              className="ml-auto h-8 gap-2 text-muted-foreground md:w-[clamp(13rem,22vw,24rem)] xl:w-[min(32vw,24rem)] md:justify-start"
               aria-label="Open quick open and commands"
               aria-keyshortcuts="Meta+K Control+K"
               onClick={() => setShowCommandPalette(true)}
@@ -1431,7 +1486,8 @@ export function FileList() {
               )}
             </div>
             {!splitView && filterBar && (
-              <div className="order-last w-full @4xl/file-list:order-none @4xl/file-list:w-auto">
+              <div className={cn('order-last w-full @4xl/file-list:order-none @4xl/file-list:w-auto',
+                !filtersOpen && !filtersActive && 'hidden @sm/file-list:block')}>
                 {filterBar}
               </div>
             )}
@@ -1439,55 +1495,13 @@ export function FileList() {
               'flex w-full shrink-0 flex-wrap items-center gap-1 @sm/file-list:gap-2 @2xl/file-list:w-auto',
               !prefix && !canWrite && '@min-[22rem]/file-list:w-auto',
             )}>
-              {/* Sort dropdown — field selector (name/size/mtime/type) and
-                  direction toggle. The dropdown is compact so it doesn't
-                  crowd the toolbar on narrow viewports. */}
-              <DropdownMenu>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Sort by ${sortField}, ${sortDir === 'asc' ? 'ascending' : 'descending'}`}
-                        className={cn('h-8 gap-1', viewMode === 'list' && !splitView && sortedEntries.length > 0 && '@3xl/file-list:hidden')}
-                      >
-                        <ChevronsUpDown className="size-3.5 text-muted-foreground @sm/file-list:hidden" />
-                        <span className="hidden text-xs capitalize @sm/file-list:inline">{sortField}</span>
-                        {sortDir === 'asc' ? (
-                          <ArrowUp className="size-3 text-muted-foreground" aria-hidden />
-                        ) : (
-                          <ArrowDown className="size-3 text-muted-foreground" aria-hidden />
-                        )}
-                      </Button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent>Sort listing</TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent align="end" className="w-40">
-                  <DropdownMenuLabel className="text-xs">Sort by</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={sortField}
-                    onValueChange={(v) => setSortField(v as typeof sortField)}
-                  >
-                    {fileColumns.map(({ field, label }) => (
-                      <DropdownMenuRadioItem key={field} value={field}>{label}</DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={() => setSortDir(sortDir === 'asc' ? 'desc' : 'asc')}
-                    className="gap-2"
-                  >
-                    {sortDir === 'asc' ? (
-                      <ArrowUp className="size-3.5" />
-                    ) : (
-                      <ArrowDown className="size-3.5" />
-                    )}
-                    {sortDir === 'asc' ? 'Ascending' : 'Descending'}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {!headerSort && sortMenu}
+              {!splitView && filterBar && !filtersActive && (
+                <Button size="sm" variant="outline" className="@sm/file-list:hidden"
+                  aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+                  <ListFilter /> Filter
+                </Button>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -1542,6 +1556,11 @@ export function FileList() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto overscroll-contain">
+                  {storageName && !inBucketRoot && !inLanceDataset && (
+                    <DropdownMenuItem asChild>
+                      <Link to={datasetRoute(storageName, prefix)}><FolderTree /> Open as dataset</Link>
+                    </DropdownMenuItem>
+                  )}
                   {canWrite && (
                     <>
                       <DropdownMenuItem onSelect={() => setShowNewFolder(true)}>
@@ -1871,10 +1890,12 @@ export function FileList() {
                             className={width}
                             aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
                           >
+                            {field === 'name' && sortMenu}
                             <button
                               type="button"
                               className={cn(
                                 'inline-flex h-full w-full items-center gap-1 rounded-sm hover:text-foreground browser-focus',
+                                field === 'name' && 'hidden @3xl/file-list:inline-flex',
                                 field === 'size' && 'justify-end',
                                 active && 'text-primary',
                               )}
@@ -2075,7 +2096,7 @@ function FileRow({
               className="size-4 shrink-0"
             />
             <div className="flex min-w-0 flex-col">
-              <InvisiblePathLabel value={name} showInvisible={showInvisible} />
+              <InvisiblePathLabel value={name} keepExtension={!entry.is_dir} showInvisible={showInvisible} />
               {!entry.is_dir && (
                 <span className="truncate text-xs text-muted-foreground @3xl/file-list:hidden">
                   {formatBytes(entry.size)} · {formatTime(entry.last_modified)}
@@ -2279,7 +2300,7 @@ function GalleryRow({
             isSymlink={entry.is_symlink}
             className="size-4 shrink-0"
           />
-          <InvisiblePathLabel value={name} showInvisible={showInvisible} />
+          <InvisiblePathLabel value={name} keepExtension={!entry.is_dir} showInvisible={showInvisible} />
         </button>
       </div>
     </EntryContextMenu>

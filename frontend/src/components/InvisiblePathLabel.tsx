@@ -16,9 +16,10 @@ interface Props {
   value: string
   showInvisible: boolean
   className?: string
+  keepExtension?: boolean
 }
 
-export function InvisiblePathLabel({ value, showInvisible, className }: Props) {
+export function InvisiblePathLabel({ value, showInvisible, className, keepExtension }: Props) {
   const chars = findInvisibleChars(value)
   const hasInvisible = chars.length > 0
   const display = showInvisible && hasInvisible
@@ -28,6 +29,16 @@ export function InvisiblePathLabel({ value, showInvisible, className }: Props) {
     ? `Contains invisible characters: ${describeInvisibleChars(value)}`
     : undefined
 
+  // Keep ordinary file extensions visible without splitting hidden-character markers.
+  const dot = value.lastIndexOf('.')
+  if (keepExtension && !hasInvisible && dot > 0 && /^\.[a-z0-9]{1,12}$/i.test(value.slice(dot))) {
+    return (
+      <span className={cn('inline-flex min-w-0 max-w-full', className)} title={value}>
+        <span className="min-w-0 truncate">{value.slice(0, dot)}</span>
+        <span className="max-w-[50%] shrink-0 truncate">{value.slice(dot)}</span>
+      </span>
+    )
+  }
   if (!hasInvisible) {
     return (
       <span className={cn('min-w-0 truncate', className)} title={value}>

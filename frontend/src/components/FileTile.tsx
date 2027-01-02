@@ -121,7 +121,7 @@ export const FileTile = memo(function FileTile({
             )}
           </div>
           <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5 text-sm', gallery && 'w-full px-3 py-2')}>
-            <InvisiblePathLabel value={name} showInvisible={showInvisible} />
+            <InvisiblePathLabel value={name} keepExtension={!entry.is_dir} showInvisible={showInvisible} />
             {entry.is_dir && gallery && (
               <span className="text-xs text-muted-foreground">{typeLabelForEntry(entry.key, true, inBucketRoot)}</span>
             )}
