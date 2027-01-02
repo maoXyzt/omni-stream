@@ -16,6 +16,17 @@ pub struct Diagnosis {
   pub hint: String,
 }
 
+const JSON_TRANSFORM: &str = "invalid input error: json transform error in file";
+
+/// Only an engine diagnostic at the start of the worker response should
+/// offer a new conversion. A quoted value or file name may contain the text.
+pub(super) fn is_json_transform_error(raw: &str) -> bool {
+  raw
+    .trim_start()
+    .get(..JSON_TRANSFORM.len())
+    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(JSON_TRANSFORM))
+}
+
 /// Classify a raw DuckDB error into an accurate summary + hint.
 ///
 /// `context` is the URI or short description of what was being read/written
@@ -196,12 +207,15 @@ pub fn diagnose(target: &SqlTarget, context: Option<&str>, raw: &str) -> Option<
   }
 
   // Rule 7 — JSON / CSV parse error (most relevant for the convert endpoint).
-  // Only fire when a file-reader function name appears in the error — bare
+  // Match reader names or specific JSON reader diagnostics — bare
   // "invalid input syntax" and "malformed" are too broad: they also match
   // SQL type-cast errors ("invalid input syntax for type INTEGER") and S3
   // configuration errors ("Malformed URL", "malformed endpoint").
-  let is_parse_error =
-    lower.contains("read_json") || lower.contains("read_csv") || lower.contains("json parse error");
+  let is_parse_error = lower.contains("read_json")
+    || lower.contains("read_csv")
+    || lower.contains("json parse error")
+    || lower.contains("invalid input error: malformed json in file")
+    || lower.contains(JSON_TRANSFORM);
   if is_parse_error {
     return Some(Diagnosis {
       summary: "The source file could not be parsed as JSON/CSV.".into(),
@@ -492,6 +506,26 @@ mod tests {
       "summary: {}",
       diag.summary
     );
+  }
+
+  #[test]
+  fn json_reader_diagnostics_accept_context_but_retry_requires_a_direct_transform_error() {
+    let transform = "  INVALID INPUT error: json TRANSFORM error in file x.ndjson";
+    assert!(is_json_transform_error(transform));
+    for raw in [
+      "worker: Invalid Input Error: Malformed JSON in file x.jsonl",
+      "context: Invalid Input Error: JSON transform error in file x.jsonl",
+    ] {
+      let diag = diagnose(&local_target(), None, raw).unwrap();
+      assert!(diag.summary.contains("parsed"));
+      assert!(!is_json_transform_error(raw));
+    }
+    assert!(!is_json_transform_error(
+      "Invalid Input Error: Malformed JSON in file x.jsonl"
+    ));
+    assert!(!is_json_transform_error(
+      "invalid filename: 'Invalid Input Error: JSON transform error in file'"
+    ));
   }
 
   // ── Rule 7: parse error ───────────────────────────────────────────────────

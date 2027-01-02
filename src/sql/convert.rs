@@ -52,6 +52,9 @@ pub struct ConvertRequest {
   /// When false (default), a pre-existing output causes a 409 Conflict.
   #[serde(default)]
   pub overwrite: bool,
+  /// Infer JSONL columns from every record before writing Parquet.
+  #[serde(default)]
+  pub full_scan: bool,
 }
 
 /// Immediate response from `POST /api/convert` (202 Accepted).
@@ -87,6 +90,17 @@ pub async fn convert_handler(
       "convert: expected a .jsonl, .ndjson, .tsv, or .csv source file, got '{key}'"
     )));
   }
+
+  let reader = match (is_json_lines, req.full_scan) {
+    (true, false) => Reader::Json,
+    (true, true) => Reader::JsonFull,
+    (false, false) => Reader::Csv,
+    (false, true) => {
+      return Err(AppError::Unsupported(
+        "full_scan requires JSONL or NDJSON".into(),
+      ));
+    }
+  };
 
   // Replace the extension with .parquet.
   let dot = key
@@ -132,20 +146,13 @@ pub async fn convert_handler(
   }
   convert_cfg.threads = convert_cfg.convert_threads.max(1);
   let session = sql_state.prepare(&convert_cfg, target).await?;
-  // TSV/CSV: read_csv_auto auto-detects comma vs tab (and other delimiters).
-  // JSONL/NDJSON: read_json_auto handles newline-delimited JSON.
-  let read_fn = if is_json_lines {
-    "read_json_auto"
-  } else {
-    "read_csv_auto"
-  };
   let stage = match target {
     SqlTarget::Local { .. } => Some(backend.stage_conversion(&output_key, req.overwrite).await?),
     SqlTarget::S3(_) => None,
   };
   let copy_sql = match &stage {
-    Some(stage) => build_copy_sql(read_fn, &in_uri, &stage.path().to_string_lossy()),
-    None => build_copy_sql(read_fn, &in_uri, &out_uri),
+    Some(stage) => build_copy_sql(reader, &in_uri, &stage.path().to_string_lossy()),
+    None => build_copy_sql(reader, &in_uri, &out_uri),
   };
 
   // All synchronous validation passed — register the job and detach.
@@ -167,6 +174,7 @@ pub async fn convert_handler(
         httpfs: state.httpfs_ready,
         job_id: job_id_task,
         storage_name,
+        reader,
         copy_sql,
         stage,
         out_uri,
@@ -208,6 +216,7 @@ struct ConversionTask {
   httpfs: Arc<crate::plugins::duckdb::HttpfsStatus>,
   job_id: String,
   storage_name: String,
+  reader: Reader,
   copy_sql: String,
   stage: Option<Box<dyn crate::storage::StagedConversion>>,
   out_uri: String,
@@ -222,6 +231,7 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
     httpfs,
     job_id,
     storage_name,
+    reader,
     copy_sql,
     stage,
     out_uri,
@@ -284,6 +294,10 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
       );
     }
     Ok(Reply::Failed(raw)) => {
+      if reader == Reader::Json && super::diag::is_json_transform_error(&raw) {
+        sql_state.jobs.fail_with_scan_retry(&job_id, raw);
+        return;
+      }
       // Re-resolve the target kind for diag. This is a cheap HashMap lookup
       // inside sql_state and cannot fail because the job was only registered
       // after a successful resolve in convert_handler.
@@ -343,6 +357,13 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
 
 // --- SQL helpers -------------------------------------------------------------
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reader {
+  Csv,
+  Json,
+  JsonFull,
+}
+
 /// Build the COPY statement that converts a JSONL/CSV source to Parquet.
 ///
 /// `ROW_GROUP_SIZE_BYTES '64MB'` caps the per-thread non-spillable Parquet
@@ -355,9 +376,15 @@ async fn run_conversion_task(sql_state: Arc<SqlState>, task: ConversionTask) {
 /// keeps its default of 122,880 rows so the decision is "whichever limit is
 /// hit first", which preserves good row-group quality for narrow tables while
 /// bounding memory for wide-row datasets.
-pub(crate) fn build_copy_sql(read_fn: &str, in_uri: &str, out_uri: &str) -> String {
+fn build_copy_sql(reader: Reader, in_uri: &str, out_uri: &str) -> String {
+  // Keep the normal path sampled. Full inference can read a remote object twice.
+  let (read_fn, options) = match reader {
+    Reader::Csv => ("read_csv_auto", ""),
+    Reader::Json => ("read_json_auto", ""),
+    Reader::JsonFull => ("read_json_auto", ", sample_size = -1"),
+  };
   format!(
-    "COPY (SELECT * FROM {read_fn}('{}')) TO '{}' (FORMAT PARQUET, ROW_GROUP_SIZE_BYTES '64MB')",
+    "COPY (SELECT * FROM {read_fn}('{}'{options})) TO '{}' (FORMAT PARQUET, ROW_GROUP_SIZE_BYTES '64MB')",
     session::sql_escape(in_uri),
     session::sql_escape(out_uri),
   )
@@ -466,6 +493,7 @@ mod tests {
       key: key.into(),
       storage: Some("t".into()),
       overwrite,
+      full_scan: false,
     })
   }
 
@@ -473,7 +501,7 @@ mod tests {
 
   #[test]
   fn build_copy_sql_contains_row_group_size_bytes() {
-    let sql = build_copy_sql("read_json_auto", "/data/in.jsonl", "/data/out.parquet");
+    let sql = build_copy_sql(Reader::Json, "/data/in.jsonl", "/data/out.parquet");
     assert!(
       sql.contains("ROW_GROUP_SIZE_BYTES '64MB'"),
       "COPY must cap row-group size to limit non-spillable write buffer: {sql}"
@@ -490,7 +518,7 @@ mod tests {
 
   #[test]
   fn build_copy_sql_escapes_single_quotes_in_uris() {
-    let sql = build_copy_sql("read_csv_auto", "/data/it's.csv", "/data/out's.parquet");
+    let sql = build_copy_sql(Reader::Csv, "/data/it's.csv", "/data/out's.parquet");
     assert!(
       sql.contains("/data/it''s.csv"),
       "single quotes in in_uri must be escaped: {sql}"
@@ -578,6 +606,24 @@ mod tests {
     )
     .await;
     assert!(matches!(res, Err(AppError::Forbidden(_))), "{res:?}");
+  }
+
+  #[tokio::test]
+  async fn full_scan_is_opt_in_and_json_only() {
+    let input: ConvertRequest = serde_json::from_str(r#"{"key":"a.jsonl"}"#).unwrap();
+    assert!(!input.full_scan);
+    assert!(!build_copy_sql(Reader::Json, "a.jsonl", "a.parquet").contains("sample_size"));
+    for key in ["a.csv", "a.tsv"] {
+      let mut request = req(key, false);
+      request.0.full_scan = true;
+      let res = convert_handler(
+        State(app_state(true)),
+        Extension(sql_state_local(&tmp_root(), true)),
+        request,
+      )
+      .await;
+      assert!(matches!(res, Err(AppError::Unsupported(_))));
+    }
   }
 
   #[tokio::test]

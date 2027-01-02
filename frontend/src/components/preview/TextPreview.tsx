@@ -50,7 +50,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { ApiError } from '@/api/client'
-import { getConvertStatus, startConvert } from '@/api/convert'
+import { getConvertStatus, startConvert, type ConvertOptions } from '@/api/convert'
 import { putFile } from '@/api/files'
 import { extractErrorDetail, type ErrorDetail } from '@/lib/api-error'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -218,9 +218,9 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
   const [converting, setConverting] = useState(false)
   // Non-null while a background conversion job is tracked (progress dialog open).
   const [convertJobId, setConvertJobId] = useState<string | null>(null)
-  const [showOverwriteDialog, setShowOverwriteDialog] = useState(false)
+  const [overwritePrompt, setOverwritePrompt] = useState<ConvertOptions | null>(null)
   // Non-null while a "Conversion failed" dialog is open.
-  const [convertError, setConvertError] = useState<ErrorDetail | null>(null)
+  const [convertError, setConvertError] = useState<ConversionFailure | null>(null)
   const [convertErrRawCopied, setConvertErrRawCopied] = useState(false)
   const convertErrCopyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(
@@ -229,12 +229,8 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
     },
     [],
   )
-  // Non-null while a convert was rejected with 401 (write needs a token in the
-  // default gated mode). Holds the `overwrite` flag so the retry after the
-  // token is entered preserves the user's intent.
-  const [convertAuthOverwrite, setConvertAuthOverwrite] = useState<
-    boolean | null
-  >(null)
+  // Keep the scan mode through auth and explicit overwrite confirmation.
+  const [authPrompt, setAuthPrompt] = useState<ConvertOptions | null>(null)
   // Output filename derived from the input key (shown in the overwrite dialog).
   const outputKey = useMemo(() => {
     const dot = fileKey.lastIndexOf('.')
@@ -242,20 +238,20 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
   }, [fileKey])
 
   const handleConvert = useCallback(
-    async (overwrite = false) => {
+    async (options: ConvertOptions = {}) => {
       if (!storage) return
       setConverting(true)
       try {
         // POST returns immediately (202) with a job_id. Synchronous errors
         // (401, 409, 400) are still thrown here so existing branches work.
-        const { job_id } = await startConvert(storage, fileKey, overwrite)
+        const { job_id } = await startConvert(storage, fileKey, options)
         // Open the progress dialog; polling is handled by ConvertProgressDialog.
         setConvertJobId(job_id)
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
-          setConvertAuthOverwrite(overwrite)
+          setAuthPrompt(options)
         } else if (err instanceof ApiError && err.status === 409) {
-          setShowOverwriteDialog(true)
+          setOverwritePrompt(options)
         } else if (err instanceof ApiError) {
           // Show a rich dialog with the server's classified summary, hint,
           // and the raw DuckDB error so the user can diagnose the failure.
@@ -794,7 +790,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 <Button
                   type="button"
                   size="sm"
-                  onClick={() => handleConvert(false)}
+                  onClick={() => handleConvert()}
                   disabled={converting || convertJobId !== null}
                   className="h-7 shadow-sm"
                 >
@@ -1258,7 +1254,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog open={showOverwriteDialog} onOpenChange={setShowOverwriteDialog}>
+      <Dialog open={!!overwritePrompt} onOpenChange={open => { if (!open) setOverwritePrompt(null) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Overwrite existing file?</DialogTitle>
@@ -1278,15 +1274,15 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
             <p className="break-all font-mono text-foreground">{outputKey}</p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowOverwriteDialog(false)}>
+            <Button variant="outline" onClick={() => setOverwritePrompt(null)}>
               <X className="size-3.5" />
               Cancel
             </Button>
             <Button
               variant="destructive"
               onClick={() => {
-                setShowOverwriteDialog(false)
-                void handleConvert(true)
+                setOverwritePrompt(null)
+                void handleConvert({ ...overwritePrompt, overwrite: true })
               }}
             >
               <FileDown className="size-3.5" />
@@ -1376,20 +1372,28 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
             >
               Close
             </Button>
+            {convertError?.retryFullScan && rowsFormat === 'jsonl' && (
+              <Button onClick={() => {
+                setConvertError(null)
+                setConvertErrRawCopied(false)
+                void handleConvert({ fullScan: true })
+              }}>
+                Retry with full scan
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {convertAuthOverwrite !== null && (
+      {authPrompt !== null && (
         <TokenPrompt
           onSubmit={() => {
             // TokenPrompt stored the token; retry the convert with the same
             // overwrite intent now that the request can authenticate.
-            const overwrite = convertAuthOverwrite
-            setConvertAuthOverwrite(null)
-            void handleConvert(overwrite)
+            setAuthPrompt(null)
+            void handleConvert(authPrompt)
           }}
-          onCancel={() => setConvertAuthOverwrite(null)}
+          onCancel={() => setAuthPrompt(null)}
         />
       )}
 
@@ -1478,11 +1482,13 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
 // --- ConvertProgressDialog ---------------------------------------------------
 
 /** Props for the background-job progress dialog. */
+type ConversionFailure = ErrorDetail & { retryFullScan?: boolean }
+
 interface ConvertProgressDialogProps {
   jobId: string
   fileKey: string
   onDone: (outputKey: string, rowsWritten: number, elapsedMs: number) => void
-  onFailed: (detail: ErrorDetail) => void
+  onFailed: (detail: ConversionFailure) => void
 }
 
 /**
@@ -1540,6 +1546,7 @@ function ConvertProgressDialog({
         message: status.summary ?? 'The conversion failed.',
         hint: status.hint,
         raw: status.raw,
+        retryFullScan: status.retry_full_scan,
       })
     }
     // Omit onDone/onFailed from deps: they're recreated on every parent

@@ -1,6 +1,11 @@
 import { apiClient } from '@/api/client'
 import type { ConvertAccepted, ConvertStatus } from '@/types/storage'
 
+export interface ConvertOptions {
+  overwrite?: boolean
+  fullScan?: boolean
+}
+
 /**
  * Start a JSONL/NDJSON/TSV/CSV → Parquet conversion and return immediately
  * with a job id (202 Accepted).
@@ -15,12 +20,13 @@ import type { ConvertAccepted, ConvertStatus } from '@/types/storage'
 export async function startConvert(
   storage: string,
   key: string,
-  overwrite = false,
+  { overwrite = false, fullScan = false }: ConvertOptions = {},
 ): Promise<ConvertAccepted> {
   const { data } = await apiClient.post<ConvertAccepted>('/api/convert', {
     storage,
     key,
     overwrite,
+    ...(fullScan && { full_scan: true }),
   })
   return data
 }

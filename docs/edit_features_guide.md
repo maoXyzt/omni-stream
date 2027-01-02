@@ -83,6 +83,10 @@ data/users.csv             →  data/users.parquet
    - 若目标 `.parquet` **已存在**，弹出覆盖确认框（显示源路径 → 输出路径的箭头预览）；确认后以 `overwrite=true` 重试。
    - 若存储只读或 S3 凭据无写权限，弹出可读的错误提示（如 "The storage may be read-only or your credentials lack write access"）。
 
+**后面的记录多了字段，或字段类型变了？** 先照常点 **JSONL → Parquet**。如果后面的记录与抽样推断的结构不符（例如 `meta` 从数字变成对象），在失败弹窗点 **Retry with full scan**。转换会先读取所有记录来推断字段和类型，再写入 Parquet。打开结果，检查新增字段和记录数。
+
+全量推断可能读取文件两遍，在 S3 上会增加耗时和流量。它不会跳过损坏的 JSON 行，也不会自动确认覆盖。API 客户端收到 `retry_full_scan: true` 时，可在新的 `POST /api/convert` 请求中传入 `full_scan: true`，仅支持 JSONL 和 NDJSON。
+
 **支持的存储类型：** 本地文件系统（Local）和 S3 兼容存储（含 MinIO / Ceph 等）均支持。
 
 **本地转换与并发写入**

@@ -55,6 +55,7 @@ fn req(key: &str, overwrite: bool) -> Json<ConvertRequest> {
     key: key.into(),
     storage: None,
     overwrite,
+    full_scan: false,
   })
 }
 /// Helper: poll `convert_status_handler` until the job reaches a terminal
@@ -411,4 +412,65 @@ done
     "{log}"
   );
   assert!(!log.contains("private-stderr") && !log.contains("read_csv_auto"));
+}
+
+#[tokio::test]
+async fn retry_json_schema_mismatch_preserves_late_fields_and_rejects_bad_data() {
+  let dir = tempfile::tempdir().unwrap();
+  let root = dir.path();
+  let cfg = local_config(root, true);
+  let reg = omni_stream::storage::factory::create_registry(&cfg)
+    .await
+    .unwrap();
+  let app = AppState::new(reg, None, None, Arc::new("test".into()), true, true, true);
+  let sql = sql_state_local(root, true);
+  let source = root.join("mixed.ndjson");
+  let output = root.join("mixed.parquet");
+  let mut input = "{\"id\":1,\"meta\":7}\n".repeat(25000);
+  input.push_str("{\"id\":2,\"meta\":{\"score\":42},\"late\":true}\n");
+  std::fs::write(&source, input).unwrap();
+
+  let convert = async |full_scan, overwrite| {
+    let mut request = req("mixed.ndjson", overwrite);
+    request.0.full_scan = full_scan;
+    let (_, Json(job)) = convert_handler(State(app.clone()), Extension(sql.clone()), request)
+      .await
+      .unwrap();
+    poll_until_done(app.clone(), sql.clone(), &job.job_id).await
+  };
+  let failed = convert(false, false).await;
+  assert!(failed.retry_full_scan, "{failed:?}");
+  assert!(!output.exists());
+
+  let done = convert(true, false).await;
+  assert_eq!(done.rows_written, Some(25001), "{done:?}");
+  assert!(!done.retry_full_scan);
+  let path = output.to_string_lossy().replace('\'', "''");
+  let Json(result) = query_handler(
+    State(app.clone()),
+    Extension(sql.clone()),
+    Json(QueryRequest {
+      sql: format!("SELECT id, CAST(meta AS VARCHAR), late FROM '{path}' ORDER BY id DESC LIMIT 2"),
+      storage: None,
+    }),
+  )
+  .await
+  .unwrap();
+  assert_eq!(
+    serde_json::json!(result.rows),
+    serde_json::json!([[2, "{\"score\":42}", true], [1, "7", null]])
+  );
+
+  let original = std::fs::read(&output).unwrap();
+  std::fs::write(source, "{\"id\":1}\nnot-json\n").unwrap();
+  for full_scan in [false, true] {
+    let malformed = convert(full_scan, true).await;
+    assert_eq!(malformed.state, "failed");
+    assert!(!malformed.retry_full_scan);
+    assert!(
+      malformed.summary.as_deref().unwrap().contains("parsed"),
+      "{malformed:?}"
+    );
+    assert_eq!(std::fs::read(&output).unwrap(), original);
+  }
 }
