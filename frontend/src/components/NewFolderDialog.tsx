@@ -102,7 +102,7 @@ export function NewFolderDialog({ storage, prefix, onClose }: Props) {
             <DialogDescription>
               {tr("Create a folder in")}{' '}
               <span className="font-mono text-foreground">
-                {prefix || '(root)'}
+                {prefix || tr('(root)')}
               </span>
               .
             </DialogDescription>

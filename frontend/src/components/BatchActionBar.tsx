@@ -284,14 +284,14 @@ export function BatchActionBar({
     <>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-selection px-3 py-2 text-sm motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 motion-safe:duration-150">
         <span className="font-medium text-primary tabular-nums" role="status">
-          {selectedKeys.size} {tr("selected")}
+          {tr('{0} selected', selectedKeys.size)}
         </span>
         {!allSelected && allFileKeys.length > 0 && (
           <button
             className="text-xs text-primary underline-offset-2 hover:underline"
             onClick={onSelectAll}
           >
-            {tr("Select all")} {allFileKeys.length} {tr("on this page")}
+            {tr('Select all {0} on this page', allFileKeys.length)}
           </button>
         )}
         <Button

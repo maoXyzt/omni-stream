@@ -194,7 +194,7 @@ export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: Pat
             >
               <p>
                 {tr("Detected invisible characters:")} {describeInvisibleChars(cleaned)}.
-                They are part of the path and may cause an S3 path mismatch.
+                {tr('They are part of the path and may cause an S3 path mismatch.')}
               </p>
               <label className="flex items-start gap-2 font-medium">
                 <Checkbox
@@ -226,7 +226,7 @@ export function PathNavigator({ prefix, onNavigate, activeStorage, roster }: Pat
             <span className="break-all">
               {resolved.ok
                 ? resolvedKey === ''
-                  ? '(root)'
+                  ? tr('(root)')
                   : resolvedKey
                 : resolved.reason}
             </span>

@@ -17,6 +17,10 @@ it('switches existing controls in place without rewriting share links or prefere
   const root = createRoot(host)
   await act(() => root.render(<><LanguagePicker /><DirectoryPager page={1} total={null} count={12}
     hasNext loading={false} failed={false} onGoto={vi.fn()} /></>))
+  expect(translate('Select all {0} on this page', 5)).toBe('全选本页 5 个文件')
+  expect(translate('Upload {0} file{1}', 2, 's')).toBe('上传 2 个文件')
+  expect(translate('Failed to load {0} metadata', translate('folder'))).toBe('无法加载文件夹元数据')
+  expect(translate('Searching…')).toBe('正在搜索…')
   const picker = host.querySelector('select')!
   expect(host.textContent).toContain('还有下一页')
   expect(document.documentElement.lang).toBe('zh-CN')

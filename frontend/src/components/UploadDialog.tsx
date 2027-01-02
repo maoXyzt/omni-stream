@@ -240,9 +240,9 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
             <DialogDescription>
               {tr("Files are uploaded to")}{' '}
               <span className="font-mono text-foreground">
-                {prefix || '(root)'}
+                {prefix || tr('(root)')}
               </span>
-              . Maximum {formatBytes(MAX_PUT_BYTES)} {tr("per file.")}
+              . {tr('Maximum {0} per file.', formatBytes(MAX_PUT_BYTES))}
             </DialogDescription>
           </DialogHeader>
 
@@ -355,7 +355,7 @@ export function UploadDialog({ storage, prefix, onClose }: UploadDialogProps) {
               )}
               {uploading
                 ? tr("Uploading…")
-                : tr("Upload{0}", pendingCount > 0 ? ` ${pendingCount} file${pendingCount !== 1 ? 's' : ''}` : '')}
+                : pendingCount > 0 ? tr('Upload {0} file{1}', pendingCount, pendingCount === 1 ? '' : 's') : tr('Upload')}
             </Button>
           </DialogFooter>
         </DialogContent>

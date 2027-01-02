@@ -170,7 +170,7 @@ export function useCommandItems(config: Config): CommandItem[] {
     items.push({
       id: 'cmd-toggle-sort-dir',
       label: sortDir === 'asc' ? tr("Sort descending") : tr("Sort ascending"),
-      hint: `currently ${sortDir}`,
+      hint: sortDir === 'asc' ? tr('currently asc') : tr('currently desc'),
       group: tr("Commands"),
       keywords: 'sort direction ascending descending reverse',
       perform: () => setSortDir(nextDir),
@@ -209,7 +209,7 @@ export function useCommandItems(config: Config): CommandItem[] {
       items.push({
         id: `fav-${fav.storage}-${fav.key}`,
         label: fav.key || fav.storage,
-        hint: isCurrentStorage ? fav.key || '(root)' : `${fav.storage}:${fav.key || ''}`,
+        hint: isCurrentStorage ? fav.key || tr('(root)') : `${fav.storage}:${fav.key || ''}`,
         group: tr("Favorites"),
         keywords: `favorite ${fav.storage} ${fav.key}`,
         perform: () => jumpTo(fav.storage, fav.key, fav.type),
@@ -225,7 +225,7 @@ export function useCommandItems(config: Config): CommandItem[] {
       items.push({
         id: `recent-${rec.storage}-${rec.key}`,
         label: rec.key || rec.storage,
-        hint: isCurrentStorage ? rec.key || '(root)' : `${rec.storage}:${rec.key || ''}`,
+        hint: isCurrentStorage ? rec.key || tr('(root)') : `${rec.storage}:${rec.key || ''}`,
         group: tr("Recent"),
         keywords: `recent ${rec.storage} ${rec.key}`,
         perform: () => jumpTo(rec.storage, rec.key, rec.type),

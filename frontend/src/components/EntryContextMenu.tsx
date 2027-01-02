@@ -206,12 +206,12 @@ export function EntryContextMenu({
               </Link>
             </ContextMenuItem>
           )}
-          <ContextMenuItem onClick={() => copyText(name, 'name')}>
+          <ContextMenuItem onClick={() => copyText(name, tr('name'))}>
             <Copy />
             {tr("Copy name")}
           </ContextMenuItem>
           {absPath && (
-            <ContextMenuItem onClick={() => copyText(absPath, 'path')}>
+            <ContextMenuItem onClick={() => copyText(absPath, tr('path'))}>
               <FolderTree />
               {storage?.s3 ? tr("Copy S3 URI") : tr("Copy path")}
             </ContextMenuItem>

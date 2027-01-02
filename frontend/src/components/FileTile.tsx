@@ -197,7 +197,7 @@ function ImageContent({ entry, storageName, alt, fit }: ImageContentProps) {
     return (
       <div
         className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground"
-        title={tr("Preview unavailable. {0}", OBJECT_READ_PERMISSION_HINT)}
+        title={tr("Preview unavailable. {0}", tr(OBJECT_READ_PERMISSION_HINT))}
       >
         <ImageOff className="size-10" />
         <span className="text-[10px]">{tr("Preview unavailable")}</span>

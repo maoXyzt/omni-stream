@@ -59,7 +59,7 @@ export function FileDetailsDialog({
   )
   const absPath = storage ? absolutePathOf(storage, fileKey) : null
   const hasInvisibleChars = findInvisibleChars(fileKey).length > 0
-  const entity = isDir ? 'folder' : 'file'
+  const entity = isDir ? tr('folder') : tr('file')
   const storagePending = isDir && storage === undefined && isStoragesPending
   const storageUnavailable = isDir && storage === undefined && !isStoragesPending
 
@@ -121,9 +121,9 @@ export function FileDetailsDialog({
         ) : statEnabled && isError && !meta ? (
           <Alert variant="destructive">
             <AlertCircle className="size-4" />
-            <AlertTitle>{tr("Failed to load")} {entity} {tr("metadata")}</AlertTitle>
+            <AlertTitle>{tr('Failed to load {0} metadata', entity)}</AlertTitle>
             <AlertDescription className="flex flex-col gap-3">
-              <span>{tr("The")} {entity} {tr("metadata request failed.")}</span>
+              <span>{tr('The {0} metadata request failed.', entity)}</span>
               <Button
                 variant="outline"
                 size="sm"
@@ -145,7 +145,7 @@ export function FileDetailsDialog({
             {statEnabled && meta && isError && (
               <Alert variant="destructive">
                 <AlertCircle className="size-4" />
-                <AlertTitle>{tr("Failed to refresh")} {entity} {tr("metadata")}</AlertTitle>
+                <AlertTitle>{tr('Failed to refresh {0} metadata', entity)}</AlertTitle>
                 <AlertDescription className="flex flex-col gap-3">
                   <span>{tr("Showing the last available metadata.")}</span>
                   <Button
@@ -256,7 +256,7 @@ function DetailRow({ label, value, copyable, copyValue }: DetailRowProps) {
             <Copy className="size-3" />
           )}
           <span className="sr-only">
-            {copied ? `${label} copied` : tr("Copy {0}", label)}
+            {copied ? tr('{0} copied', label) : tr("Copy {0}", label)}
           </span>
         </Button>
       )}

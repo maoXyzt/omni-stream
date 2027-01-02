@@ -1,4 +1,4 @@
-import { useTr } from '@/i18n'
+import { uiLabel, useTr } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Loader2, Search } from 'lucide-react'
@@ -106,9 +106,8 @@ function SearchPanel({
       if (!ctrl.signal.aborted)
         show((prev) => ({
           ...prev,
-          status:
-            tr("Search failed · partial results ·") +
-            (error instanceof Error ? error.message : tr("Please retry")),
+          status: "Search failed · partial results ·",
+          detail: error instanceof Error ? error.message : null,
         }))
     } finally {
       if (controller.current === ctrl) controller.current = null
@@ -117,7 +116,7 @@ function SearchPanel({
   function stop() {
     controller.current?.abort()
     controller.current = null
-    show((prev) => ({ ...prev, status: tr("Stopped · partial results") }))
+    show((prev) => ({ ...prev, status: "Stopped · partial results" }))
   }
   async function share() {
     const url = new URL(window.location.href)
@@ -241,7 +240,7 @@ function SearchPanel({
         </div>
       </form>
       <div role="status" className="text-xs break-words">
-        {progress.status} · {progress.hits.length} {tr("matches ·")} {progress.scanned} {tr("scanned ·")}{' '}
+        {uiLabel(tr, progress.status)}{progress.detail !== undefined && <> {progress.detail ?? tr("Please retry")}</>} · {progress.hits.length} {tr("matches ·")} {progress.scanned} {tr("scanned ·")}{' '}
         {progress.requests} {tr("requests")}
       </div>
       {progress.hits.length > 0 && (

@@ -132,7 +132,7 @@ export function NewFileDialog({ storage, prefix, onClose }: Props) {
             <DialogDescription>
               {tr("Create a file in")}{' '}
               <span className="font-mono text-foreground">
-                {prefix || '(root)'}
+                {prefix || tr('(root)')}
               </span>
               .
             </DialogDescription>
