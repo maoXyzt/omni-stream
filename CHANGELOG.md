@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### 界面与操作体验
+
+- 宽屏卡片将三张图片等宽并排展示，方便对照原图、结果和蒙版。图片设置会分别记住各字段的展开状态。手机上可从 **…** 菜单跳转记录或抽样。([#131](https://github.com/maoXyzt/omni-stream/pull/131))
+- 文件列表优先保留长文件名的扩展名。窄屏下点 **Filter** 筛选当前页，点表头切换排序字段和方向。([#132](https://github.com/maoXyzt/omni-stream/pull/132))
+- 进入目录后可点 **… → Open as dataset**，直接按文件名配对图片和附件。本地存储和单桶 S3 支持从根目录打开，多桶 S3 请先进入一个桶。([#132](https://github.com/maoXyzt/omni-stream/pull/132)、[#134](https://github.com/maoXyzt/omni-stream/pull/134))
+- 宽屏下可从 **Images** 旁直接打开实验矩阵。手机端扩大了矩阵和图片对比的显示区域，缩放按钮集中排列。盲测的分享和退出操作移到标题栏，窄屏手机可从 **Image tools** 进入盲测。([#133](https://github.com/maoXyzt/omni-stream/pull/133))
+
+### 修复
+
+- 修复实验矩阵选中参考图后其他图片向下移动、容易误选相邻记录的问题。([#134](https://github.com/maoXyzt/omni-stream/pull/134))
+- 修复名称列空间充足时，部分短文件名的扩展名仍被截断的问题。([#134](https://github.com/maoXyzt/omni-stream/pull/134))
+
 ## [0.24.0] - 2027-01-02
 
 ### 数据集预览与转换
