@@ -14,7 +14,7 @@ fn invalid() -> AppError {
 
 pub(super) fn validate(q: &PageQuery) -> Result<(), AppError> {
   if let Some(similar) = &q.similar
-    && (similar.len() > 512 || q.version.is_none() || q.indices.is_some())
+    && (similar.len() > 2048 || q.version.is_none() || q.indices.is_some())
   {
     return Err(invalid());
   }

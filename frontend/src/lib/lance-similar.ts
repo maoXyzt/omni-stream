@@ -3,7 +3,7 @@ import { pageParams } from './dataset-viewer'
 export type Similar = { field: string; row: number; k: number; metric: 'cosine' | 'l2' }
 
 export function parseSimilar(raw: string | null): Similar | null {
-  if (!raw || new TextEncoder().encode(raw).length > 512) return null
+  if (!raw || new TextEncoder().encode(raw).length > 2048) return null
   try {
     const v = JSON.parse(raw)
     if (v && typeof v.field === 'string' && v.field && Number.isSafeInteger(v.row) && v.row > 0 &&

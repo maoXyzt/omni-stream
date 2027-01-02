@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { parseSimilar, similarParams, type Similar } from '@/lib/lance-similar'
 
+type Draft = Omit<Similar, 'row'>
+
 export function SimilarRecords({ vectors, row, distance }: {
   vectors: { name: string; dimensions: number }[]; row?: number; distance?: number
 }) {
@@ -13,11 +15,11 @@ export function SimilarRecords({ vectors, row, distance }: {
   const [params, setParams] = useSearchParams()
   const active = parseSimilar(params.get('similar'))
   const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState<Similar | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
   const reference = row ?? active?.row
   const title = tr("Find similar records")
   const select = 'mt-1 h-9 w-full rounded-md border bg-background px-2'
-  function update(changes: Partial<Similar>) {
+  function update(changes: Partial<Draft>) {
     setDraft(current => current ? { ...current, ...changes } : null)
   }
   function apply(next: Similar | null) {
@@ -26,7 +28,7 @@ export function SimilarRecords({ vectors, row, distance }: {
   }
   return <>
     {!!reference && !!vectors.length && <Dialog open={open} onOpenChange={value => {
-      if (value) setDraft({ field: active?.field ?? vectors[0].name, row: reference, k: active?.k ?? 10, metric: active?.metric ?? 'cosine' })
+      if (value) setDraft({ field: active?.field ?? vectors[0].name, k: active?.k ?? 10, metric: active?.metric ?? 'cosine' })
       setOpen(value)
     }}>
       <DialogTrigger asChild>
@@ -40,7 +42,7 @@ export function SimilarRecords({ vectors, row, distance }: {
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{tr("Uses the vector from snapshot row {0}. The reference is excluded. Smaller distances are closer.", reference)}</DialogDescription>
         </DialogHeader>
-        <form className="grid grid-cols-2 gap-3 text-sm" onSubmit={event => { event.preventDefault(); apply(draft) }}>
+        <form className="grid grid-cols-2 gap-3 text-sm" onSubmit={event => { event.preventDefault(); apply({ ...draft, row: reference }) }}>
           <label className="col-span-2 min-w-0">{tr("Vector field")}
             <select className={select} value={draft.field} onChange={e => update({ field: e.target.value })}>
               {vectors.map(v => <option key={v.name} value={v.name}>{v.name} · {v.dimensions}D</option>)}

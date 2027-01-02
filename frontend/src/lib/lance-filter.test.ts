@@ -91,6 +91,8 @@ it('shares a pinned reference without retaining positional state or leaking vect
   expect(Object.fromEntries(params)).toEqual({ version: '7', lf: filter, similar })
   expect(parseSimilar(new URL(shareUrl('https://test/r/data/a.lance/?' + params, 2)).searchParams.get('similar'))).toEqual(search)
   expect(Object.fromEntries(similarParams(params, null))).toEqual({ version: '7', lf: filter })
+  const escaped = { ...search, field: '"'.repeat(256) }
+  expect(parseSimilar(JSON.stringify(escaped))).toEqual(escaped)
   for (const invalid of [{ row: 0 }, { k: 51 }, { metric: 'sql' }]) {
     expect(parseSimilar(JSON.stringify({ ...search, ...invalid }))).toBeNull()
   }
