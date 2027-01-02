@@ -60,16 +60,17 @@ function Ballot({ id, seed, tests, labels, change }: {
       <Button size="sm" variant="ghost" onClick={() => change()}>Exit</Button>
     </div>
     {current ? <>
-      {prompt && current.prompt && <p className="max-h-24 overflow-auto break-words text-sm">{current.prompt}</p>}
+      {prompt && current.prompt && <p className="max-h-24 overflow-auto whitespace-pre-wrap break-words text-sm">{current.prompt}</p>}
       <Round key={votes.length} trial={current} vote={v => save([...votes, v])} />
     </> : <div className="m-auto grid w-full max-w-lg gap-3 overflow-auto p-2">
       <h3 className="font-semibold">Results · {tests.length} records</h3>
       {([0, 1, 'tie', 'skip'] as const).map(v => {
+        const label = typeof v === 'number' ? labels[v] : v === 'tie' ? 'Ties' : 'Skipped'
         const count = votes.filter(value => value === v).length
         return <div key={v} className="grid grid-cols-[1fr_auto] gap-2">
-          <span className="break-all">{typeof v === 'number' ? labels[v] : v === 'tie' ? 'Ties' : 'Skipped'}</span>
+          <span className="break-all">{label}</span>
           <strong>{count}</strong>
-          <progress className="col-span-2 h-2 w-full" value={count} max={tests.length} />
+          <progress aria-label={label} className="col-span-2 h-2 w-full" value={count} max={tests.length} />
         </div>
       })}
       <Button onClick={() => downloadBlob(new Blob([resultsCsv(tests, votes, labels, seed)], { type: 'text/csv;charset=utf-8' }), 'blind-test.csv')}>Export CSV</Button>

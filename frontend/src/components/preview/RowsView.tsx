@@ -161,7 +161,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     const next = new URLSearchParams(searchParams)
     if (value) next.set('blind', String(value))
     else next.delete('blind')
-    setSearchParams(next, { replace: true, state: location.state })
+    setSearchParams(next, { replace: true, state: location.state, flushSync: true })
   }
   const waitingForStorage = !!savedImages && !images
   const rawSample = searchParams.get('sample')

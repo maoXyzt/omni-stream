@@ -182,7 +182,12 @@ it('keeps blind votes local, gates rating on both loads and restores progress af
     images: JSON.stringify({ v: 1, storage: 'local', root: '', fields: ['source', 'mask'] }),
     row: '1', viewer: '1', field: 'source', index: '1', compare: 'split', fieldB: 'mask', indexB: '1', blind: '42',
   })
-  await render(params)
+  const input = { ...page, rows: rows.map(r => ({ ...r, prompt: 'first\nsecond' })) }
+  await render(params, 'a.jsonl', input)
+  const reveal = [...document.querySelectorAll('button')].find(b => b.textContent === 'Prompt')!
+  await act(async () => reveal.click())
+  const prompt = [...document.querySelectorAll('[role=dialog] p')].find(p => p.textContent === 'first\nsecond')
+  expect(prompt?.classList.contains('whitespace-pre-wrap')).toBe(true)
   const dialog = () => document.querySelector<HTMLElement>('[role=dialog]')!
   const button = (label: string) => [...dialog().querySelectorAll('button')].find(b => b.textContent === label)!
   expect(dialog().textContent).not.toContain('source')
@@ -204,6 +209,10 @@ it('keeps blind votes local, gates rating on both loads and restores progress af
   await act(async () => button('Skip').click())
   expect(dialog().textContent).toContain('Results')
   expect(dialog().textContent).toContain('source [1]')
+  for (const label of ['source [1]', 'mask [1]', 'Ties', 'Skipped']) {
+    const bar = dialog().querySelector('progress[aria-label="' + label + '"]')
+    expect(bar?.parentElement?.textContent).toContain(label)
+  }
   await act(async () => button('Undo').click())
   expect(dialog().textContent).toContain('1 / 2')
 })
