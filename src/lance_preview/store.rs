@@ -266,7 +266,7 @@ fn manifest_version(name: &str) -> Option<u64> {
   let scheme = ManifestNamingScheme::detect_scheme(name)?;
   let version = scheme.parse_version(name)?;
   // Only canonical attached versions representable in a shared browser URL.
-  ((1..=(1u64 << 53) - 1).contains(&version)
+  ((1..=super::MAX_SHARED_VERSION).contains(&version)
     && scheme.manifest_path(&Path::default(), version).filename() == Some(name))
   .then_some(version)
 }

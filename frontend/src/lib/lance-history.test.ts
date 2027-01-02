@@ -24,6 +24,10 @@ it('keeps display and filter settings but clears snapshot-relative selections', 
 it('requests a scoped listing only for the current snapshot and rejects stale versions', async () => {
   const signal = new AbortController().signal
   const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data })
+  for (const invalid of [0, -1, 1.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    await expect(snapshot('s', 'dir/a.lance/', invalid, false, signal)).rejects.toThrow()
+  }
+  expect(get).not.toHaveBeenCalled()
   expect(await snapshot('s', 'dir/a.lance/', 2, true, signal)).toEqual(data)
   expect(get.mock.calls[0][1]).toEqual({ params: { storage: 's', version: 2, schema_only: true, history: true }, signal })
   await expect(snapshot('s', 'dir/a.lance/', 1, false, signal)).rejects.toThrow()

@@ -34,6 +34,7 @@ use std::{
   sync::Arc,
 };
 
+const MAX_SHARED_VERSION: u64 = (1u64 << 53) - 1;
 const PAGE_ROWS: usize = 20;
 const DISPLAY_LIMIT: &str = "The preview exceeds the 4 MiB display limit.";
 
@@ -219,7 +220,7 @@ async fn page(
   if query.history
     && (query.physical
       || !query.schema_only
-      || query.version.is_none()
+      || !matches!(query.version, Some(1..=MAX_SHARED_VERSION))
       || query.filter.is_some()
       || query.similar.is_some()
       || query.columns.is_some()
@@ -762,6 +763,14 @@ mod tests {
     for bad in [
       PageQuery {
         physical: true,
+        ..history()
+      },
+      PageQuery {
+        version: Some(MAX_SHARED_VERSION + 1),
+        ..history()
+      },
+      PageQuery {
+        version: Some(0),
         ..history()
       },
       PageQuery {
