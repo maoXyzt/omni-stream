@@ -40,6 +40,19 @@ it.each([true, false])('offers retry after the first storage request fails (shar
   expect(html).not.toContain('Image storage unavailable')
 })
 
+it('distinguishes a zero-match filter from an empty file', () => {
+  const client = new QueryClient()
+  const filter = JSON.stringify([{ field: 'id', op: 'gt', value: '7' }])
+  client.setQueryData(['lance-source', 'data', 'a.lance/', '1', filter], {
+    kind: 'lance', columns: [{ name: 'id', type: 'Int64' }], totalRows: 0,
+    lance: { version: 1, snapshot: 'v1', matches: [], unfiltered: 5, omitted: [] },
+  })
+  const html = renderPage(client, '?' + new URLSearchParams({ version: '1', lf: filter }), 'a.lance/')
+  expect(html).toContain('No matching records')
+  expect(html).not.toContain('Empty file')
+  expect(html).toContain('Clear filter')
+})
+
 it('keeps copy disabled after failed detection until an explicit embedded selection is saved', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
   client.setQueryData(['lance-source', 'data', 'a.lance/', '1'], {

@@ -583,5 +583,6 @@ export const dataset = {
   "Could not apply the filter. Check the conditions or narrow the search.": "无法应用筛选，请检查条件或缩小范围。",
   "No matching records": "没有符合条件的记录",
   "Check the value type and length of each condition.": "请检查筛选值的类型和长度。",
-  "More than 100,000 matches. Narrow the filter.": "匹配记录超过 10 万条，请缩小筛选范围。"
+  "More than 100,000 matches. Narrow the filter.": "匹配记录超过 10 万条，请缩小筛选范围。",
+  "Filter failed": "筛选失败"
 } as const

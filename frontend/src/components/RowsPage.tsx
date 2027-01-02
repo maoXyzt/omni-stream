@@ -224,7 +224,7 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
         {sourceError ? (
           <Alert variant="destructive" className="max-w-xl">
             <AlertCircle className="size-4" />
-            <AlertTitle>{rosterFailed ? tr("Could not load storage list") : folder ? tr("Failed to read folder") : tr("Failed to read data file")}</AlertTitle>
+            <AlertTitle>{rosterFailed ? tr("Could not load storage list") : filter !== null ? tr("Filter failed") : folder ? tr("Failed to read folder") : tr("Failed to read data file")}</AlertTitle>
             <AlertDescription className="flex flex-col gap-3">
               {filter !== null && <span>{tr("Could not apply the filter. Check the conditions or narrow the search.")}</span>}
               <span>{filter !== null && sourceError.message.includes('More than 100000 matches')
