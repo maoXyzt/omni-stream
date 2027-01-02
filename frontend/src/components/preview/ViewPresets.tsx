@@ -1,4 +1,4 @@
-import { translate, useTr } from '@/i18n'
+import { uiLabel, translate, useTr } from '@/i18n'
 import { TemplateTools } from './TemplateTools'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookMarked, FolderCheck, Trash2 } from 'lucide-react'
@@ -27,11 +27,11 @@ interface Props {
 function summary(view: Snapshot) {
   const { layout, size, images, fields, rules } = view
   return [
-    layout[0].toUpperCase() + layout.slice(1) + ' ' + size.toUpperCase(),
+    translate(layout)[0].toUpperCase() + translate(layout).slice(1) + ' ' + size.toUpperCase(),
     fields ? fields.length ? fields.join(', ') : translate("No selected fields") : translate("Auto fields"),
     view.pins?.length ? translate("Pinned:") + " " + view.pins.join(', ') : undefined,
     images && imageSummary(images),
-    rules.length > 0 && rules.length + (rules.length === 1 ? ' rule' : ' rules'),
+    rules.length > 0 && translate('{0} rule{1}', rules.length, rules.length === 1 ? '' : 's'),
   ].filter(Boolean).join(' · ')
 }
 
@@ -144,7 +144,7 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
         </form>
         {open && <TemplateTools pageFailure={pageFailure} rows={rows} storage={storage} file={file} columns={columns} current={current}
           name={trimmed || active?.name || ''} ready={pageReady} storages={storages} apply={apply} />}
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-sm text-destructive">{uiLabel(tr, error)}</p>}
         <div className="border-t pt-3 text-sm font-medium">{tr("Saved views ·")} {views.length}</div>
         <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">
           {views.length ? tr("Auto-apply one view to matching files in") + ' ' + storage + ':/' + file.slice(0, file.lastIndexOf('/') + 1) + '. ' + tr('Explicit links take priority.') :

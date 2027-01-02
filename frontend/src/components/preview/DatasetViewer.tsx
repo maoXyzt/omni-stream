@@ -337,7 +337,7 @@ function DetailValue({ value }: { value: unknown }) {
   if (value && typeof value === 'object' && !(value instanceof Date) && !(value instanceof Uint8Array)) {
     return (
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary className="cursor-pointer">{Array.isArray(value) ? value.length + ' items' : tr("Object")}</summary>
+        <summary className="cursor-pointer">{Array.isArray(value) ? tr('{0} items', value.length) : tr("Object")}</summary>
         {open && formatCellExpanded(value)}
       </details>
     )

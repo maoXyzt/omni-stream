@@ -1,4 +1,4 @@
-import { useTr } from '@/i18n'
+import { translate, useTr } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fieldValue, nestedPrefix } from '@/lib/nested-fields'
@@ -6,8 +6,8 @@ import { fieldValue, nestedPrefix } from '@/lib/nested-fields'
 type Row = Record<string, unknown>
 
 function describe(value: NonNullable<unknown>) {
-  if (Array.isArray(value)) return ['array', `[${value.length} items]`]
-  if (value instanceof Uint8Array) return ['binary', `${value.byteLength} bytes`]
+  if (Array.isArray(value)) return ['array', '[' + translate('{0} items', value.length) + ']']
+  if (value instanceof Uint8Array) return ['binary', translate('{0} bytes', value.byteLength)]
   if (value instanceof Date) return ['date', value.toString()]
   if (typeof value === 'object') return ['object', '{…}']
   const text = String(value)
@@ -74,16 +74,16 @@ export function DatasetSchema({ rows, failure, names, columns, selected, toggle 
         const { types, missing, nulls, sample: example, populated } = profileField(sample, name, literal.has(name))
         return (
           <label key={name} className="flex cursor-pointer items-start gap-2 border-b px-3 py-2 last:border-0 hover:bg-muted/50">
-            <input type="checkbox" aria-label={name || '(unnamed)'} className="mt-0.5"
+            <input type="checkbox" aria-label={name || tr('(unnamed)')} className="mt-0.5"
               checked={selected.has(name)} onChange={() => toggle(name)} />
             <span className="grid min-w-0 flex-1 gap-1">
               <span className="flex justify-between gap-2">
-                <strong className="truncate font-mono" title={name}>{name || '(unnamed)'}</strong>
+                <strong className="truncate font-mono" title={name}>{name || tr('(unnamed)')}</strong>
                 <span className="shrink-0 tabular-nums">{populated}/{sample.length}</span>
               </span>
               <span className="text-muted-foreground">
                 {[...types].map(([type, count]) => type + ' ' + count)
-                  .concat(nulls ? ['null ' + nulls] : [], missing ? ['missing ' + missing] : []).join(' · ')}
+                  .concat(nulls ? ['null ' + nulls] : [], missing ? [tr('missing') + ' ' + missing] : []).join(' · ')}
               </span>
               {example && <code className="truncate" title={example}>{example}</code>}
             </span>

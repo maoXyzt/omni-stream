@@ -40,6 +40,7 @@ it.each(['Apply', 'Cancel'])('previews fields without changing the link before %
     else expect(change).not.toHaveBeenCalled()
   } finally {
     act(() => root.unmount())
+    setLanguage("en")
     vi.unstubAllGlobals()
   }
 })
@@ -71,6 +72,7 @@ it('profiles loaded values and applies nested fields only on confirmation', asyn
     expect(change).toHaveBeenCalledWith(expect.objectContaining({ fields: ['a', '↳ meta.id'] }))
   } finally {
     act(() => root.unmount())
+    setLanguage("en")
     vi.unstubAllGlobals()
   }
 })
@@ -97,6 +99,7 @@ it('distinguishes loading, failure with retry, and empty schema without closing 
     expect(dialog.textContent).toContain('No records to inspect')
   } finally {
     act(() => root.unmount())
+    setLanguage("en")
     vi.unstubAllGlobals()
   }
 })

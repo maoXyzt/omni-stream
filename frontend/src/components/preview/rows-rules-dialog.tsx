@@ -946,7 +946,7 @@ function PresetMatchBadge({ match }: { match: PresetMatch }) {
   if (match.matched.size > 0) {
     const missing = [...match.missing].slice(0, 6).join(', ')
     const more =
-      match.missing.size > 6 ? `, +${match.missing.size - 6} more` : ''
+      match.missing.size > 6 ? tr(', +{0} more', match.missing.size - 6) : ''
     return (
       <span
         className="inline-flex shrink-0 items-center rounded-sm bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-medium text-amber-700 tabular-nums dark:bg-amber-400/15 dark:text-amber-300"

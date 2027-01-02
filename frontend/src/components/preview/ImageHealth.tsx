@@ -1,4 +1,4 @@
-import { useTr } from '@/i18n'
+import { uiLabel, useTr } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { available, imageChecks, pending, probeImages, skipped, type Check } from '@/lib/image-health'
@@ -100,7 +100,7 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
           </div>
           <div className="max-h-44 overflow-y-auto divide-y">
             {failures.map((c, i) => <button type="button" key={i} disabled={busy} className="block w-full break-all py-1 text-left hover:underline"
-              onClick={() => visit(c.row)}>#{c.row} · {c.field} {c.index || ''} · {c.result} {c.path}</button>)}
+              onClick={() => visit(c.row)}>#{c.row} · {c.field} {c.index || ''} · {uiLabel(tr, c.result)} {c.path}</button>)}
           </div>
         </>}
       </>}

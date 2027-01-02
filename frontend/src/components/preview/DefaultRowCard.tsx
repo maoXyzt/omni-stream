@@ -97,15 +97,15 @@ function Field({ name, value, ctx, onRepair, compact, actions }: { actions?: Rea
   const widget = typeof value === 'string' && value ? inferWidget(name) : undefined
   const composite = value !== null && typeof value === 'object' && !(value instanceof Date)
   const count = composite && !Array.isArray(value) && !(value instanceof Uint8Array) ? Object.keys(value).length : null
-  const summary = Array.isArray(value) && value.length > 8 ? `[${value.length} items]`
-    : count !== null ? `{${count} ${count === 1 ? 'field' : 'fields'}}` : null
+  const summary = Array.isArray(value) && value.length > 8 ? '[' + tr('{0} items', value.length) + ']'
+    : count !== null ? '{' + tr('{0} field{1}', count, count === 1 ? '' : 's') + '}' : null
   const text = summary ?? (value == null ? '—' : value === '' ? '""' : formatCell(value))
   const long = isNarrative(name) || text.length > 56 || text.includes('\n')
   const expandable = text.includes('\n') || composite || !!widget || text.length > 26
   return (
     <div className={open || long ? 'col-span-full min-w-0' : 'min-w-0'}>
       <dt className="group/field flex items-center gap-1 text-xs text-muted-foreground">
-        <span className="truncate" title={name}>{name || '(unnamed)'}</span>
+        <span className="truncate" title={name}>{name || tr('(unnamed)')}</span>
         {actions}
       </dt>
       <dd className="text-sm whitespace-pre-wrap tabular-nums [overflow-wrap:anywhere]">
