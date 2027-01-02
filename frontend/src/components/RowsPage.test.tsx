@@ -47,3 +47,24 @@ it('waits for a resolved view before offering to copy a bare link', () => {
   expect(copy('?layout=grid')).not.toContain(' disabled=')
   expect(copy('?layout=list')).not.toContain(' disabled=')
 })
+
+it.each([
+  ['local', undefined, '', true],
+  ['s3', 'photos', '', true],
+  ['s3', null, '', false],
+  ['s3', null, 'photos/', true],
+] as const)('handles %s bucket %s at prefix "%s"', (type, bucket, prefix, allowed) => {
+  const client = new QueryClient()
+  client.setQueryData(['storages'], { storages: [{ name: 'data', type, valid: true, s3: { bucket } }] })
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/dataset/data/' + prefix]}>
+        <Routes>
+          <Route path="/dataset/:storage/*" element={<RowsPage folder />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(html.includes('Back to file browser')).toBe(allowed)
+  if (allowed && !prefix) expect(html).toContain('>data</h1>')
+})

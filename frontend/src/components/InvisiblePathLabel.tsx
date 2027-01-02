@@ -35,7 +35,7 @@ export function InvisiblePathLabel({ value, showInvisible, className, keepExtens
     return (
       <span className={cn('inline-flex min-w-0 max-w-full', className)} title={value}>
         <span className="min-w-0 truncate">{value.slice(0, dot)}</span>
-        <span className="max-w-[50%] shrink-0 truncate">{value.slice(dot)}</span>
+        <span className="max-w-full shrink-0 truncate">{value.slice(dot)}</span>
       </span>
     )
   }

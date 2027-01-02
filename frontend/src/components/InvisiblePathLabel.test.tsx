@@ -34,6 +34,7 @@ it('preserves the last extension and full name without splitting folders or invi
   expect(render(name)).toContain('title="' + name + '"')
   expect(render(name)).toContain('>.parquet</span>')
   expect(render(name, false)).toContain('>' + name + '</span>')
+  expect(render('a.parquet')).toContain('>.parquet</span>')
   expect(render('.env')).toContain('>.env</span>')
   expect(render('file\u200b.png')).toContain('file⟦U+200B⟧.png')
 })

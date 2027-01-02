@@ -154,6 +154,12 @@ it('opens a shared experiment grid and compares images from different records', 
   const tiles = document.querySelectorAll('[data-grid-tile]')
   expect(tiles.length).toBe(4)
   expect(tiles[0].getAttribute('aria-label')).toBe('#1 · source')
+  const selectFirst = () => tiles[0].querySelector<HTMLButtonElement>('button[aria-label="Open image at full size"]')!.click()
+  await act(async () => selectFirst())
+  const clear = document.querySelector<HTMLButtonElement>('[aria-label="Clear reference #1 · source"]')!
+  expect(clear.parentElement?.querySelector('h2')?.textContent).toBe('Experiment grid')
+  await act(async () => clear.click())
+  expect(clear.isConnected).toBe(false)
   for (const n of [0, 3]) {
     await act(async () => tiles[n].querySelector<HTMLButtonElement>('button[aria-label="Open image at full size"]')!.click())
   }
