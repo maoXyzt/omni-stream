@@ -32,6 +32,12 @@ thread_local! {
   static BOOKKEEPING: Cell<bool> = const { Cell::new(false) };
 }
 
+// Native planning needs more working memory than a single decoded row.
+pub(super) fn enable_scan() {
+  LIMIT.store(96 << 20, std::sync::atomic::Ordering::Relaxed);
+  enable();
+}
+
 pub(super) fn enable() {
   LIVE.get_or_init(Default::default);
 }

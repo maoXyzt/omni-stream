@@ -600,7 +600,7 @@ function RowsContent({ fileKey, source, storage, loading, embedded = [] }: RowsV
             <RowSkeletons count={3} ruleCount={rules.length || 1} />
           ) : totalRows === 0 && !errorMessage ? (
             <div className="rounded-md border border-dashed bg-muted/30 p-8 text-center text-sm text-muted-foreground">
-              {tr("Empty file")}
+              {source.lance?.matches ? tr("No matching records") : tr("Empty file")}
             </div>
           ) : (
             <div className={cn('grid min-w-0 items-start gap-2', displayed.layout === 'grid' ? {

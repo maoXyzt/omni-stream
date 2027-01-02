@@ -8,6 +8,7 @@ export function cardColumns(source: RowsSource, view: CardView, images: string[]
   if (!source.lance && (source.kind !== 'parquet' || !view.fields || view.layout === 'conversation')) return
   const fields = view.fields && view.layout !== 'conversation' ? view.fields :
     source.columns.filter(c => !c.type.startsWith('FixedSizeList')).map(c => c.name)
+  if (source.lance && !fields.length && !images.length && !view.pins?.length && view.fields) return []
   const columns = new Set(source.columns.map(c => c.name))
   const required = new Set([...fields, ...images, ...view.pins ?? []]
     .map(name => projectionRoot(name, columns)))

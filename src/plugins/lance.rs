@@ -20,6 +20,9 @@ pub struct PageQuery {
   pub storage: Option<String>,
   // JSON array of top-level Lance field IDs, passed through unchanged.
   pub columns: Option<String>,
+  // Structured predicates for a filtered schema, or a page of snapshot offsets.
+  pub filter: Option<String>,
+  pub indices: Option<String>,
   pub offset: usize,
   pub limit: Option<usize>,
   pub version: Option<u64>,

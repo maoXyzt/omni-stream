@@ -55,7 +55,7 @@ export interface ReadRowsResult {
 
 export interface RowsSource {
   parquet?: ParquetSource
-  lance?: { snapshot: string; version?: number; omitted: string[]; embedded?: { name: string; id: number }[] }
+  lance?: { snapshot: string; matches?: number[]; unfiltered?: number; filterColumns?: ColumnInfo[]; version?: number; omitted: string[]; embedded?: { name: string; id: number }[] }
   kind: 'lance' | 'parquet' | 'jsonl' | 'json' | 'csv' | 'folder'
   folder?: { images: string[], partial: boolean, snapshot: number }
   columns: ColumnInfo[]
