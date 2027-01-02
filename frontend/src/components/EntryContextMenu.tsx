@@ -44,7 +44,7 @@ import { Input } from '@/components/ui/input'
 import { FileDetailsDialog } from '@/components/FileDetailsDialog'
 import { useFavorites } from '@/hooks/use-favorites'
 import { useStorages } from '@/hooks/use-storage'
-import { absolutePathOf, basenameOf } from '@/lib/path'
+import { absolutePathOf, basenameOf, encodeKey } from '@/lib/path'
 import type { FileEntry } from '@/types/storage'
 
 interface EntryContextMenuProps {
@@ -195,6 +195,13 @@ export function EntryContextMenu({
       <ContextMenu>
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
         <ContextMenuContent>
+          {entry.is_dir && storageName && (
+            <ContextMenuItem asChild>
+              <a href={`/dataset/${encodeURIComponent(storageName)}/${encodeKey(entry.key)}`}>
+                <FolderTree /> Open as dataset
+              </a>
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={() => copyText(name, 'name')}>
             <Copy />
             Copy name

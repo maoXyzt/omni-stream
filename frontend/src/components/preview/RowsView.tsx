@@ -242,7 +242,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     enabled: !!projection && viewing && !!rowNumber,
   })
   const rowsQuery = useQuery({
-    queryKey: ['rows-data', storage ?? null, fileKey, pageIndex, ...(projection ? [projectionKey] : [])] as const,
+    queryKey: ['rows-data', storage ?? null, fileKey, pageIndex, ...(source.folder ? [source.folder.snapshot] : projection ? [projectionKey] : [])] as const,
     queryFn: async () => ({
       pageIndex,
       page: await source.readRows(
@@ -283,7 +283,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     if (!rowsQuery.data?.page.hasMore) return
     const next = pageIndex + 1
     void queryClient.prefetchQuery({
-      queryKey: ['rows-data', storage ?? null, fileKey, next, ...(projection ? [projectionKey] : [])] as const,
+      queryKey: ['rows-data', storage ?? null, fileKey, next, ...(source.folder ? [source.folder.snapshot] : projection ? [projectionKey] : [])] as const,
       queryFn: async () => ({
         pageIndex: next,
         page: await source.readRows(
@@ -450,7 +450,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground">
           {!sampling && <span>{formatRowRange(renderedPageIndex, ROWS_PAGE, rows.length, totalRows)}</span>}
-          {!sampling && source.kind !== 'parquet' && <PartialInfoNotice format={source.kind} compact />}
+          {!sampling && source.kind !== 'parquet' && source.kind !== 'folder' && <PartialInfoNotice format={source.kind} compact />}
           {diagnostics?.skippedLines && diagnostics.skippedLines > 0 && (
             <span
               className="rounded-md border border-dashed border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-300"

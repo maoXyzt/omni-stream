@@ -13,9 +13,12 @@ import { RowsView } from '@/components/preview/RowsView'
 import { useStorages } from '@/hooks/use-storage'
 import { extractErrorDetail } from '@/lib/api-error'
 import { copyText } from '@/lib/clipboard'
+import { folderSource } from '@/lib/folder-source'
+import { encodeKey } from '@/lib/path'
+import { withImageSetup, MAX_IMAGE_FIELDS } from '@/lib/image-setup'
 import { loadRowsSource } from '@/lib/rows-source'
 
-export function RowsPage() {
+export function RowsPage({ folder = false }: { folder?: boolean }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const params = useParams()
@@ -26,17 +29,18 @@ export function RowsPage() {
   const storageName = params.storage ?? ''
   // React Router's catch-all `*` is unescaped. Strip leading slashes so the
   // first segment is the file's top-level directory, not an empty string.
-  const fileKey = (params['*'] ?? '').replace(/^\/+/, '')
+  const path = (params['*'] ?? '').replace(/^\/+/, '')
 
+  const fileKey = folder && path ? path.replace(/\/+$/, '') + '/' : path
   const storagesQuery = useStorages()
   const src = proxyUrl(fileKey, storageName || undefined)
 
   const sourceQuery = useQuery({
-    queryKey: ['rows-source', storageName, fileKey] as const,
-    queryFn: () => loadRowsSource(src, fileKey),
+    queryKey: [folder ? 'folder-source' : 'rows-source', storageName, fileKey] as const,
+    queryFn: folder ? ({ signal }) => folderSource(fileKey, storageName, signal) : () => loadRowsSource(src, fileKey),
     enabled: fileKey.length > 0,
-    staleTime: 60_000,
-    retry: 1,
+    staleTime: folder ? Infinity : 60_000,
+    retry: folder ? false : 1,
   })
 
   // Validate storage exists in the user's roster — typo'd / removed storage
@@ -76,13 +80,21 @@ export function RowsPage() {
     )
   }
 
+  const listing = sourceQuery.data?.folder
+  if (listing && !search.toString()) {
+    const preset = withImageSetup(new URLSearchParams({ layout: 'list' }), {
+      storage: storageName, root: '', fields: listing.images.slice(0, MAX_IMAGE_FIELDS),
+    })
+    return <Navigate replace to={{ search: preset.toString() }} />
+  }
+
   const backToBrowser = () => {
     const lastSlash = fileKey.lastIndexOf('/')
     const parentDir = lastSlash >= 0 ? fileKey.slice(0, lastSlash + 1) : ''
-    navigate(`/s/${encodeURIComponent(storageName)}/${parentDir}`)
+    navigate(`/s/${encodeURIComponent(storageName)}/${parentDir ? encodeKey(parentDir) + "/" : ""}`)
   }
 
-  const fileName = fileKey.split('/').pop() ?? fileKey
+  const fileName = fileKey.replace(/\/$/, '').split('/').pop() ?? fileKey
   const sourceError = sourceQuery.error
     ? extractErrorDetail(sourceQuery.error)
     : null
@@ -104,7 +116,7 @@ export function RowsPage() {
             {fileName}
           </h1>
           <span className="truncate text-[11px] text-muted-foreground" title={fileKey}>
-            {storageName} · {fileKey.slice(0, -fileName.length) || '/'}
+            {storageName} · {folder ? fileKey : fileKey.slice(0, -fileName.length) || '/'}
           </span>
         </div>
         <Button variant="outline" size="sm" aria-label="Copy card link" disabled={!canCopy}
@@ -125,6 +137,10 @@ export function RowsPage() {
         tabIndex={-1}
         className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2 sm:px-5"
       >
+        {listing && <p className="pb-2 text-xs text-muted-foreground">
+          Matched by file stem · Current folder and immediate subfolders.
+          {listing.partial && <strong className="ml-1 text-amber-700 dark:text-amber-400">Partial scan (up to 8 subfolders, 2 pages per folder). Unmatched files may be outside this range.</strong>}
+        </p>}
         {sourceError ? (
           <Alert variant="destructive" className="max-w-xl">
             <AlertCircle className="size-4" />
