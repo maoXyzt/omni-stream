@@ -1,4 +1,4 @@
-import { UiError } from '@/i18n'
+import { UiError } from '../i18n/ui-error.ts'
 import type { CardSize, Layout } from './card-view'
 import type { Snapshot } from './view-presets'
 

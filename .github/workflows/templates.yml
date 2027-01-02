@@ -5,6 +5,7 @@ on:
     paths: &inputs
       - 'templates/**'
       - 'frontend/src/lib/view-template.ts'
+      - 'frontend/src/i18n/ui-error.ts'
       - 'frontend/src/lib/template-index.ts'
       - '.github/workflows/templates.yml'
       - 'frontend/.node-version'

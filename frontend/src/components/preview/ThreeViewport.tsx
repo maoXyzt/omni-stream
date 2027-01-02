@@ -1,4 +1,5 @@
-import { UiError, useTr, translate } from '@/i18n'
+import { UiError } from '@/i18n/ui-error'
+import { useTr, translate } from '@/i18n'
 import {
   useEffect,
   useMemo,

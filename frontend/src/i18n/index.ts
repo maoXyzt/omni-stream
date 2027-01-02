@@ -75,13 +75,3 @@ export function translate(message: Message, ...values: unknown[]) {
 export function uiLabel(tr: ReturnType<typeof useTr>, label: string) {
   return Object.hasOwn(messages, label) ? tr(label as Message) : label
 }
-
-// Keep client-side validation messages separate from raw server diagnostics.
-export class UiError extends Error {
-  readonly key: Message
-
-  constructor(key: Message) {
-    super(key)
-    this.key = key
-  }
-}

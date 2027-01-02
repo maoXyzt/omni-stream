@@ -1,4 +1,5 @@
-import { UiError, useTr } from '@/i18n'
+import { UiError } from '@/i18n/ui-error'
+import { useTr } from '@/i18n'
 import { TemplateGallery } from './TemplateGallery'
 import { DelayedPreview } from './ImageSetupDialog'
 import { DefaultRowCard } from './DefaultRowCard'
