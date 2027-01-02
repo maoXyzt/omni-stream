@@ -39,6 +39,7 @@ it('round-trips reference and settings while preserving unrelated directory para
   const ref = '猫&?.jpg'
   const pair: Comparison = {
     mode: 'mask',
+    analysis: { threshold: 16, inverse: true, outline: true },
     divider: 23,
     opacity: 0,
     color: '#11aaff',
