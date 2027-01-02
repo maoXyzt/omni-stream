@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import type { ReactNode } from 'react'
 import type { conversation, Turn } from '@/lib/conversation'
 import { collectImages, type DatasetImage } from '@/lib/dataset-viewer'
@@ -11,6 +12,7 @@ export function Conversation({ row, images, onOpen, parsed }: {
   images?: CardImageSettings
   onOpen?: (image: DatasetImage) => void
 }) {
+  const tr = useTr()
   const { history, chosen, rejected } = parsed
   const items = images ? collectImages(row, images.fields).items : []
   const used = new Set<DatasetImage>()
@@ -55,7 +57,7 @@ export function Conversation({ row, images, onOpen, parsed }: {
           used.add(match)
           blocks.push(picture(match))
         } else {
-          blocks.push(<p key={blocks.length} className="break-all font-mono text-xs text-muted-foreground">Image · {part.image}</p>)
+          blocks.push(<p key={blocks.length} className="break-all font-mono text-xs text-muted-foreground">{tr("Image ·")} {part.image}</p>)
         }
       }
       return (
@@ -71,14 +73,14 @@ export function Conversation({ row, images, onOpen, parsed }: {
   const good = thread(chosen)
   const bad = thread(rejected)
   const extra = items.filter(item => !used.has(item))
-  return <section aria-label="Conversation" className="min-w-0 space-y-2">
+  return <section aria-label={tr("Conversation")} className="min-w-0 space-y-2">
     {!!extra.length && <div className="grid grid-cols-1 gap-2 @md:grid-cols-2">{extra.slice(0, 4).map(picture)}
-      {extra.length > 4 && onOpen && <button type="button" className="text-xs underline" onClick={() => onOpen(extra[4])}>+{extra.length - 4} images</button>}
+      {extra.length > 4 && onOpen && <button type="button" className="text-xs underline" onClick={() => onOpen(extra[4])}>+{extra.length - 4} {tr("images")}</button>}
     </div>}
     {main}
     {!!(good.length || bad.length) && <div className="grid gap-2 @xl:grid-cols-2">
-      <div className="min-w-0 space-y-1"><h3 className="text-xs font-medium">Chosen</h3>{good.length ? good : '—'}</div>
-      <div className="min-w-0 space-y-1"><h3 className="text-xs font-medium">Rejected</h3>{bad.length ? bad : '—'}</div>
+      <div className="min-w-0 space-y-1"><h3 className="text-xs font-medium">{tr("Chosen")}</h3>{good.length ? good : '—'}</div>
+      <div className="min-w-0 space-y-1"><h3 className="text-xs font-medium">{tr("Rejected")}</h3>{bad.length ? bad : '—'}</div>
     </div>}
   </section>
 }

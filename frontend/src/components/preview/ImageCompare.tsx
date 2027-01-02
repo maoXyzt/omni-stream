@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { initialAnalysis } from '@/lib/image-analysis'
 import { PixelAnalysis } from './PixelAnalysis'
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
@@ -40,6 +41,7 @@ function label(item: ImagePosition) {
 }
 
 export function ImageCompare({ ready = true, items, first, comparison, baseFor, fileSource, change, ...settings }: Props) {
+  const tr = useTr()
   const stage = useRef<HTMLDivElement>(null)
   const { second } = comparison
   const positions = [first, second]
@@ -58,34 +60,34 @@ export function ImageCompare({ ready = true, items, first, comparison, baseFor, 
     }) : []
   const update = (patch: Partial<Comparison>) => change(first, { ...comparison, ...patch })
   return (
-    <section aria-label="Image comparison" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-label={tr("Image comparison")} className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <div hidden={settings.immersive} className="flex flex-wrap items-center gap-1 border-b p-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-1">
           {positions.map((position, i) => (
             <label key={i} className={cn('flex min-w-0 flex-1 items-center gap-1.5 text-xs', i && 'order-last')}>
               <span className="rounded bg-muted px-1.5 py-1 font-semibold">{i ? 'B' : 'A'}</span>
-              <select aria-label={i ? 'Image B' : 'Image A'} title={fileSource ? position.field : label(position)} value={indices[i]}
+              <select aria-label={i ? tr("Image B") : tr("Image A")} title={fileSource ? position.field : label(position)} value={indices[i]}
                 className="h-8 min-w-0 flex-1 rounded-md border bg-background px-1 pointer-coarse:min-h-10"
                 onChange={e => {
                   const selected = items[Number(e.target.value)]
                   if (i) update({ second: selected })
                   else change(selected, comparison)
                 }}>
-                {indices[i] < 0 && <option disabled value={-1}>{label(position)} (missing)</option>}
+                {indices[i] < 0 && <option disabled value={-1}>{label(position)} {tr("(missing)")}</option>}
                 {items.map((item, n) => (
                   <option key={n} value={n} disabled={indices[1 - i] === n}>{fileSource ? item.field : label(item)}</option>
                 ))}
               </select>
             </label>
           ))}
-          <Button variant="ghost" size="icon-sm" aria-label="Swap images" title="Swap images"
+          <Button variant="ghost" size="icon-sm" aria-label={tr("Swap images")} title={tr("Swap images")}
             onClick={() => change(second, { ...comparison, second: first })}><ArrowLeftRight /></Button>
         </div>
-        <Button size="sm" variant="ghost" className="ml-auto max-[360px]:px-1" title="Exit comparison" aria-label="Single"
-          onClick={() => change(first)}><ImageIcon /> <span className="max-[360px]:hidden">Single</span></Button>
+        <Button size="sm" variant="ghost" className="ml-auto max-[360px]:px-1" title={tr("Exit comparison")} aria-label={tr("Single")}
+          onClick={() => change(first)}><ImageIcon /> <span className="max-[360px]:hidden">{tr("Single")}</span></Button>
       </div>
       {ready ? <Stage {...settings} stage={stage} key={JSON.stringify(sources.map(s => s?.ok ? s.url : null))}
-        regions={regions} sources={sources} comparison={comparison} update={update} /> : <Loader2 className="m-auto animate-spin" aria-label="Loading comparison" />}
+        regions={regions} sources={sources} comparison={comparison} update={update} /> : <Loader2 className="m-auto animate-spin" aria-label={tr("Loading comparison")} />}
     </section>
   )
 }
@@ -101,6 +103,7 @@ interface StageProps extends ViewSettings {
 }
 
 function Stage({ stage, regions, sources, comparison, update, initialView, saveView, immersive }: StageProps) {
+  const tr = useTr()
   const { mode, divider, showB } = comparison
   const [view, setView] = useState(initialView)
   useEffect(() => saveView(view), [view, saveView])
@@ -209,7 +212,7 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
   }
   return (
     <>
-      <div ref={stage} tabIndex={0} role="group" aria-label="Comparison surface" className={cn('relative isolate min-h-0 flex-1 overflow-hidden bg-black select-none',
+      <div ref={stage} tabIndex={0} role="group" aria-label={tr("Comparison surface")} className={cn('relative isolate min-h-0 flex-1 overflow-hidden bg-black select-none',
         split && 'grid grid-rows-2 gap-px bg-border sm:grid-cols-2 sm:grid-rows-1')}>
         {sources.map((source, i) => {
           const side = i ? 'B' : 'A'
@@ -229,22 +232,22 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
               onDoubleClick={loaded ? () => setView(!view.actual && view.zoom === 1 ? { ...fit, actual: true } : fit) : undefined}>
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-hidden p-3 text-center text-xs">
                 {!source?.ok ? (
-                  <p role="status">{side} · {source?.reason ?? 'Image missing in this record'}</p>
+                  <p role="status">{side} · {source?.reason ?? tr("Image missing in this record")}</p>
                 ) : status[i] === 'external' ? (
                   <>
                     <p className="max-h-[45%] max-w-full touch-pan-y overflow-auto break-all">{source.url}</p>
-                    <Button size="sm" onClick={() => mark(i, 'loading')}>Load external image {side}</Button>
+                    <Button size="sm" onClick={() => mark(i, 'loading')}>{tr("Load external image")} {side}</Button>
                   </>
                 ) : status[i] === 'error' ? (
                   <>
-                    <Button size="sm" onClick={() => mark(i, 'loading')}>Retry image {side}</Button>
+                    <Button size="sm" onClick={() => mark(i, 'loading')}>{tr("Retry image")} {side}</Button>
                     <ImageDiagnostic src={source.url} />
                   </>
                 ) : (
                   <>
-                    {status[i] === 'loading' && <Loader2 className="animate-spin" aria-label={'Loading ' + side} />}
+                    {status[i] === 'loading' && <Loader2 className="animate-spin" aria-label={tr("Loading") + ' ' + side} />}
                     <img data-original={side} fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-contain" draggable={false}
-                      alt={'Image ' + side} src={source.url} decoding="async"
+                      alt={tr("Image") + ' ' + side} src={source.url} decoding="async"
                       style={{ transform, opacity: tint ? 0 : 1 }}
                       onLoad={event => {
                         const image = event.currentTarget
@@ -268,7 +271,7 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
             transform={'translate(' + visible.x * 100 + '%, ' + visible.y * 100 + '%) scale(' + analysisZoom + ')'}
             maskOnly={mask} options={analysis} regionUrl={regionUrl} color={color} opacity={opacity} />}
         {!split && mode === 'slider' && (
-          <div role="slider" tabIndex={0} aria-label="Comparison divider" aria-valuemin={1} aria-valuemax={99}
+          <div role="slider" tabIndex={0} aria-label={tr("Comparison divider")} aria-valuemin={1} aria-valuemax={99}
             aria-valuenow={percent} style={{ left: percent + '%' }}
             className="absolute inset-y-0 flex w-9 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center focus-visible:ring-2 focus-visible:ring-primary"
             onKeyDown={e => {
@@ -296,82 +299,82 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
         )}
       </div>
       <div hidden={immersive} className="flex flex-wrap items-center justify-center gap-1 border-t p-1">
-        <div role="group" aria-label="Comparison mode" className="flex rounded-lg bg-muted p-0.5">
+        <div role="group" aria-label={tr("Comparison mode")} className="flex rounded-lg bg-muted p-0.5">
           {modes.map(([value, name, Icon]) => (
-            <Button key={value} size="sm" variant="ghost" aria-label={name} title={name}
+            <Button key={value} size="sm" variant="ghost" aria-label={tr(name)} title={tr(name)}
               className="px-2 aria-pressed:bg-background aria-pressed:shadow-sm" aria-pressed={value === mode}
               onClick={e => {
                 update({ mode: value, analysis: value === mode ? comparison.analysis : undefined })
                 // Pointer users can hold Space immediately after choosing Toggle.
                 if (value === 'toggle' && e.detail > 0) stage.current?.focus()
               }}>
-              <Icon /><span className="hidden @[54rem]:inline">{name}</span>
+              <Icon /><span className="hidden @[54rem]:inline">{tr(name)}</span>
             </Button>
           ))}
         </div>
         {dimensions[0] && dimensions[1] && dimensions[0] !== dimensions[1] && status.every(s => s === 'loaded') &&
           <span className="text-xs text-amber-600 dark:text-amber-300">
-            A {dimensions[0]} · B {dimensions[1]} · {view.actual ? 'Original scale' : 'Fit each separately'}
+            A {dimensions[0]} · B {dimensions[1]} · {view.actual ? tr("Original scale") : tr("Fit each separately")}
           </span>}
-        {externalMask && <span className="text-xs">Choose a storage image for mask B.</span>}
+        {externalMask && <span className="text-xs">{tr("Choose a storage image for mask B.")}</span>}
         {canAnalyze && <Button variant="outline" size="sm" aria-pressed={!!analysis}
           className="aria-pressed:bg-accent" onClick={() => update({ analysis: analysis ? undefined : initialAnalysis })}>
-          {mask ? 'Inspect mask' : 'Heatmap'}
+          {mask ? tr("Inspect mask") : tr("Heatmap")}
         </Button>}
         {analysis && <>
           {!mask && <>
-            <label className="flex items-center gap-1 text-xs" title="Maximum change in any RGB channel, 0–255">
-              Threshold
+            <label className="flex items-center gap-1 text-xs" title={tr("Maximum change in any RGB channel, 0–255")}>
+              {tr("Threshold")}
               <input type="range" min={0} max={255} className="w-20 @[26rem]:w-24" value={analysis.threshold}
                 onChange={e => update({ analysis: { ...analysis, threshold: e.target.valueAsNumber } })} />
               {analysis.threshold}
             </label>
-            {(regions.length > 0 || activeRegion) && <select value={regionIndex} aria-label="Region mask"
+            {(regions.length > 0 || activeRegion) && <select value={regionIndex} aria-label={tr("Region mask")}
               className="h-8 pointer-coarse:min-h-11 max-w-28 @[28rem]:max-w-44 rounded border bg-background text-xs"
               onChange={e => {
                 const item = regions[Number(e.target.value)]
                 update({ analysis: { ...analysis, region: item && { field: item.field, index: item.index } } })
               }}>
-              {activeRegion && regionIndex < 0 && <option value={-1} disabled>Mask unavailable</option>}
-              <option value={activeRegion && regionIndex < 0 ? -2 : -1}>No region mask</option>
+              {activeRegion && regionIndex < 0 && <option value={-1} disabled>{tr("Mask unavailable")}</option>}
+              <option value={activeRegion && regionIndex < 0 ? -2 : -1}>{tr("No region mask")}</option>
               {regions.map((r, i) => <option key={i} value={i}>{label(r)}</option>)}
             </select>}
           </>}
           {(mask || activeRegion) && <label className="flex items-center gap-1 text-xs">
             <input type="checkbox" checked={analysis.inverse}
-              onChange={e => update({ analysis: { ...analysis, inverse: e.target.checked } })} />Invert
+              onChange={e => update({ analysis: { ...analysis, inverse: e.target.checked } })} />{tr("Invert")}
           </label>}
           {mask && <label className="flex items-center gap-1 text-xs">
             <input type="checkbox" checked={analysis.outline}
-              onChange={e => update({ analysis: { ...analysis, outline: e.target.checked } })} />Outline only
+              onChange={e => update({ analysis: { ...analysis, outline: e.target.checked } })} />{tr("Outline only")}
           </label>}
         </>}
         {(overlay || analysis) && (
           <div className="flex items-center gap-2 px-1 text-xs">
-            {mask && <input type="color" aria-label="Mask color" className="size-7 cursor-pointer" value={color}
+            {mask && <input type="color" aria-label={tr("Mask color")} className="size-7 cursor-pointer" value={color}
               onChange={e => update({ color: e.target.value })} />}
-            <label className="flex items-center gap-2">{analysis ? 'Opacity' : 'B'}
-              <input type="range" aria-label="Overlay opacity" min={0} max={100} className="w-16 @[26rem]:w-24 accent-primary"
+            <label className="flex items-center gap-2">{analysis ? tr("Opacity") : 'B'}
+              <input type="range" aria-label={tr("Overlay opacity")} min={0} max={100} className="w-16 @[26rem]:w-24 accent-primary"
                 value={opacity} onChange={e => update({ opacity: e.target.valueAsNumber })} />
               <span className="w-9 tabular-nums">{opacity}%</span>
             </label>
           </div>
         )}
         {toggle && (
-          <Button variant="secondary" size="sm" title="Hold Space to peek at the other image"
-            aria-label={showB ? 'Show A' : 'Show B'} onClick={() => update({ showB: !showB })}>
-            <ArrowLeftRight /> Show {showB ? 'A' : 'B'}<span className="hidden text-xs text-muted-foreground sm:inline">Hold Space</span>
+          <Button variant="secondary" size="sm" title={tr("Hold Space to peek at the other image")}
+            aria-label={showB ? tr("Show A") : tr("Show B")} onClick={() => update({ showB: !showB })}>
+            <ArrowLeftRight /> {tr("Show")} {showB ? 'A' : 'B'}<span className="hidden text-xs text-muted-foreground sm:inline">{tr("Hold Space")}</span>
           </Button>
         )}
-        <div role="group" aria-label="Image zoom" className="flex shrink-0 items-center gap-px">
-          <Button size="sm" variant="ghost" aria-label="Original resolution" className="aria-pressed:bg-accent" aria-pressed={!!view.actual && view.zoom === 1}
+        <div role="group" aria-label={tr("Image zoom")} className="flex shrink-0 items-center gap-px">
+          <Button size="sm" variant="ghost" aria-label={tr("Original resolution")} className="aria-pressed:bg-accent" aria-pressed={!!view.actual && view.zoom === 1}
             onClick={() => setView({ ...fit, actual: true })}>1:1</Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Zoom out" disabled={view.zoom <= (view.actual ? 0.05 : 1)} onClick={() => zoom(0.8)}><Minus /></Button>
-          <Button size="sm" variant="ghost" aria-label="Fit both images" title="Reset zoom and pan (0)"
+          <Button size="icon-sm" variant="ghost" aria-label={tr("Zoom out")} disabled={view.zoom <= (view.actual ? 0.05 : 1)} onClick={() => zoom(0.8)}><Minus /></Button>
+          <Button size="sm" variant="ghost" aria-label={tr("Fit both images")} title={tr("Reset zoom and pan (0)")}
             aria-pressed={!view.actual && view.zoom === 1}
             className="min-w-14 tabular-nums aria-pressed:bg-accent" onClick={() => setView(fit)}>
-            {!view.actual && view.zoom === 1 ? 'Fit' : Math.round(view.zoom * 100) + '%'}</Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Zoom in" disabled={view.zoom >= 16} onClick={() => zoom(1.25)}><Plus /></Button>
+            {!view.actual && view.zoom === 1 ? tr("Fit") : Math.round(view.zoom * 100) + '%'}</Button>
+          <Button size="icon-sm" variant="ghost" aria-label={tr("Zoom in")} disabled={view.zoom >= 16} onClick={() => zoom(1.25)}><Plus /></Button>
         </div>
       </div>
     </>

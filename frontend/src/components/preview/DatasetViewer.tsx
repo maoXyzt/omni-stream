@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { fieldValue } from '@/lib/nested-fields'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Lock, LockOpen, Minimize, Columns2, Link2, PanelRight, X } from 'lucide-react'
@@ -46,6 +47,7 @@ interface Props {
 }
 
 export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navigate, number, total, row, nextRow, images, preferred, comparison, fields, hasNext, error, retry, go, close }: Props) {
+  const tr = useTr()
   const surface = useRef<HTMLDivElement>(null)
   const [help, setHelp] = useState(false)
   const [inspect, setInspect] = useState(false)
@@ -118,68 +120,68 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
         onCloseAutoFocus={(event) => event.preventDefault()}
         className={hideControls ? 'flex h-dvh max-h-dvh max-w-screen flex-col gap-0 rounded-none border-0 p-0 sm:max-w-screen' : "flex h-dvh max-h-dvh max-w-full max-sm:rounded-none sm:h-[96dvh] sm:max-h-[96dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]"}>
         {hideControls && <Button variant="secondary" size="icon-sm" className="absolute right-2 top-2 z-30 opacity-60 hover:opacity-100"
-          aria-label="Exit immersive view" onClick={() => setImmersive(false)}><Minimize /></Button>}
+          aria-label={tr("Exit immersive view")} onClick={() => setImmersive(false)}><Minimize /></Button>}
         <header hidden={hideControls} className="flex items-center border-b px-1 py-1.5 sm:gap-1 sm:px-3">
-          <Button size="icon-sm" variant="ghost" aria-label="Previous row" title="Previous row (←)"
+          <Button size="icon-sm" variant="ghost" aria-label={tr("Previous row")} title={tr("Previous row (←)")}
             disabled={!row || !canBack} onClick={() => step(-1)}><ChevronLeft /></Button>
           <DialogTitle className="min-w-0 truncate text-sm tabular-nums" aria-live="polite" title={title}>
-            <span className="sr-only">Dataset viewer · Row </span>
-            {focus && <span className="mr-2 hidden text-xs text-muted-foreground sm:inline">Focus</span>}
+            <span className="sr-only">{tr("Dataset viewer · Row")} </span>
+            {focus && <span className="mr-2 hidden text-xs text-muted-foreground sm:inline">{tr("Focus")}</span>}
             {navigate ? (
-              <button type="button" className="max-w-full truncate align-middle hover:underline" onClick={navigate} title="Go to row (G)" disabled={!row}>
+              <button type="button" className="max-w-full truncate align-middle hover:underline" onClick={navigate} title={tr("Go to row (G)")} disabled={!row}>
                 <span className="hidden sm:inline">{title}</span>
                 <span className="sm:hidden">#{number.toLocaleString()}</span>
               </button>
             ) : title}
           </DialogTitle>
-          <Button size="icon-sm" variant="ghost" aria-label="Next row" title="Next row (→)"
+          <Button size="icon-sm" variant="ghost" aria-label={tr("Next row")} title={tr("Next row (→)")}
             disabled={!row || !canNext} onClick={() => step(1)}><ChevronRight /></Button>
           {comparison && startBlind && <Button className="max-[380px]:hidden" size="xs" variant="outline" disabled={!ready} onClick={startBlind}>
-            Blind test
+            {tr("Blind test")}
           </Button>}
-          <Button variant="ghost" size="icon-sm" className="ml-auto" title={focus ? 'Copy focus link' : 'Copy image link'} aria-label={focus ? 'Copy focus link' : 'Copy image link'}
+          <Button variant="ghost" size="icon-sm" className="ml-auto" title={focus ? tr("Copy focus link") : tr("Copy image link")} aria-label={focus ? tr("Copy focus link") : tr("Copy image link")}
             disabled={!row || (!focus && !comparison && !current)} onClick={async () => {
-              if (await copyText(shareUrl(window.location.href, number, comparison ? preferred : (current ?? preferred), comparison))) toast.success(focus ? 'Focus link copied' : 'Image link copied')
-              else toast.error('Copy the link from the address bar.')
+              if (await copyText(shareUrl(window.location.href, number, comparison ? preferred : (current ?? preferred), comparison))) toast.success(focus ? tr("Focus link copied") : tr("Image link copied"))
+              else toast.error(tr("Copy the link from the address bar."))
             }}><Link2 /></Button>
           {!textOnly && <>
-            <Button size="icon-sm" variant="ghost" className="aria-pressed:bg-accent" aria-label="Record details" title="Record details (I)"
+            <Button size="icon-sm" variant="ghost" className="aria-pressed:bg-accent" aria-label={tr("Record details")} title={tr("Record details (I)")}
               aria-pressed={details} onClick={() => setDetails(!details)}><PanelRight /></Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Lock viewport" aria-pressed={locked}
-              className="hidden aria-pressed:bg-accent sm:inline-flex" title="Keep zoom and pan across rows"
+            <Button size="icon-sm" variant="ghost" aria-label={tr("Lock viewport")} aria-pressed={locked}
+              className="hidden aria-pressed:bg-accent sm:inline-flex" title={tr("Keep zoom and pan across rows")}
               onClick={() => setLocked(v => !v)}>{locked ? <Lock /> : <LockOpen />}</Button>
             <ViewerTools startBlind={comparison && ready ? startBlind : undefined} key={selection} surface={surface} locked={locked} toggleLock={() => setLocked(v => !v)} baseFor={images.baseFor} inspect={inspect}
               items={!ready ? [] : comparison ? [preferred, comparison.second].map(pos => items.find(item => sameImage(item, pos))) : [current]}
               toggleHelp={() => setHelp(v => !v)} toggleInspect={() => setInspect(v => !v)} immerse={() => setImmersive(true)} />
           </>}
-          <Button size="icon-sm" variant="ghost" aria-label="Close viewer" title="Close (Esc)" onClick={close}><X /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label={tr("Close viewer")} title={tr("Close (Esc)")} onClick={close}><X /></Button>
         </header>
         {help && <div className="flex items-center gap-2 border-b bg-muted px-3 py-1 text-xs">
-          <span className="flex-1">G Go to row · ← → Rows · {focus && 'J / K Rows · '} + − Zoom · 0 Fit · 1 Actual size · I Details · V Immersive · ? Help · Esc Back
-            {comparison ? ' · Space Peek in Toggle' : ' · ↑ ↓ Images · R Rotate · F Fullscreen'}</span>
-          <Button size="icon-xs" variant="ghost" aria-label="Hide shortcuts" onClick={() => setHelp(false)}><X /></Button>
+          <span className="flex-1">{tr("G Go to row · ← → Rows ·")} {focus && tr("J / K Rows ·")} {tr("+ − Zoom · 0 Fit · 1 Actual size · I Details · V Immersive · ? Help · Esc Back")}
+            {comparison ? tr("· Space Peek in Toggle") : tr("· ↑ ↓ Images · R Rotate · F Fullscreen")}</span>
+          <Button size="icon-xs" variant="ghost" aria-label={tr("Hide shortcuts")} onClick={() => setHelp(false)}><X /></Button>
         </div>}
         {inspect && !textOnly && !immersive && ready && row && !error && <PixelInspector key={selection} surface={surface} />}
         {current && !immersive && !comparison && (
           <div className="flex min-w-0 items-center gap-2 border-b bg-muted/30 px-3 py-1 text-xs text-muted-foreground" aria-live="polite">
             <span className="min-w-0 truncate font-medium text-foreground">{current.field} · {current.index}</span>
             <span className="shrink-0">{offset + 1} / {items.length}</span>
-            {fallback && <span>Requested image unavailable</span>}
+            {fallback && <span>{tr("Requested image unavailable")}</span>}
             {items.length > 1 && (
               <Button size="xs" variant="outline" className="ml-auto shrink-0" onClick={startCompare}>
-                <Columns2 /> Compare
+                <Columns2 /> {tr("Compare")}
               </Button>
             )}
           </div>
         )}
         {error ? (
           <div role="alert" className="m-auto max-w-full space-y-3 break-all p-4">{error}
-            <Button className="block" onClick={retry}>Retry</Button>
+            <Button className="block" onClick={retry}>{tr("Retry")}</Button>
           </div>
         ) : textOnly && row ? (
           <RecordDetails key={number} row={row} full fields={recordFields(row, fields)} />
         ) : !row ? (
-          <Skeleton className="m-3 flex-1" role="status" aria-label="Loading record" />
+          <Skeleton className="m-3 flex-1" role="status" aria-label={tr("Loading record")} />
         ) : (
           <div ref={surface} className="flex min-h-0 flex-1 flex-col md:flex-row">
             {comparison ? (
@@ -188,11 +190,11 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
             ) : (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                  {!ready ? <Skeleton className="size-full" aria-label="Loading image" /> : current ? (
+                  {!ready ? <Skeleton className="size-full" aria-label={tr("Loading image")} /> : current ? (
                     <ViewerImage key={JSON.stringify([number, current.field, current.index, current.path])}
                       immersive={immersive} initialView={locked ? settled.single : undefined} saveView={saveSingle}
                       image={current} nextRow={fallback ? undefined : nextRow} warmed={warmed} onWarm={setWarmed} base={images.baseFor(current.field)} />
-                  ) : <p className="text-sm text-muted-foreground">No image path in this record</p>}
+                  ) : <p className="text-sm text-muted-foreground">{tr("No image path in this record")}</p>}
                 </div>
                 {!immersive && items.length > 1 && <Filmstrip ready={ready} items={items} baseFor={images.baseFor} offset={offset} select={select} />}
               </div>
@@ -223,6 +225,7 @@ function ViewerImage({ image, base, nextRow, warmed, onWarm, immersive, initialV
   warmed?: string
   onWarm: (src: string) => void
 }) {
+  const tr = useTr()
   const sizes = useContext(CardImageContext)?.sizes
   const [loaded, setLoaded] = useState(false)
   const [initialWarm] = useState(warmed)
@@ -253,7 +256,7 @@ function ViewerImage({ image, base, nextRow, warmed, onWarm, immersive, initialV
     return (
       <div className="space-y-2 p-4 text-center">
         <p className="break-all font-mono text-xs">{result.url}</p>
-        <Button onClick={() => setApproved(true)}>Load external image</Button>
+        <Button onClick={() => setApproved(true)}>{tr("Load external image")}</Button>
       </div>
     )
   }
@@ -268,12 +271,13 @@ function Filmstrip({ ready, items, offset, baseFor, select }: {
   baseFor: CardImageSettings['baseFor']
   select: (index: number) => void
 }) {
+  const tr = useTr()
   const sizes = useContext(CardImageContext)?.sizes
   // Keep a small window around the current item, even for long arrays.
   const start = Math.max(0, Math.min(offset - 2, items.length - 5))
   return (
     <div className="flex items-center justify-center gap-1 border-t p-1">
-      <Button size="icon-sm" variant="ghost" aria-label="Previous image" disabled={!offset}
+      <Button size="icon-sm" variant="ghost" aria-label={tr("Previous image")} disabled={!offset}
         onClick={() => select(offset - 1)}><ArrowUp /></Button>
       {items.slice(start, start + 5).map((item, i) => {
         const n = start + i
@@ -293,7 +297,7 @@ function Filmstrip({ ready, items, offset, baseFor, select }: {
           </button>
         )
       })}
-      <Button size="icon-sm" variant="ghost" aria-label="Next image" disabled={offset === items.length - 1}
+      <Button size="icon-sm" variant="ghost" aria-label={tr("Next image")} disabled={offset === items.length - 1}
         onClick={() => select(offset + 1)}><ArrowDown /></Button>
     </div>
   )
@@ -304,9 +308,10 @@ function recordFields(row: RecordData, fields: string[] | null) {
 }
 
 function RecordDetails({ row, fields, full }: { row: RecordData; fields: string[]; full?: boolean }) {
+  const tr = useTr()
   const [raw, setRaw] = useState(false)
   return (
-    <aside aria-label="Record fields" className={full ? 'min-h-0 flex-1 overflow-auto p-4' : "max-h-[32%] shrink-0 overflow-auto border-t p-3 md:max-h-none md:w-[32%] md:max-w-md md:border-t-0 md:border-l"}>
+    <aside aria-label={tr("Record fields")} className={full ? 'min-h-0 flex-1 overflow-auto p-4' : "max-h-[32%] shrink-0 overflow-auto border-t p-3 md:max-h-none md:w-[32%] md:max-w-md md:border-t-0 md:border-l"}>
       <dl className="space-y-3 [overflow-wrap:anywhere]">
         {fields.map((key) => (
           <div key={key}>
@@ -318,7 +323,7 @@ function RecordDetails({ row, fields, full }: { row: RecordData; fields: string[
         ))}
       </dl>
       <details className="mt-3 border-t pt-2" onToggle={(e) => setRaw(e.currentTarget.open)}>
-        <summary className="cursor-pointer text-sm">Raw JSON</summary>
+        <summary className="cursor-pointer text-sm">{tr("Raw JSON")}</summary>
         {raw && <pre className="mt-2 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{rowJson(row)}</pre>}
       </details>
     </aside>
@@ -326,12 +331,13 @@ function RecordDetails({ row, fields, full }: { row: RecordData; fields: string[
 }
 
 function DetailValue({ value }: { value: unknown }) {
+  const tr = useTr()
   const [open, setOpen] = useState(false)
   if (value == null) return '—'
   if (value && typeof value === 'object' && !(value instanceof Date) && !(value instanceof Uint8Array)) {
     return (
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary className="cursor-pointer">{Array.isArray(value) ? value.length + ' items' : 'Object'}</summary>
+        <summary className="cursor-pointer">{Array.isArray(value) ? value.length + ' items' : tr("Object")}</summary>
         {open && formatCellExpanded(value)}
       </details>
     )

@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export function RowNavigator({ initial, source, total, current, pageStart, rows, images, previous, sample, visit, close }: Props) {
+  const tr = useTr()
   const [target, setTarget] = useState(String(current))
   const [method, setMethod] = useState<Sample['method']>(sample?.method ?? 'random')
   const [count, setCount] = useState(String(sample?.count ?? 20))
@@ -53,48 +55,48 @@ export function RowNavigator({ initial, source, total, current, pageStart, rows,
           document.getElementById('sample-method')?.focus()
         }
       }} className="max-h-[90dvh] gap-3 overflow-y-auto">
-        <DialogTitle>Navigate records</DialogTitle>
+        <DialogTitle>{tr("Navigate records")}</DialogTitle>
         <DialogDescription>
-          {total === null ? 'Streaming file. Jumping forward reads intervening rows. Sampling is limited to this page.' :
-            total.toLocaleString() + ' records. Sampling covers the entire file.'}
+          {total === null ? tr("Streaming file. Jumping forward reads intervening rows. Sampling is limited to this page.") :
+            total.toLocaleString() + ' ' + tr("records. Sampling covers the entire file.")}
         </DialogDescription>
         <form className="flex flex-wrap items-end gap-2" onSubmit={e => {
           e.preventDefault()
           if (canVisit(Number(target))) visit(Number(target))
         }}>
-          <label className="min-w-24 flex-1 text-xs">Go to row
+          <label className="min-w-24 flex-1 text-xs">{tr("Go to row")}
             <Input type="number" min={1} max={total ?? undefined} value={target} onChange={e => setTarget(e.target.value)} />
           </label>
-          <Button size="sm" disabled={!canVisit(Number(target))}>Go</Button>
-          <Button size="sm" variant="outline" type="button" onClick={() => visit(start + Math.floor(Math.random() * (end - start + 1)))}>Random</Button>
+          <Button size="sm" disabled={!canVisit(Number(target))}>{tr("Go")}</Button>
+          <Button size="sm" variant="outline" type="button" onClick={() => visit(start + Math.floor(Math.random() * (end - start + 1)))}>{tr("Random")}</Button>
           {previous && canVisit(previous) && <Button size="sm" variant="outline" type="button"
-            onClick={() => visit(previous)}>Resume #{previous}</Button>}
+            onClick={() => visit(previous)}>{tr("Resume #")}{previous}</Button>}
         </form>
         <section className="space-y-2 border-t pt-3 text-xs">
-          <h3 className="text-sm font-medium">Sample · rows {low}–{high}</h3>
+          <h3 className="text-sm font-medium">{tr("Sample · rows")} {low}–{high}</h3>
           {(low !== start || high !== end) && <Button size="xs" variant="outline" onClick={() => {
             setKeepRange(false)
             setFrom(String(start))
-          }}>Use rows {start}–{end}</Button>}
+          }}>{tr("Use rows")} {start}–{end}</Button>}
           <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-4">
-            <label>Method
+            <label>{tr("Method")}
               <select id="sample-method" className="block h-9 w-full rounded-md border bg-background px-1" value={method}
                 onChange={e => setMethod(e.target.value === 'stride' ? 'stride' : 'random')}>
-                <option value="random">Random</option><option value="stride">Stride</option>
+                <option value="random">{tr("Random")}</option><option value="stride">{tr("Stride")}</option>
               </select>
             </label>
-            <label>Count (1–100)<Input type="number" min={1} max={100} value={count} onChange={e => setCount(e.target.value)} /></label>
-            {method === 'random' ? <label>Seed<Input type="number" min={1} value={seed} onChange={e => setSeed(e.target.value)} /></label> : <>
-              <label>Start<Input type="number" min={low} max={high} value={from} onChange={e => setFrom(e.target.value)} /></label>
-              <label>Stride<Input type="number" min={1} value={stride} onChange={e => setStride(e.target.value)} /></label>
+            <label>{tr("Count (1–100)")}<Input type="number" min={1} max={100} value={count} onChange={e => setCount(e.target.value)} /></label>
+            {method === 'random' ? <label>{tr("Seed")}<Input type="number" min={1} value={seed} onChange={e => setSeed(e.target.value)} /></label> : <>
+              <label>{tr("Start")}<Input type="number" min={low} max={high} value={from} onChange={e => setFrom(e.target.value)} /></label>
+              <label>{tr("Stride")}<Input type="number" min={1} value={stride} onChange={e => setStride(e.target.value)} /></label>
             </>}
           </div>
-          {valid ? <p className="text-muted-foreground">Rows {numbers.slice(0, 6).join(', ')}{numbers.length > 6 && '…'}</p>
-            : <p role="alert">Use positive integers within the indicated range.</p>}
-          <Button size="sm" disabled={!valid} onClick={() => valid && visit(numbers[0], valid)}>Browse sample ({numbers.length})</Button>
+          {valid ? <p className="text-muted-foreground">{tr("Rows")} {numbers.slice(0, 6).join(', ')}{numbers.length > 6 && '…'}</p>
+            : <p role="alert">{tr("Use positive integers within the indicated range.")}</p>}
+          <Button size="sm" disabled={!valid} onClick={() => valid && visit(numbers[0], valid)}>{tr('Browse sample ({0})', numbers.length)}</Button>
         </section>
         {images ? <ImageHealth source={source} pageStart={pageStart} rows={rows} images={images} sample={numbers} visit={visit} />
-          : <p className="text-xs text-muted-foreground">Set up Images to check image health.</p>}
+          : <p className="text-xs text-muted-foreground">{tr("Set up Images to check image health.")}</p>}
       </DialogContent>
     </Dialog>
   )

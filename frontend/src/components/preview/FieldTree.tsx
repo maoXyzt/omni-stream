@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useMemo, useState } from 'react'
 import { formatCell } from '@/lib/parquet'
 import { isRecord } from '@/lib/nested-fields'
@@ -8,6 +9,7 @@ const batch = 20
 // Only mount the part of a record the reader has opened. Embeddings can
 // contain thousands of entries, so never enumerate array keys up front.
 export function FieldTree({ value }: { value: Group }) {
+  const tr = useTr()
   const [limit, setLimit] = useState(batch)
   const names = useMemo(() => Array.isArray(value) ? [] : Object.keys(value), [value])
   const count = Array.isArray(value) ? value.length : names.length
@@ -20,17 +22,18 @@ export function FieldTree({ value }: { value: Group }) {
         return <Entry key={key} name={key} value={item} />
       })}
       {count > limit && <button type="button" className="py-1 text-primary hover:underline"
-        onClick={() => setLimit(n => n + batch)}>Show {Math.min(count - limit, batch)} more · {count - limit} left</button>}
+        onClick={() => setLimit(n => n + batch)}>{tr('Show {0} more · {1} left', Math.min(count - limit, batch), count - limit)}</button>}
     </div>
   )
 }
 
 function Entry({ name, value }: { name: string; value: unknown }) {
+  const tr = useTr()
   const [open, setOpen] = useState(false)
   const label = <span className="font-mono text-muted-foreground">{name || '(unnamed)'}</span>
   if (Array.isArray(value) || isRecord(value)) {
     return <details onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer py-0.5">{label} · {Array.isArray(value) ? value.length + ' items' : 'Object'}</summary>
+      <summary className="cursor-pointer py-0.5">{label} · {Array.isArray(value) ? tr('{0} items', value.length) : tr("Object")}</summary>
       {open && <FieldTree value={value} />}
     </details>
   }

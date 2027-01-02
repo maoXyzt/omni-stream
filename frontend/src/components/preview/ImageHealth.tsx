@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { available, imageChecks, pending, probeImages, skipped, type Check } from '@/lib/image-health'
@@ -23,6 +24,7 @@ function exportReport(checks: Check[]) {
 }
 
 export function ImageHealth({ images, rows, source, pageStart, sample, visit }: Props) {
+  const tr = useTr()
   const run = useRef<AbortController | null>(null)
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<Check[]>([])
@@ -47,12 +49,12 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
       if (numbers) {
         setReport([])
         for (const [i, n] of numbers.entries()) {
-          setNotice('Reading record ' + (i + 1) + ' / ' + numbers.length)
+          setNotice(tr("Reading record") + ' ' + (i + 1) + ' / ' + numbers.length)
           const data = rows[n - pageStart] ?? (await source.readRows(n - 1, n)).rows[0]
           if (signal.aborted) return
-          if (!data) throw Error('Record #' + n + ' is unavailable. Refresh the sample.')
+          if (!data) throw Error(tr("Record #") + n + ' ' + tr("is unavailable. Refresh the sample."))
           checks.push(...imageChecks(n, data, images.fields, images.baseFor))
-          if (checks.length > 1000) throw Error('More than 1,000 entries. Select fewer fields or a smaller sample.')
+          if (checks.length > 1000) throw Error(tr("More than 1,000 entries. Select fewer fields or a smaller sample."))
         }
       } else {
         checks.push(...report.map(c => c.url && c.result !== available ? { ...c, result: pending } : c))
@@ -64,7 +66,7 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
       })
       publish()
     } catch (error) {
-      if (!signal.aborted) setNotice(error instanceof Error ? error.message : 'Unable to read records')
+      if (!signal.aborted) setNotice(error instanceof Error ? error.message : tr("Unable to read records"))
     } finally {
       window.clearTimeout(timer)
       if (!signal.aborted) setBusy(false)
@@ -72,29 +74,29 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
   }
   return (
     <section className="space-y-2 border-t pt-3 text-xs">
-      <h3 id="image-health-title" tabIndex={-1} className="text-sm font-medium">Image health</h3>
-      <p className="text-muted-foreground">Checks storage access with HEAD, not decoding. May incur storage reads. External URLs are skipped. Up to 100 paths per field per row and 1,000 entries per run.</p>
+      <h3 id="image-health-title" tabIndex={-1} className="text-sm font-medium">{tr("Image health")}</h3>
+      <p className="text-muted-foreground">{tr("Checks storage access with HEAD, not decoding. May incur storage reads. External URLs are skipped. Up to 100 paths per field per row and 1,000 entries per run.")}</p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => check(rows.map((_, i) => pageStart + i))}>Check page</Button>
-        <Button size="sm" variant="outline" disabled={busy || !sample.length} onClick={() => check(sample)}>Check sample ({sample.length})</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => check(rows.map((_, i) => pageStart + i))}>{tr("Check page")}</Button>
+        <Button size="sm" variant="outline" disabled={busy || !sample.length} onClick={() => check(sample)}>{tr('Check sample ({0})', sample.length)}</Button>
         {busy && <Button size="sm" variant="secondary" onClick={() => {
           run.current?.abort()
           setBusy(false)
-          setNotice('Cancelled. Results are partial.')
-        }}>Cancel</Button>}
+          setNotice(tr("Cancelled. Results are partial."))
+        }}>{tr("Cancel")}</Button>}
       </div>
       {notice && <p role="status">{notice}</p>}
       {!!report.length && <>
-        <div role="status">{done} / {report.length} processed · {failures.length} {failures.length === 1 ? 'issue' : 'issues'} · {report.filter(c => c.result === skipped).length} skipped</div>
+        <div role="status">{done} / {report.length} {tr("processed ·")} {tr('{0} issue{1}', failures.length, failures.length === 1 ? '' : 's')} · {report.filter(c => c.result === skipped).length} {tr("skipped")}</div>
         {images.fields.map(field => {
           const tested = report.filter(c => c.field === field && c.url && c.result !== pending)
           const ok = tested.filter(c => c.result === available).length
-          return <p key={field} className="break-all">{field} · {ok}/{tested.length} accessible {tested.length ? '(' + Math.round(ok / tested.length * 100) + '%)' : ''}</p>
+          return <p key={field} className="break-all">{field} · {ok}/{tested.length} {tr("accessible")} {tested.length ? '(' + Math.round(ok / tested.length * 100) + '%)' : ''}</p>
         })}
         {!!failures.length && <>
           <div className="flex gap-2">
-            <Button size="xs" variant="outline" disabled={busy || !retryable} onClick={() => check()}>Retry requests</Button>
-            <Button size="xs" variant="outline" disabled={busy} onClick={() => exportReport(failures)}>Export issues</Button>
+            <Button size="xs" variant="outline" disabled={busy || !retryable} onClick={() => check()}>{tr("Retry requests")}</Button>
+            <Button size="xs" variant="outline" disabled={busy} onClick={() => exportReport(failures)}>{tr("Export issues")}</Button>
           </div>
           <div className="max-h-44 overflow-y-auto divide-y">
             {failures.map((c, i) => <button type="button" key={i} disabled={busy} className="block w-full break-all py-1 text-left hover:underline"

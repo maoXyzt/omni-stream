@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { FieldActions } from './FieldActions'
 import { FieldTree } from './FieldTree'
 import { fieldValue, isRecord } from '@/lib/nested-fields'
@@ -31,6 +32,7 @@ export function DefaultRowCard({ preview, loadFull, index, row, ctx, images, onR
   images?: CardImageSettings
   onRepair?: RepairImage
 }) {
+  const tr = useTr()
   const [expanded, setExpanded] = useState(false)
   const parsed = view.layout === 'conversation' ? conversation(row) : null
   const chat = parsed?.found
@@ -74,11 +76,11 @@ export function DefaultRowCard({ preview, loadFull, index, row, ctx, images, onR
                     change={onChange} keys={keys} image={onRepair} />} />
               })}
             </dl>
-            {!hasContent && <span className="text-xs text-muted-foreground">{auto ? 'Empty record' : 'No fields selected'}</span>}
+            {!hasContent && <span className="text-xs text-muted-foreground">{auto ? tr("Empty record") : tr("No fields selected")}</span>}
             {auto && keys.length > limit && (
               <button type="button" className="mt-1 text-xs text-primary hover:underline" aria-expanded={expanded}
                 onClick={() => setExpanded(!expanded)}>
-                {expanded ? 'Show fewer fields' : `Show ${keys.length - limit} more fields`}
+                {expanded ? tr("Show fewer fields") : tr("Show {0} more fields", keys.length - limit)}
               </button>
             )}
             {children && <div className={cn('flex min-w-0 flex-wrap items-start gap-3', keys.length && 'mt-2')}>{children}</div>}
@@ -90,6 +92,7 @@ export function DefaultRowCard({ preview, loadFull, index, row, ctx, images, onR
 }
 
 function Field({ name, value, ctx, onRepair, compact, actions }: { actions?: ReactNode; compact: boolean; name: string; value: unknown; ctx: RenderContext; onRepair?: RepairImage }) {
+  const tr = useTr()
   const [open, setOpen] = useState(false)
   const widget = typeof value === 'string' && value ? inferWidget(name) : undefined
   const composite = value !== null && typeof value === 'object' && !(value instanceof Date)
@@ -115,15 +118,15 @@ function Field({ name, value, ctx, onRepair, compact, actions }: { actions?: Rea
           <div className="max-h-64 overflow-auto"><FieldTree value={value} /></div>
         ) : (
           <span className={open ? 'block max-h-64 overflow-auto' : expandable ? compact ? 'line-clamp-1' : 'line-clamp-2' : 'block'}>
-            {value == null ? <span className="text-muted-foreground" title={value === null ? 'Null' : 'Missing field'}>
-              — {value === null ? 'null' : 'missing'}
+            {value == null ? <span className="text-muted-foreground" title={value === null ? tr("Null") : tr("Missing field")}>
+              — {value === null ? 'null' : tr('missing')}
             </span> : open && composite ? formatCellExpanded(value) : text}
           </span>
         )}
         {expandable && (
           <button type="button" className="text-xs text-primary hover:underline pointer-coarse:min-h-9" aria-expanded={open}
             onClick={() => setOpen(!open)}>
-            {open ? 'Collapse' : widget ? `Preview ${widget}` : 'Expand'}
+            {open ? tr("Collapse") : widget ? tr("Preview {0}", widget) : tr("Expand")}
           </button>
         )}
       </dd>

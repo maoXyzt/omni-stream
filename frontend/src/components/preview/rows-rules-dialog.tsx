@@ -1,3 +1,4 @@
+import { uiLabel, useTr } from '@/i18n'
 // Rules editor dialog for the Rows View. Extracted from RowsView.tsx so it
 // can grow without crowding the main view file.
 //
@@ -203,6 +204,7 @@ export function RulesDialog({
   onClose,
   onSave,
 }: RulesDialogProps) {
+  const tr = useTr()
   const seededDraft = useMemo(
     () =>
       rules.length > 0
@@ -235,7 +237,7 @@ export function RulesDialog({
   // comments are lost on save.
   const validation = useMemo<Validation>(() => {
     if (draft.trim().length === 0) {
-      return { ok: false, error: 'empty config' }
+      return { ok: false, error: tr("empty config") }
     }
     let parsed: unknown
     try {
@@ -243,13 +245,13 @@ export function RulesDialog({
     } catch (err) {
       return {
         ok: false,
-        error: `invalid JSON5: ${err instanceof Error ? err.message : String(err)}`,
+        error: tr("invalid JSON5: {0}", err instanceof Error ? err.message : String(err)),
       }
     }
     const result = parseRules(parsed)
     if (result.error) return { ok: false, error: result.error }
     return { ok: true, rules: result.rules }
-  }, [draft])
+  }, [tr, draft])
 
   const modified = draft !== seededDraft
 
@@ -349,26 +351,26 @@ export function RulesDialog({
       >
         <DialogHeader>
           <DialogTitle className="flex min-h-7 items-center gap-2 pr-10">
-            Card layout
+            {tr("Card layout")}
             {modified && (
               <span
                 className="inline-block size-2 rounded-full bg-amber-500"
-                aria-label="unsaved changes"
-                title="Unsaved changes"
+                aria-label={tr("unsaved changes")}
+                title={tr("Unsaved changes")}
               />
             )}
           </DialogTitle>
         </DialogHeader>
 
-        <DialogDescription className="sr-only">Edit JSON5 rules and preview a sample record.</DialogDescription>
+        <DialogDescription className="sr-only">{tr("Edit JSON5 rules and preview a sample record.")}</DialogDescription>
         <div className="flex flex-wrap items-center gap-1 border-b pb-2">
           {panels.map(({ id, label }) => (
             <Popover.Root key={id} open={panel === id} onOpenChange={(show) => setPanel(show ? id : null)}>
               <Popover.Trigger asChild>
-                <Button type="button" variant="outline" size="sm" className="px-2">{label}</Button>
+                <Button type="button" variant="outline" size="sm" className="px-2">{uiLabel(tr, label)}</Button>
               </Popover.Trigger>
               <Popover.Content
-                aria-label={label}
+                aria-label={uiLabel(tr, label)}
                 align="start"
                 sideOffset={6}
                 collisionPadding={12}
@@ -383,7 +385,7 @@ export function RulesDialog({
                   />
                 ) : id === 'insert' ? (
                   <>
-                    <Section title="Insert">
+                    <Section title={tr("Insert")}>
                       <div className="flex flex-wrap gap-1">
                         {TEMPLATES.map((t) => (
                           <Button
@@ -394,19 +396,19 @@ export function RulesDialog({
                             className="h-7 px-2 text-xs"
                             onClick={() => insertAtCursor(t.snippet, t.placeholder)}
                           >
-                            {t.label}
+                            {uiLabel(tr, t.label)}
                           </Button>
                         ))}
                       </div>
                       <p className="mt-1 text-[10px] text-muted-foreground">
-                        Click to insert at cursor.
+                        {tr("Click to insert at cursor.")}
                       </p>
                     </Section>
 
-                    <Section title={`Columns · ${columns.length}`}>
+                    <Section title={tr("Columns · {0}", columns.length)}>
                       {columns.length === 0 ? (
                         <p className="text-xs italic text-muted-foreground">
-                          No columns detected.
+                          {tr("No columns detected.")}
                         </p>
                       ) : (
                         <div className="flex flex-wrap gap-1">
@@ -425,23 +427,23 @@ export function RulesDialog({
                       )}
                       {columns.length > 0 && (
                         <p className="mt-1 text-[10px] text-muted-foreground">
-                          Click to insert as <span className="font-mono">"col"</span>.
+                          {tr("Click to insert as")} <span className="font-mono">"col"</span>.
                         </p>
                       )}
                     </Section>
                   </>
                 ) : (
                   <div className="space-y-2 text-xs text-muted-foreground">
-                    <p>Write a JSON5 array. Each entry displays a column or groups fields together.</p>
+                    <p>{tr("Write a JSON5 array. Each entry displays a column or groups fields together.")}</p>
                     <pre className="overflow-auto rounded bg-muted p-2 text-foreground">{`[
   "title",
   { image: "photo" },
   { row: ["city", "country"] }
 ]`}</pre>
-                    <p>Saving converts JSON5 to JSON and removes comments.</p>
+                    <p>{tr("Saving converts JSON5 to JSON and removes comments.")}</p>
                     <a className="text-primary underline" target="_blank" rel="noopener noreferrer"
                       href="https://github.com/maoXyzt/omni-stream/blob/main/docs/parquet_rows_view_user_guide.md">
-                      View rules reference
+                      {tr("View rules reference")}
                     </a>
                   </div>
                 )}
@@ -452,32 +454,32 @@ export function RulesDialog({
             type="button"
             variant="ghost"
             size="sm"
-            aria-label="Format"
-            title="Format"
+            aria-label={tr("Format")}
+            title={tr("Format")}
             onClick={handleFormat}
             disabled={!formattable}
             className="px-2"
           >
             <Wand2 className="size-4" />
-            <span className="hidden sm:inline">Format</span>
+            <span className="hidden sm:inline">{tr("Format")}</span>
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            aria-label="AI prompt"
-            title="AI prompt"
+            aria-label={tr("AI prompt")}
+            title={tr("AI prompt")}
             onClick={() => setAiPromptOpen(true)}
           >
             <Sparkles className="size-4" />
-            <span className="hidden sm:inline">AI prompt</span>
+            <span className="hidden sm:inline">{tr("AI prompt")}</span>
           </Button>
         </div>
-        <div className="flex gap-1 md:hidden" role="group" aria-label="Layout pane">
+        <div className="flex gap-1 md:hidden" role="group" aria-label={tr("Layout pane")}>
           {(['Editor', 'Preview'] as const).map((name) => (
             <Button key={name} size="sm" variant="ghost" aria-pressed={pane === name}
               className="flex-1 aria-pressed:bg-selection aria-pressed:text-primary" onClick={() => setPane(name)}>
-              {name}
+              {tr(name)}
             </Button>
           ))}
         </div>
@@ -486,7 +488,7 @@ export function RulesDialog({
             className={cn('min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex md:flex-none', pane === 'Editor' ? 'flex' : 'hidden')}
             style={{ width: editorWidth + '%' }}
           >
-            <label className="sr-only" htmlFor="rows-rule-editor">JSON5 layout rules</label>
+            <label className="sr-only" htmlFor="rows-rule-editor">{tr("JSON5 layout rules")}</label>
             <div
               ref={editorWrapperRef}
               className={cn(
@@ -515,13 +517,13 @@ export function RulesDialog({
 
           <div
             role="separator"
-            aria-label="Resize editor"
+            aria-label={tr("Resize editor")}
             aria-orientation="vertical"
             aria-valuenow={editorWidth}
             aria-valuemin={30}
             aria-valuemax={70}
             tabIndex={0}
-            title="Drag to resize or double-click to reset"
+            title={tr("Drag to resize or double-click to reset")}
             className="hidden w-3 shrink-0 cursor-col-resize touch-none items-center justify-center md:flex before:h-10 before:w-1 before:rounded-full before:bg-border hover:before:bg-primary"
             onDoubleClick={() => setEditorWidth(defaultEditorWidth)}
             onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
@@ -551,14 +553,14 @@ export function RulesDialog({
         <DialogFooter className="mx-0 mb-0 flex-row flex-wrap justify-end bg-transparent p-0 pt-2">
           {rules.length > 0 && (
             <Button variant="ghost" className="mr-auto px-1" onClick={handleClear}>
-              Reset
+              {tr("Reset")}
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button onClick={handleSave} disabled={!validation.ok}>
-            Save{' '}
+            {tr("Save")}{' '}
             <kbd className="ml-1 hidden sm:inline-flex h-4 items-center rounded border border-primary-foreground/30 bg-primary-foreground/15 px-1 font-mono text-[10px] leading-none">
               ⌘S
             </kbd>
@@ -586,6 +588,7 @@ function AiPromptDialog({
   columns: ColumnInfo[]
   onClose: () => void
 }) {
+  const tr = useTr()
   const initial = useMemo(() => buildAiPrompt(columns), [columns])
   const [text, setText] = useState(initial)
   const [copied, setCopied] = useState(false)
@@ -613,13 +616,12 @@ function AiPromptDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="size-4" />
-            Generate rules with AI
+            {tr("Generate rules with AI")}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Copy this prompt into ChatGPT / Claude / Gemini. Replace the
+            {tr("Copy this prompt into ChatGPT / Claude / Gemini. Replace the")}
             <span className="font-mono"> {'<<<…>>>'} </span>
-            placeholder with what you want each card to look like, send,
-            then paste the JSON the AI returns into the editor.
+            {tr("placeholder with what you want each card to look like, send, then paste the JSON the AI returns into the editor.")}
           </DialogDescription>
         </DialogHeader>
         <textarea
@@ -634,21 +636,21 @@ function AiPromptDialog({
         />
         <DialogFooter className="gap-2 sm:gap-2">
           <p className="mr-auto text-[10px] text-muted-foreground">
-            Prompt is editable — tweak anything before copying.
+            {tr("Prompt is editable — tweak anything before copying.")}
           </p>
           <Button variant="outline" onClick={onClose}>
-            Close
+            {tr("Close")}
           </Button>
           <Button onClick={handleCopy} aria-live="polite">
             {copied ? (
               <>
                 <Check className="size-4" />
-                Copied
+                {tr("Copied")}
               </>
             ) : (
               <>
                 <Copy className="size-4" />
-                Copy
+                {tr("Copy")}
               </>
             )}
           </Button>
@@ -678,17 +680,18 @@ export function PreviewPane({
   sampleRow: Record<string, unknown> | undefined
   renderCtx: RenderContext
 }) {
+  const tr = useTr()
   // CSS alone would leave audio and video loading or playing in the background.
   if (!visible) return null
   return (
     <aside className="flex min-w-0 flex-1 flex-col gap-2">
       <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <Eye className="size-3.5" />
-        Live preview
+        {tr("Live preview")}
       </div>
       <div className="min-h-0 flex-1 overflow-auto rounded-md border bg-card">
         <div className="border-b bg-muted/40 px-3 py-1.5 font-mono text-xs text-muted-foreground">
-          {sampleRow ? 'First row on this page' : '—'}
+          {sampleRow ? tr("First row on this page") : '—'}
         </div>
         <div className="flex flex-wrap items-start gap-3 p-3">
           <PreviewBody
@@ -714,17 +717,18 @@ function PreviewBody({
   sampleRow: Record<string, unknown> | undefined
   renderCtx: RenderContext
 }) {
+  const tr = useTr()
   if (!validation.ok) {
     return (
       <div className="w-full rounded-md border border-dashed bg-muted/20 px-3 py-6 text-center text-xs italic text-muted-foreground">
-        Fix the errors above to see the live preview.
+        {tr("Fix the errors above to see the live preview.")}
       </div>
     )
   }
   if (!sampleRow) {
     return (
       <div className="w-full rounded-md border border-dashed bg-muted/20 px-3 py-6 text-center text-xs italic text-muted-foreground">
-        No row loaded yet. Open a non-empty file to preview.
+        {tr("No row loaded yet. Open a non-empty file to preview.")}
       </div>
     )
   }
@@ -750,13 +754,13 @@ function PreviewBody({
 }
 
 function StatusLine({ validation }: { validation: Validation }) {
+  const tr = useTr()
   if (validation.ok) {
     return (
       <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
         <CheckCircle2 className="size-3.5" />
         <span>
-          {validation.rules.length} node
-          {validation.rules.length === 1 ? '' : 's'} — valid
+          {tr('{0} node{1} — valid', validation.rules.length, validation.rules.length === 1 ? '' : 's')}
         </span>
       </div>
     )
@@ -764,7 +768,7 @@ function StatusLine({ validation }: { validation: Validation }) {
   return (
     <Alert variant="destructive" className="py-2">
       <AlertCircle className="size-4" />
-      <AlertTitle className="text-xs">Invalid rules</AlertTitle>
+      <AlertTitle className="text-xs">{tr("Invalid rules")}</AlertTitle>
       <AlertDescription className="font-mono text-[11px] break-words">
         {validation.error}
       </AlertDescription>
@@ -810,6 +814,7 @@ function PresetsSection({
   columns: ColumnInfo[]
   onLoad: (preset: Preset) => void
 }) {
+  const tr = useTr()
   const [name, setName] = useState('')
   const trimmed = name.trim()
   const canSave = currentRules !== null && trimmed.length > 0
@@ -840,7 +845,7 @@ function PresetsSection({
   const fittingCount = annotated.filter((a) => a.match.fits).length
 
   return (
-    <Section title={`Presets · ${presets.presets.length}`}>
+    <Section title={tr("Presets · {0}", presets.presets.length)}>
       <div className="flex gap-1">
         <Input
           value={name}
@@ -851,8 +856,8 @@ function PresetsSection({
               handleSave()
             }
           }}
-          placeholder="Preset name"
-          aria-label="Preset name"
+          placeholder={tr("Preset name")}
+          aria-label={tr("Preset name")}
           className="h-7 text-xs"
         />
         <Button
@@ -864,13 +869,13 @@ function PresetsSection({
           disabled={!canSave}
           title={
             currentRules === null
-              ? 'Fix validation errors first'
+              ? tr("Fix validation errors first")
               : trimmed.length === 0
-                ? 'Enter a name'
-                : 'Save current rules'
+                ? tr("Enter a name")
+                : tr("Save current rules")
           }
         >
-          Save
+          {tr("Save")}
         </Button>
       </div>
       {presets.error && (
@@ -879,13 +884,12 @@ function PresetsSection({
       {fittingCount > 0 && (
         <p className="mt-1.5 flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-400">
           <Check className="size-3" />
-          {fittingCount} preset{fittingCount === 1 ? '' : 's'} fit
-          {fittingCount === 1 ? 's' : ''} this file
+          {tr('{0} preset{1} fit{2} this file', fittingCount, fittingCount === 1 ? '' : 's', fittingCount === 1 ? 's' : '')}
         </p>
       )}
       {presets.presets.length === 0 ? (
         <p className="mt-2 text-[10px] italic text-muted-foreground">
-          No saved presets. Save the current rules to reuse them later.
+          {tr("No saved presets. Save the current rules to reuse them later.")}
         </p>
       ) : (
         <ul className="mt-1.5 space-y-0.5">
@@ -897,7 +901,7 @@ function PresetsSection({
               <button
                 type="button"
                 onClick={() => onLoad(p)}
-                title={`Load "${p.name}"`}
+                title={tr("Load \"{0}\"", p.name)}
                 className="flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-1 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="truncate">{p.name}</span>
@@ -906,8 +910,8 @@ function PresetsSection({
               <button
                 type="button"
                 onClick={() => presets.remove(p.id)}
-                title={`Delete "${p.name}"`}
-                aria-label={`Delete preset ${p.name}`}
+                title={tr("Delete \"{0}\"", p.name)}
+                aria-label={tr("Delete preset {0}", p.name)}
                 className="mr-1 rounded p-0.5 text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
               >
                 <Trash2 className="size-3" />
@@ -926,15 +930,16 @@ function PresetsSection({
 //   * none     — nothing (avoid noise on unrelated presets, but the tooltip
 //                still explains *why* it's grey when the user hovers)
 function PresetMatchBadge({ match }: { match: PresetMatch }) {
+  const tr = useTr()
   if (match.referenced.size === 0) return null
   if (match.fits) {
     return (
       <span
         className="inline-flex shrink-0 items-center gap-0.5 rounded-sm bg-emerald-500/15 px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"
-        title={`All ${match.matched.size} referenced columns are in this file`}
+        title={tr("All {0} referenced columns are in this file", match.matched.size)}
       >
         <Check className="size-2.5" />
-        fits
+        {tr("fits")}
       </span>
     )
   }
@@ -945,7 +950,7 @@ function PresetMatchBadge({ match }: { match: PresetMatch }) {
     return (
       <span
         className="inline-flex shrink-0 items-center rounded-sm bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-medium text-amber-700 tabular-nums dark:bg-amber-400/15 dark:text-amber-300"
-        title={`Missing columns: ${missing}${more}`}
+        title={tr("Missing columns: {0}{1}", missing, more)}
       >
         {match.matched.size}/{match.referenced.size}
       </span>
@@ -954,9 +959,9 @@ function PresetMatchBadge({ match }: { match: PresetMatch }) {
   return (
     <span
       className="inline-flex shrink-0 items-center rounded-sm bg-muted px-1 py-0.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground"
-      title={`None of the ${match.referenced.size} referenced column${match.referenced.size === 1 ? '' : 's'} (${[...match.referenced].slice(0, 6).join(', ')}) are in this file`}
+      title={tr("None of the {0} referenced column{1} ({2}) are in this file", match.referenced.size, match.referenced.size === 1 ? '' : 's', [...match.referenced].slice(0, 6).join(', '))}
     >
-      other
+      {tr("other")}
     </span>
   )
 }

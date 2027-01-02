@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fieldValue, nestedPrefix } from '@/lib/nested-fields'
@@ -40,20 +41,21 @@ export function DatasetSchema({ rows, failure, names, columns, selected, toggle 
   selected: Map<string, number>
   toggle: (name: string) => void
 }) {
+  const tr = useTr()
   if (failure) return (
     <div role="alert" className="min-h-0 overflow-auto rounded-md border p-3 text-sm">
       <p className="mb-2 break-words">{failure.message}</p>
-      <Button size="sm" variant="outline" onClick={failure.retry}>Retry</Button>
+      <Button size="sm" variant="outline" onClick={failure.retry}>{tr("Retry")}</Button>
     </div>
   )
   if (!rows) return (
-    <div role="status" aria-label="Loading schema" className="space-y-2">
+    <div role="status" aria-label={tr("Loading schema")} className="space-y-2">
       <Skeleton className="h-5 w-2/3" />
       <Skeleton className="h-14" />
       <Skeleton className="h-14" />
     </div>
   )
-  if (!rows.length) return <p className="text-sm text-muted-foreground">No records to inspect.</p>
+  if (!rows.length) return <p className="text-sm text-muted-foreground">{tr("No records to inspect.")}</p>
   const sample = rows.slice(0, 100)
   // A fan-out selector synthesizes an array even for absent fields.
   // Profile arrays at their root so coverage always refers to records.
@@ -61,13 +63,13 @@ export function DatasetSchema({ rows, failure, names, columns, selected, toggle 
   const fields = names.filter(name => !name.startsWith(nestedPrefix) || !name.includes('[]') ||
     literal.has(name))
   return (
-    <section aria-label="Dataset schema" className="min-h-0 overflow-auto rounded-md border text-xs">
+    <section aria-label={tr("Dataset schema")} className="min-h-0 overflow-auto rounded-md border text-xs">
       <div className="sticky top-0 border-b bg-muted px-3 py-2 text-muted-foreground">
-        Non-null values · First {sample.length} records on this page
-        {fields.length > 100 && <div>Showing 100 of {fields.length} fields. Search to narrow results.</div>}
-        {fields.length < names.length && <div>Arrays are summarized at the parent field.</div>}
+        {tr("Non-null values · First")} {sample.length} {tr("records on this page")}
+        {fields.length > 100 && <div>{tr("Showing 100 of")} {fields.length} {tr("fields. Search to narrow results.")}</div>}
+        {fields.length < names.length && <div>{tr("Arrays are summarized at the parent field.")}</div>}
       </div>
-      {!fields.length && <p className="p-3">No matching fields</p>}
+      {!fields.length && <p className="p-3">{tr("No matching fields")}</p>}
       {fields.slice(0, 100).map(name => {
         const { types, missing, nulls, sample: example, populated } = profileField(sample, name, literal.has(name))
         return (

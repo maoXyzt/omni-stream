@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 // Prev / page-jump / Next button cluster. Shared by previewers and views
 // that page through a RowsSource (CSV, Rows view, future tabular formats).
 // Consumers can opt into the loading status when this control is the
@@ -37,6 +38,7 @@ export function PageControls({
   onNext,
   onJump,
 }: PageControlsProps) {
+  const tr = useTr()
   return (
     <div
       className="flex items-center gap-1"
@@ -49,7 +51,7 @@ export function PageControls({
         disabled={pageIndex === 0 || loading}
       >
         <ChevronLeft className="size-4" />
-        Prev
+        {tr("Prev")}
       </Button>
       <PageJumpInput
         pageIndex={pageIndex}
@@ -67,7 +69,7 @@ export function PageControls({
           className="flex items-center gap-1 text-xs text-muted-foreground"
         >
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          Loading page {pageIndex + 1}…
+          {tr('Loading page {0}…', pageIndex + 1)}
         </span>
       )}
       <Button
@@ -76,7 +78,7 @@ export function PageControls({
         onClick={onNext}
         disabled={!hasMore || loading}
       >
-        Next
+        {tr("Next")}
         <ChevronRight className="size-4" />
       </Button>
     </div>
@@ -99,6 +101,7 @@ function PageJumpInput({
   disabled,
   onJump,
 }: PageJumpInputProps) {
+  const tr = useTr()
   const [draft, setDraft] = useState(String(pageIndex + 1))
 
   useEffect(() => {
@@ -119,7 +122,7 @@ function PageJumpInput({
     // stream resolves.
     if (pageCount !== null && parsed > pageCount) {
       toast.info(
-        `Page ${parsed.toLocaleString()} doesn't exist — only ${pageCount.toLocaleString()} page${pageCount === 1 ? '' : 's'} available.`,
+        tr("Page {0} doesn't exist — only {1} page{2} available.", parsed.toLocaleString(), pageCount.toLocaleString(), pageCount === 1 ? '' : 's'),
       )
     }
     const upper = pageCount ?? Number.MAX_SAFE_INTEGER
@@ -148,7 +151,7 @@ function PageJumpInput({
         }}
         onBlur={commit}
         onFocus={(e) => e.currentTarget.select()}
-        aria-label="Page number"
+        aria-label={tr("Page number")}
         className="h-7 w-14 text-center text-sm"
       />
       <span className="text-muted-foreground">/ {pageCount ?? '?'}</span>

@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useEffect, useState, type RefObject } from 'react'
 import { Copy, Download, Ellipsis, FolderOpen, Pipette, Scan, EyeOff, Lock, Keyboard, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -25,6 +26,7 @@ function FileActions({ storage, file, url, image, side }: {
   image?: HTMLImageElement
   side: string
 }) {
+  const tr = useTr()
   const { data } = useFileStat(file, storage.name)
   const path = absolutePathOf(storage, file) ?? storage.name + ':/' + file
   const [, refresh] = useState(0)
@@ -45,17 +47,17 @@ function FileActions({ storage, file, url, image, side }: {
         {[extensionOf(file)?.toUpperCase(), w && h ? w + '×' + h + ' · ' + aspectRatio(w, h) : null,
           data?.size !== undefined && formatBytes(data.size)].filter(Boolean).join(' · ')}
       </p>
-      <DropdownMenuItem asChild><a href={url} download={basenameOf(file)}><Download /> Download original</a></DropdownMenuItem>
+      <DropdownMenuItem asChild><a href={url} download={basenameOf(file)}><Download /> {tr("Download original")}</a></DropdownMenuItem>
       <DropdownMenuItem disabled={!w} onSelect={async () => {
-        if (image && await copyPixels(image)) toast.success('Image copied')
-        else toast.error('Cannot copy image. Check clipboard access or download the original (copy limit 16 MP).')
-      }}><Copy /> Copy image</DropdownMenuItem>
+        if (image && await copyPixels(image)) toast.success(tr("Image copied"))
+        else toast.error(tr("Cannot copy image. Check clipboard access or download the original (copy limit 16 MP)."))
+      }}><Copy /> {tr("Copy image")}</DropdownMenuItem>
       <DropdownMenuItem onSelect={async () => {
-        if (await copyText(path)) toast.success('Path copied')
-        else toast.error('Clipboard unavailable')
-      }}><Link2 /> Copy resolved path</DropdownMenuItem>
+        if (await copyText(path)) toast.success(tr("Path copied"))
+        else toast.error(tr("Clipboard unavailable"))
+      }}><Link2 /> {tr("Copy resolved path")}</DropdownMenuItem>
       <DropdownMenuItem asChild>
-        <a href={folderLink(storage.name, file)} target="_blank" rel="noreferrer"><FolderOpen /> Open containing folder</a>
+        <a href={folderLink(storage.name, file)} target="_blank" rel="noreferrer"><FolderOpen /> {tr("Open containing folder")}</a>
       </DropdownMenuItem>
     </>
   )
@@ -73,18 +75,19 @@ export function ViewerTools({ startBlind, surface, items, baseFor, inspect, togg
   toggleHelp: () => void
   immerse: () => void
 }) {
+  const tr = useTr()
   const [images, setImages] = useState<HTMLImageElement[]>([])
   return (
     <DropdownMenu onOpenChange={open => setImages(open ? Array.from(surface.current?.querySelectorAll<HTMLImageElement>('img[data-original]') ?? []) : [])}>
       <DropdownMenuTrigger asChild>
-        <Button size="icon-sm" variant="ghost" title="Image tools" aria-label="Image tools"><Ellipsis /></Button>
+        <Button size="icon-sm" variant="ghost" title={tr("Image tools")} aria-label={tr("Image tools")}><Ellipsis /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-[75dvh] overflow-y-auto">
-        {startBlind && <DropdownMenuItem className="min-[380px]:hidden" onSelect={startBlind}><EyeOff /> Blind test</DropdownMenuItem>}
-        <DropdownMenuItem className="sm:hidden" onSelect={toggleLock}><Lock /> {locked ? 'Unlock' : 'Lock'} viewport</DropdownMenuItem>
-        <DropdownMenuItem onSelect={toggleInspect}><Pipette /> {inspect ? 'Hide' : 'Show'} pixel inspector</DropdownMenuItem>
-        <DropdownMenuItem onSelect={immerse}><Scan /> Immersive view (V)</DropdownMenuItem>
-        <DropdownMenuItem onSelect={toggleHelp}><Keyboard /> Shortcuts (?)</DropdownMenuItem>
+        {startBlind && <DropdownMenuItem className="min-[380px]:hidden" onSelect={startBlind}><EyeOff /> {tr("Blind test")}</DropdownMenuItem>}
+        <DropdownMenuItem className="sm:hidden" onSelect={toggleLock}><Lock /> {locked ? tr("Unlock") : tr("Lock")} {tr("viewport")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={toggleInspect}><Pipette /> {inspect ? tr("Hide") : tr("Show")} {tr("pixel inspector")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={immerse}><Scan /> {tr("Immersive view (V)")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={toggleHelp}><Keyboard /> {tr("Shortcuts (?)")}</DropdownMenuItem>
         {items.map((item, i) => {
           if (!item) return null
           const base = baseFor(item.field)
@@ -100,6 +103,7 @@ export function ViewerTools({ startBlind, surface, items, baseFor, inspect, togg
 }
 
 export function PixelInspector({ surface }: { surface: Surface }) {
+  const tr = useTr()
   const [text, setText] = useState('')
   useEffect(() => {
     const el = surface.current
@@ -126,7 +130,7 @@ export function PixelInspector({ surface }: { surface: Surface }) {
           const { col, row } = point
           const prefix = img.dataset.original + ' (' + col + ', ' + row + ') '
           if (!img.getAttribute('src')?.startsWith('/api/proxy/')) {
-            labels.push(prefix + 'RGB unavailable')
+            labels.push(prefix + tr("RGB unavailable"))
             continue
           }
           try {
@@ -136,7 +140,7 @@ export function PixelInspector({ surface }: { surface: Surface }) {
             labels.push(prefix + 'RGB ' + [r, g, b].join(', '))
           } catch {
             canvas.width = 1
-            labels.push(prefix + 'RGB unavailable')
+            labels.push(prefix + tr("RGB unavailable"))
           }
         }
         setText(labels.join(' · '))
@@ -151,6 +155,6 @@ export function PixelInspector({ surface }: { surface: Surface }) {
       el.removeEventListener('pointerdown', sample)
       el.removeEventListener('pointerleave', clear)
     }
-  }, [surface])
-  return <div className="border-b bg-muted px-2 py-1 text-center font-mono text-xs">{text || 'Point at an image to inspect pixels'}</div>
+  }, [surface, tr])
+  return <div className="border-b bg-muted px-2 py-1 text-center font-mono text-xs">{text || tr("Point at an image to inspect pixels")}</div>
 }
