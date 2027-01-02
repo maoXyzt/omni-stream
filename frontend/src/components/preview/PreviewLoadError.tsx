@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { RotateCw } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export function PreviewLoadError({ kind, onRetry, className, children }: Props) {
+  const tr = useTr()
   return (
     <div
       role="alert"
@@ -23,15 +25,15 @@ export function PreviewLoadError({ kind, onRetry, className, children }: Props) 
       )}
     >
       <p className="text-sm font-medium text-destructive">
-        Failed to load {kind}.
+        {tr('Failed to load {0}.', tr(kind))}
       </p>
       {children ?? <p className="max-w-lg text-xs text-muted-foreground">
-        {OBJECT_READ_PERMISSION_HINT}
+        {tr(OBJECT_READ_PERMISSION_HINT)}
       </p>}
       {onRetry && (
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           <RotateCw className="size-4" />
-          Retry
+          {tr("Retry")}
         </Button>
       )}
     </div>

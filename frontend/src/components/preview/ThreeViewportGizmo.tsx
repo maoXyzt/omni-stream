@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import {
   forwardRef,
   useImperativeHandle,
@@ -40,23 +41,14 @@ interface ThreeViewportGizmoProps {
   className?: string
 }
 
-const viewLabels: Record<ThreeViewportView, string> = {
-  front: '前视',
-  back: '后视',
-  left: '左视',
-  right: '右视',
-  top: '顶视',
-  bottom: '底视',
-}
-
-const viewAriaLabels: Record<ThreeViewportView, string> = {
+const viewAriaLabels = {
   front: 'Front view',
   back: 'Back view',
   left: 'Left view',
   right: 'Right view',
   top: 'Top view',
   bottom: 'Bottom view',
-}
+} as const
 
 const axisColors: Record<GizmoAxis, string> = {
   x: '#fb7185',
@@ -79,9 +71,9 @@ function pointView(point: GizmoAxisPoint): ThreeViewportView {
   return point.positive ? 'front' : 'back'
 }
 
-function pointTooltip(point: GizmoAxisPoint): string {
+function pointTooltip(point: GizmoAxisPoint, tr: ReturnType<typeof useTr>): string {
   const sign = point.positive ? '+' : '−'
-  return `${sign}${point.axis.toUpperCase()} · ${viewLabels[pointView(point)]}`
+  return `${sign}${point.axis.toUpperCase()} · ${tr(viewAriaLabels[pointView(point)])}`
 }
 
 function pointStyle(point: GizmoAxisPoint, size: number): CSSProperties {
@@ -120,6 +112,7 @@ export const ThreeViewportGizmo = forwardRef<ThreeViewportGizmoHandle, ThreeView
   onViewChange,
   className,
 }, ref) {
+  const tr = useTr()
   const [orientation, setOrientation] = useState<THREE.Quaternion | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -137,8 +130,7 @@ export const ThreeViewportGizmo = forwardRef<ThreeViewportGizmoHandle, ThreeView
     [orientation],
   )
   const resolvedView: GizmoView = orientation ? projection.view : view
-  const label = resolvedView === 'free' ? '自由视角' : viewLabels[resolvedView]
-  const ariaLabel = resolvedView === 'free' ? 'Free view' : viewAriaLabels[resolvedView]
+  const ariaLabel = resolvedView === 'free' ? tr("Free view") : tr(viewAriaLabels[resolvedView])
 
   const selectView = (nextView: ThreeViewportView) => {
     setMenuOpen(false)
@@ -149,9 +141,9 @@ export const ThreeViewportGizmo = forwardRef<ThreeViewportGizmoHandle, ThreeView
     <div
       className={cn('pointer-events-auto relative flex w-28 flex-col items-center gap-1.5', className)}
       role="group"
-      aria-label="3D orientation controls"
+      aria-label={tr("3D orientation controls")}
     >
-      <div className="relative size-24" aria-label={`${ariaLabel} orientation`}>
+      <div className="relative size-24" aria-label={tr('{0} orientation', ariaLabel)}>
         <svg className="pointer-events-none absolute inset-0 size-full" viewBox="0 0 96 96" aria-hidden="true">
           {projection.points
             .filter((point) => point.visible && !point.center)
@@ -178,8 +170,8 @@ export const ThreeViewportGizmo = forwardRef<ThreeViewportGizmoHandle, ThreeView
               <TooltipTrigger asChild>
                 <button
                   type="button"
-                  aria-label={viewAriaLabels[pointView(point)]}
-                  title={pointTooltip(point)}
+                  aria-label={tr(viewAriaLabels[pointView(point)])}
+                  title={pointTooltip(point, tr)}
                   disabled={disabled}
                   onClick={() => selectView(pointView(point))}
                   className={cn(
@@ -191,7 +183,7 @@ export const ThreeViewportGizmo = forwardRef<ThreeViewportGizmoHandle, ThreeView
                   {point.center ? point.axis.toUpperCase() : point.label}
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="top">{pointTooltip(point)}</TooltipContent>
+              <TooltipContent side="top">{pointTooltip(point, tr)}</TooltipContent>
             </Tooltip>
           )
         })}
@@ -201,20 +193,20 @@ export const ThreeViewportGizmo = forwardRef<ThreeViewportGizmoHandle, ThreeView
           <button
             type="button"
             disabled={disabled}
-            aria-label={`Current view: ${ariaLabel}`}
-            title="Choose standard view"
+            aria-label={tr("Current view: {0}", ariaLabel)}
+            title={tr("Choose standard view")}
             className="flex h-8 min-w-28 items-center gap-1.5 rounded-md border bg-background/95 px-2.5 text-[11px] font-medium shadow-lg backdrop-blur transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
           >
             <Box className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            <span>{label}</span>
+            <span>{ariaLabel}</span>
             <ChevronDown className="ml-auto size-3.5 text-muted-foreground" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" className="min-w-32">
-          <DropdownMenuItem disabled className="text-muted-foreground">自由视角</DropdownMenuItem>
+          <DropdownMenuItem disabled className="text-muted-foreground">{tr("Free view")}</DropdownMenuItem>
           {viewOrder.map((option) => (
             <DropdownMenuItem key={option} onSelect={() => selectView(option)}>
-              {viewLabels[option]}
+              {tr(viewAriaLabels[option])}
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>

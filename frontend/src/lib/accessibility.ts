@@ -1,3 +1,4 @@
+import { translate } from '@/i18n'
 export function getPreviewReturnFocus(
   previousFocus: HTMLElement | null,
   fallbackFocus: HTMLElement | null,
@@ -18,8 +19,11 @@ export function getUploadStatusMessage(
   uploadableCount: number,
 ): string {
   if (uploading) {
-    return `Uploading files. ${doneCount} of ${uploadableCount} complete.`
+    return translate('Uploading files. {0} of {1} complete.', doneCount, uploadableCount)
   }
   if (doneCount + errorCount === 0 || pendingCount !== errorCount) return ''
-  return `Upload finished. ${doneCount} file${doneCount === 1 ? '' : 's'} uploaded${errorCount > 0 ? `, ${errorCount} failed` : ''}.`
+  const plural = doneCount === 1 ? '' : 's'
+  return errorCount > 0
+    ? translate('Upload finished. {0} file{1} uploaded, {2} failed.', doneCount, plural, errorCount)
+    : translate('Upload finished. {0} file{1} uploaded.', doneCount, plural)
 }

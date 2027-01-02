@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import type { ReactNode } from 'react'
 import {
   Axis3D,
@@ -119,6 +120,7 @@ export function ThreeViewportControls({
   onAxesVisibilityChange,
   onSearchQueryChange,
 }: ThreeViewportControlsProps) {
+  const tr = useTr()
   return (
     <div
       className={cn(
@@ -126,35 +128,35 @@ export function ThreeViewportControls({
         className,
       )}
       role="region"
-      aria-label="3D preview controls"
+      aria-label={tr("3D preview controls")}
     >
-      <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="3D view toolbar">
+      <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label={tr("3D view toolbar")}>
         <ControlButton
           icon={Maximize2}
-          label="Fit model to view"
+          label={tr("Fit model to view")}
           disabled={disabled}
           onClick={() => onFitToView?.()}
         />
         <ControlButton
           icon={RotateCcw}
-          label="Reset view"
+          label={tr("Reset view")}
           disabled={disabled}
           onClick={() => onResetView?.()}
         />
 
         <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
 
-        <div className="flex items-center gap-1" role="group" aria-label="Projection">
+        <div className="flex items-center gap-1" role="group" aria-label={tr("Projection")}>
           <ControlButton
             icon={Box}
-            label="Perspective projection"
+            label={tr("Perspective projection")}
             pressed={projection === 'perspective'}
             disabled={disabled}
             onClick={() => onProjectionChange?.('perspective')}
           />
           <ControlButton
             icon={Square}
-            label="Orthographic projection"
+            label={tr("Orthographic projection")}
             pressed={projection === 'orthographic'}
             disabled={disabled}
             onClick={() => onProjectionChange?.('orthographic')}
@@ -163,24 +165,24 @@ export function ThreeViewportControls({
 
         <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
 
-        <div className="flex items-center gap-1" role="group" aria-label="Display mode">
+        <div className="flex items-center gap-1" role="group" aria-label={tr("Display mode")}>
           <ControlButton
             icon={Box}
-            label="Solid display"
+            label={tr("Solid display")}
             pressed={displayMode === 'solid'}
             disabled={disabled}
             onClick={() => onDisplayModeChange?.('solid')}
           />
           <ControlButton
             icon={ScanLine}
-            label="Wireframe display"
+            label={tr("Wireframe display")}
             pressed={displayMode === 'wireframe'}
             disabled={disabled}
             onClick={() => onDisplayModeChange?.('wireframe')}
           />
           <ControlButton
             icon={Layers}
-            label="Transparent display"
+            label={tr("Transparent display")}
             pressed={displayMode === 'transparent'}
             disabled={disabled}
             onClick={() => onDisplayModeChange?.('transparent')}
@@ -189,17 +191,17 @@ export function ThreeViewportControls({
 
         <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
 
-        <div className="flex items-center gap-1" role="group" aria-label="Scene helpers">
+        <div className="flex items-center gap-1" role="group" aria-label={tr("Scene helpers")}>
           <ControlButton
             icon={Grid3X3}
-            label={showGrid ? 'Hide grid' : 'Show grid'}
+            label={showGrid ? tr("Hide grid") : tr("Show grid")}
             pressed={showGrid}
             disabled={disabled}
             onClick={() => onGridVisibilityChange?.(!showGrid)}
           />
           <ControlButton
             icon={Axis3D}
-            label={showAxes ? 'Hide axes' : 'Show axes'}
+            label={showAxes ? tr("Hide axes") : tr("Show axes")}
             pressed={showAxes}
             disabled={disabled}
             onClick={() => onAxesVisibilityChange?.(!showAxes)}
@@ -212,9 +214,9 @@ export function ThreeViewportControls({
         <Input
           type="search"
           value={searchQuery ?? ''}
-          placeholder="Search model parts"
-          aria-label="Search model parts"
-          title="Search model parts"
+          placeholder={tr("Search model parts")}
+          aria-label={tr("Search model parts")}
+          title={tr("Search model parts")}
           disabled={disabled}
           onChange={(event) => onSearchQueryChange?.(event.target.value)}
         />
@@ -223,13 +225,13 @@ export function ThreeViewportControls({
       <div
         className="flex items-center gap-1.5 text-xs text-muted-foreground"
         role="note"
-        aria-label="3D interaction hints"
+        aria-label={tr("3D interaction hints")}
       >
         <Focus className="size-3.5 shrink-0" aria-hidden="true" />
         {interactionHint ?? (
           <span>
             <MousePointer2 className="mr-1 inline size-3.5" aria-hidden="true" />
-            Drag to rotate · right-click drag to pan · scroll to zoom · double-click to focus
+            {tr('Drag to rotate · right-click drag to pan · scroll to zoom · double-click to focus')}
           </span>
         )}
       </div>

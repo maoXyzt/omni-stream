@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
@@ -32,7 +33,7 @@ function unnamedColumn(columns: Page['columns']) {
   const field = columns.find(c => !c.name)
   if (!field) return ''
   const names = new Set(columns.map(c => c.name))
-  const base = `Unnamed column #${field.id}`
+  const base = translate("Unnamed column #{0}", field.id)
   let name = base
   for (let i = 1; names.has(name); i++) name = `${base} (${i})`
   return name
@@ -43,6 +44,7 @@ export function LancePreview(props: PreviewerProps) {
 }
 
 function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
+  const tr = useTr()
   const physical = !fileKey.endsWith('/')
   const [searchParams] = useSearchParams()
   const [selection, setSelection] = useState<Set<number>>()
@@ -70,13 +72,13 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
   }
   const browse = !physical && (
     <Button asChild variant="outline" size="sm">
-      <Link to={directory}>Browse directory</Link>
+      <Link to={directory}>{tr("Browse directory")}</Link>
     </Button>
   )
   if (query.isError) {
     return <Alert variant="destructive">
       <AlertDescription>{query.error.message}</AlertDescription>
-      <Button onClick={() => query.refetch()}>Retry</Button>
+      <Button onClick={() => query.refetch()}>{tr("Retry")}</Button>
       {browse}
     </Alert>
   }
@@ -87,26 +89,26 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
     <div className="flex min-h-0 flex-col gap-2 overflow-auto p-2">
       <div className="flex flex-wrap items-center gap-3">
         <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <Stat label={physical ? 'Physical rows' : 'Rows'} value={meta.total.toLocaleString()} />
-          <Stat label="Columns" value={String(meta.columns.length)} />
-          {meta.version !== undefined && <Stat label="Version" value={String(meta.version)} />}
-          {meta.fragments !== undefined && <Stat label="Fragments" value={String(meta.fragments)} />}
-          {meta.file_format && <Stat label="File format" value={meta.file_format} />}
-          {meta.file_size !== undefined && <Stat label="Size" value={formatBytes(meta.file_size)} />}
+          <Stat label={physical ? tr("Physical rows") : tr("Rows")} value={meta.total.toLocaleString()} />
+          <Stat label={tr("Columns")} value={String(meta.columns.length)} />
+          {meta.version !== undefined && <Stat label={tr("Version")} value={String(meta.version)} />}
+          {meta.fragments !== undefined && <Stat label={tr("Fragments")} value={String(meta.fragments)} />}
+          {meta.file_format && <Stat label={tr("File format")} value={meta.file_format} />}
+          {meta.file_size !== undefined && <Stat label={tr("Size")} value={formatBytes(meta.file_size)} />}
         </dl>
         {browse}
       </div>
       <Tabs defaultValue="schema" className="min-h-0">
         <TabsList>
           <TabsTrigger value="schema">Schema</TabsTrigger>
-          <TabsTrigger value="data" disabled={available.length > 0 && selected.size === 0}>Data</TabsTrigger>
+          <TabsTrigger value="data" disabled={available.length > 0 && selected.size === 0}>{tr("Data")}</TabsTrigger>
         </TabsList>
         <TabsContent value="schema" className="overflow-auto">
           <SchemaTable
-            modeLabel="Nullable"
+            modeLabel={tr("Nullable")}
             selection={{ available, selected, onChange: setSelection }}
             columns={meta.columns.map(c => ({
-              ...c, name: c.name || unnamed, repetition: c.nullable ? 'Yes' : 'No',
+              ...c, name: c.name || unnamed, repetition: c.nullable ? tr("Yes") : tr("No"),
             }))}
           />
         </TabsContent>
@@ -133,6 +135,7 @@ export function LanceDataPage({ storage, fileKey, src, version, totalRows, colum
   columns?: string
   unnamed?: string
 }) {
+  const tr = useTr()
   const [cursor, setCursor] = useState<LanceCursor>({ offset: 0, limit: 10, version })
   const physical = !fileKey.endsWith('/')
   const query = useQuery({
@@ -182,9 +185,9 @@ export function LanceDataPage({ storage, fileKey, src, version, totalRows, colum
       <Alert variant="destructive">
         <AlertDescription>
           {query.error?.message}
-          {failedRow !== undefined && ' Try selecting fewer columns in Schema.'}
+          {failedRow !== undefined && tr("Try selecting fewer columns in Schema.")}
         </AlertDescription>
-        <Button onClick={() => query.refetch()}>Retry</Button>
+        <Button onClick={() => query.refetch()}>{tr("Retry")}</Button>
         {navigation}
       </Alert>
     )

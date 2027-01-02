@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useState } from 'react'
 import { CircleAlert, Download, Play, RotateCw } from 'lucide-react'
 
@@ -15,6 +16,7 @@ import {
 } from './video-failure'
 
 export function VideoPreview({ fileKey, src, storage }: PreviewerProps) {
+  const tr = useTr()
   const {
     data: serverInfo,
     isPending: serverInfoPending,
@@ -94,7 +96,7 @@ export function VideoPreview({ fileKey, src, storage }: PreviewerProps) {
                   className="flex items-center gap-2 text-xs text-muted-foreground"
                 >
                   <Skeleton className="h-4 w-32" />
-                  Checking compatible playback…
+                  {tr("Checking compatible playback…")}
                 </div>
               )}
               {serverInfoError && (
@@ -102,14 +104,14 @@ export function VideoPreview({ fileKey, src, storage }: PreviewerProps) {
                   role="alert"
                   className="flex items-center gap-2 text-xs text-muted-foreground"
                 >
-                  <span>Could not check compatible playback.</span>
+                  <span>{tr("Could not check compatible playback.")}</span>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() => void refetchServerInfo()}
                   >
-                    Retry
+                    {tr("Retry")}
                   </Button>
                 </div>
               )}
@@ -126,7 +128,7 @@ export function VideoPreview({ fileKey, src, storage }: PreviewerProps) {
                     }}
                   >
                     <Play className="size-4" />
-                    Try compatible playback
+                    {tr("Try compatible playback")}
                   </Button>
                 )}
                 <Button
@@ -138,7 +140,7 @@ export function VideoPreview({ fileKey, src, storage }: PreviewerProps) {
                 >
                   <a href={src} download>
                     <Download className="size-4" />
-                    Download
+                    {tr("Download")}
                   </a>
                 </Button>
               </div>
@@ -147,12 +149,12 @@ export function VideoPreview({ fileKey, src, storage }: PreviewerProps) {
             <div className="flex flex-wrap justify-center gap-2">
               <Button type="button" size="sm" onClick={retry}>
                 <RotateCw className="size-4" />
-                Try again
+                {tr("Try again")}
               </Button>
               <Button size="sm" variant="outline" asChild>
                 <a href={src} download>
                   <Download className="size-4" />
-                  Download original
+                  {tr("Download original video")}
                 </a>
               </Button>
             </div>
@@ -164,7 +166,7 @@ export function VideoPreview({ fileKey, src, storage }: PreviewerProps) {
               onClick={retry}
             >
               <RotateCw className="size-4" />
-              Retry
+              {tr("Retry")}
             </Button>
           )}
         </div>
@@ -176,7 +178,7 @@ export function VideoPreview({ fileKey, src, storage }: PreviewerProps) {
               role="status"
               className="absolute top-3 z-10 rounded-md border bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow-sm"
             >
-              Compatible playback · seeking unavailable
+              {tr("Compatible playback · seeking unavailable")}
             </p>
           )}
           {/* Native playback uses HTTP Range/206 for seeking. The explicit

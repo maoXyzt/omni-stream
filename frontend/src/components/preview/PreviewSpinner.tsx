@@ -1,8 +1,10 @@
+import { useTr } from '@/i18n'
 import { Loader2 } from 'lucide-react'
 
 // Centered loading overlay used by previewers while their underlying media
 // fetches. Sits above the previewer surface but below floating toolbars.
 export function PreviewSpinner() {
+  const tr = useTr()
   return (
     <div
       role="status"
@@ -13,7 +15,7 @@ export function PreviewSpinner() {
         aria-hidden="true"
         className="size-8 animate-spin text-muted-foreground"
       />
-      <span className="sr-only">Loading preview…</span>
+      <span className="sr-only">{tr("Loading preview…")}</span>
     </div>
   )
 }

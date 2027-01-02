@@ -1,9 +1,11 @@
+import { preview } from './preview'
 import { dataset } from './dataset'
 import { useSyncExternalStore } from 'react'
 import { browser } from './browser'
 
 const messages = {
   ...browser,
+  ...preview,
   ...dataset,
   'Resize folder sidebar': '调整文件夹侧栏宽度',
   'Resize file list': '调整文件列表宽度',
@@ -87,6 +89,28 @@ const messages = {
   "Choose an available storage.": "请选择可用的存储。",
   "Unknown image field.": "未知图片字段。",
   "Invalid image path.": "图片路径无效。",
+  "video": "视频",
+  "audio": "音频",
+  "image": "图片",
+  "Failed to load {0}.": "{0}加载失败。",
+  "{0} rows": "{0} 行",
+  "{0} quoting issue{1}": "{0} 处引号异常",
+  "Nullable": "可为空",
+  "{0} orientation": "{0}方向",
+  "Drag to rotate · right-click drag to pan · scroll to zoom · double-click to focus": "拖动旋转 · 按住右键拖动平移 · 滚轮缩放 · 双击聚焦",
+  "Page {0} of {1}": "第 {0} 页，共 {1} 页",
+  "Download original video": "下载原视频",
+  "Plain text": "纯文本",
+  "This file will open directly from storage in a new tab. If it contains scripts, they may run with this site's permissions. Continue only if you trust this file.": "将在新标签页中直接打开存储中的文件。如果文件包含脚本，它们可能以本站的权限运行。请仅在信任此文件时继续。",
+  "Access denied: the server cannot read this path. Check the storage root and file permissions.": "访问被拒绝：服务器无法读取此路径。请检查存储根目录和文件权限。",
+  "Uploading files. {0} of {1} complete.": "正在上传文件，已完成 {0}/{1}。",
+  "Upload finished. {0} file{1} uploaded.": "上传完成，已上传 {0} 个文件。",
+  "Upload finished. {0} file{1} uploaded, {2} failed.": "上传完成，已上传 {0} 个文件，{2} 个失败。",
+  "That path is outside this storage's root \"{0}\".": "路径超出当前存储的根目录“{0}”。",
+  "Unsupported URI scheme \"{0}://\". Paste an s3:// URI or a path relative to the storage root.": "不支持“{0}://”协议。请粘贴 s3:// URI 或相对于存储根目录的路径。",
+  "That s3:// URI is missing a bucket name.": "该 s3:// URI 缺少 Bucket 名称。",
+  "The current storage is not S3, so an s3:// path cannot be resolved here.": "当前存储不是 S3，无法解析 s3:// 路径。",
+  "That path is in bucket \"{0}\", but this storage is bucket \"{1}\".": "路径位于 Bucket“{0}”，当前存储使用 Bucket“{1}”。",
   Language: '语言',
   'Follow browser': '跟随浏览器',
   'Paste the bearer token from the server’s': '请粘贴服务器上的令牌，来源为',

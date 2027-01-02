@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 /// SQL query tab embedded inside the Parquet file preview.
 ///
 /// Prefills `SELECT * FROM '<current file>' LIMIT 100` using the file's
@@ -76,6 +77,7 @@ interface Props {
 }
 
 export function ParquetSqlTab({ fileKey, storage }: Props) {
+  const tr = useTr()
   const storagesQuery = useStorages()
   const { data: serverInfo } = useServerInfo()
 
@@ -191,16 +193,16 @@ export function ParquetSqlTab({ fileKey, storage }: Props) {
           ) : (
             <CornerDownLeft className="size-4" />
           )}
-          Run
+          {tr("Run")}
         </Button>
         <span className="text-xs text-muted-foreground">
-          Cmd/Ctrl+Enter · Query any file in this storage
+          {tr("Cmd/Ctrl+Enter · Query any file in this storage")}
         </span>
         {result && (
           <span className="ml-auto text-xs text-muted-foreground">
             {result.row_count > RENDER_ROW_CAP
-              ? `showing first ${RENDER_ROW_CAP.toLocaleString()} of ${result.row_count.toLocaleString()} rows`
-              : `${result.row_count} rows`}
+              ? tr("showing first {0} of {1} rows", RENDER_ROW_CAP.toLocaleString(), result.row_count.toLocaleString())
+              : tr('{0} rows', result.row_count)}
             {' '}· {result.elapsed_ms} ms
           </span>
         )}
@@ -209,12 +211,9 @@ export function ParquetSqlTab({ fileKey, storage }: Props) {
       {httpfsUnavailable && (
         <Alert className="shrink-0 border-amber-500/50 text-amber-600 dark:text-amber-400">
           <TriangleAlert className="size-4" />
-          <AlertTitle>httpfs extension unavailable</AlertTitle>
+          <AlertTitle>{tr("httpfs extension unavailable")}</AlertTitle>
           <AlertDescription>
-            The DuckDB httpfs extension could not be loaded — S3 SQL queries
-            will fail. The server needs outbound network access to the DuckDB
-            extension repository on first use. Alternatively, pre-install on
-            the host:{' '}
+            {tr("The DuckDB httpfs extension could not be loaded — S3 SQL queries will fail. The server needs outbound network access to the DuckDB extension repository on first use. Alternatively, pre-install on the host:")}{' '}
             <code className="font-mono text-xs">
               duckdb -c &quot;INSTALL httpfs; INSTALL aws;&quot;
             </code>
@@ -226,8 +225,7 @@ export function ParquetSqlTab({ fileKey, storage }: Props) {
         <Alert className="shrink-0 border-amber-500/50 text-amber-600 dark:text-amber-400">
           <TriangleAlert className="size-4" />
           <AlertDescription>
-            Results truncated to {result.row_count} rows by the server&apos;s
-            row cap.
+            {tr("Results truncated to")} {result.row_count} {tr("rows by the server's row cap.")}
           </AlertDescription>
         </Alert>
       )}
@@ -235,7 +233,7 @@ export function ParquetSqlTab({ fileKey, storage }: Props) {
       {queryErrorDetail && (
         <Alert variant="destructive" className="shrink-0 overflow-auto">
           <AlertCircle className="size-4" />
-          <AlertTitle>Query failed</AlertTitle>
+          <AlertTitle>{tr("Query failed")}</AlertTitle>
           <AlertDescription className="space-y-2">
             {/* Verbatim DuckDB / server message — always shown */}
             <div className="flex items-start gap-2">
@@ -265,8 +263,8 @@ export function ParquetSqlTab({ fileKey, storage }: Props) {
                 )}
                 <span className="sr-only">
                   {queryErrMsgCopied
-                    ? 'Error message copied'
-                    : 'Copy error message'}
+                    ? tr("Error message copied")
+                    : tr("Copy error message")}
                 </span>
               </Button>
             </div>
@@ -274,7 +272,7 @@ export function ParquetSqlTab({ fileKey, storage }: Props) {
                 the error as an infrastructure problem (S3, permissions, …) */}
             {queryErrorDetail.hint && (
               <p className="text-xs opacity-80">
-                <span className="font-medium">How to fix: </span>
+                <span className="font-medium">{tr("How to fix:")} </span>
                 {queryErrorDetail.hint}
               </p>
             )}
@@ -295,7 +293,7 @@ export function ParquetSqlTab({ fileKey, storage }: Props) {
         ) : result ? (
           result.columns.length === 0 ? (
             <p className="p-4 text-sm text-muted-foreground">
-              Statement completed with no result set.
+              {tr("Statement completed with no result set.")}
             </p>
           ) : (
             <DataTable
@@ -308,7 +306,7 @@ export function ParquetSqlTab({ fileKey, storage }: Props) {
           )
         ) : (
           <p className="p-4 text-sm text-muted-foreground">
-            Results will appear here. Edit the SQL above and press Run.
+            {tr("Results will appear here. Edit the SQL above and press Run.")}
           </p>
         )}
       </div>

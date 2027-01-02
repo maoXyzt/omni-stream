@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import {
   useEffect,
   useMemo,
@@ -152,14 +153,18 @@ function directionForView(view: ThreeViewportView): THREE.Vector3 {
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message) return error.message
-  return 'The 3D file could not be parsed.'
+  return translate("The 3D file could not be parsed.")
 }
 
 export function ThreeViewport({
   loadObject,
-  emptyLabel = 'No renderable geometry was found.',
+  emptyLabel,
 }: ThreeViewportProps) {
+  const tr = useTr()
   const containerRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    containerRef.current?.querySelector('canvas')?.setAttribute('aria-label', tr('3D model canvas'))
+  }, [tr])
   const gizmoRef = useRef<ThreeViewportGizmoHandle>(null)
   const actionsRef = useRef<ViewportActions | null>(null)
   const nodeObjectsRef = useRef<Map<string, THREE.Object3D>>(new Map())
@@ -229,7 +234,7 @@ export function ThreeViewport({
       setError(
         rendererError instanceof Error && rendererError.message
           ? rendererError.message
-          : 'WebGL is unavailable in this browser.',
+          : translate("WebGL is unavailable in this browser."),
       )
       return
     }
@@ -238,7 +243,7 @@ export function ThreeViewport({
     renderer.domElement.className =
       'absolute inset-0 block size-full cursor-grab active:cursor-grabbing'
     renderer.domElement.tabIndex = 0
-    renderer.domElement.setAttribute('aria-label', '3D model canvas')
+    renderer.domElement.setAttribute('aria-label', translate("3D model canvas"))
     container.appendChild(renderer.domElement)
 
     let controls = new OrbitControls<THREE.Camera>(activeCamera, renderer.domElement)
@@ -566,7 +571,7 @@ export function ThreeViewport({
           ![...bounds.min.toArray(), ...bounds.max.toArray()].every(Number.isFinite)) {
           disposeObject(object)
           setStatus('error')
-          setError(emptyLabel)
+          setError(emptyLabel ?? translate("No renderable geometry was found."))
           return
         }
         const tree = collectSceneTree(object)
@@ -638,7 +643,7 @@ export function ThreeViewport({
     <div
       ref={containerRef}
       className="relative min-h-0 min-w-0 w-full flex-1 overflow-hidden rounded-md"
-      aria-label="3D preview"
+      aria-label={tr("3D preview")}
       onKeyDown={handleKeyDown}
     >
       {status === 'loading' && (
@@ -712,7 +717,7 @@ export function ThreeViewport({
             <div className="pointer-events-auto absolute bottom-60 right-0 max-w-64 rounded-md border bg-background/95 p-3 text-xs shadow-sm backdrop-blur">
               <p className="truncate font-medium" title={selectedEntry.name}>{selectedEntry.name}</p>
               <p className="text-muted-foreground">{selectedEntry.kind}</p>
-              <p className="text-muted-foreground">{selectedObject.children.length} child object(s)</p>
+              <p className="text-muted-foreground">{selectedObject.children.length} {tr("child object(s)")}</p>
             </div>
           )}
         </div>
@@ -729,10 +734,10 @@ export function ThreeViewport({
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/90 p-6">
           <div role="alert" className="max-w-lg space-y-2 text-center">
             <p className="text-sm font-medium text-destructive">
-              Failed to load 3D preview.
+              {tr("Failed to load 3D preview.")}
             </p>
             <p className="text-xs text-muted-foreground">
-              {error ?? emptyLabel}
+              {error ?? emptyLabel ?? tr("No renderable geometry was found.")}
             </p>
           </div>
         </div>

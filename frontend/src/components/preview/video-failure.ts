@@ -1,3 +1,4 @@
+import { translate } from '@/i18n'
 export interface VideoFailure {
   kind: 'unsupported' | 'load' | 'transcode'
   title: string
@@ -7,9 +8,9 @@ export interface VideoFailure {
 export function describeTranscodeFailure(): VideoFailure {
   return {
     kind: 'transcode',
-    title: 'Compatible playback failed.',
+    title: translate("Compatible playback failed."),
     description:
-      'The server could not convert this video. Try again or download the original.',
+      translate("The server could not convert this video. Try again or download the original."),
   }
 }
 
@@ -21,15 +22,15 @@ export function describeVideoFailure(
   if (code === 3 || code === 4) {
     return {
       kind: 'unsupported',
-      title: "This browser can't play this video.",
+      title: translate("This browser can't play this video."),
       description: compatiblePlaybackAvailable
-        ? "The video may use a codec this browser doesn't support. Download it and open it in a local video player."
-        : "The video may use a codec this browser doesn't support. Server-side compatible playback is unavailable because FFmpeg is missing or transcoding is disabled. Download it and open it in a local video player.",
+        ? translate("The video may use a codec this browser doesn't support. Download it and open it in a local video player.")
+        : translate("The video may use a codec this browser doesn't support. Server-side compatible playback is unavailable because FFmpeg is missing or transcoding is disabled. Download it and open it in a local video player."),
     }
   }
   return {
     kind: 'load',
-    title: 'Failed to load video.',
-    description: 'Check your connection and try again.',
+    title: translate("Failed to load video."),
+    description: translate("Check your connection and try again."),
   }
 }

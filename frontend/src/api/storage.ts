@@ -1,3 +1,4 @@
+import { translate } from '@/i18n'
 import { apiClient } from '@/api/client'
 import { encodeKey } from '@/lib/path'
 import type {
@@ -109,7 +110,7 @@ export function rawUrl(key: string, storage: string): string {
 export function confirmRawOpen(key: string, storage?: string): boolean {
   if (!storage) return true
   return window.confirm(
-    `This file will open directly from storage in a new tab. If it contains scripts, they may run with this site's permissions. Continue only if you trust this file.\n\n${key}`,
+    translate("This file will open directly from storage in a new tab. If it contains scripts, they may run with this site's permissions. Continue only if you trust this file.") + '\n\n' + key,
   )
 }
 

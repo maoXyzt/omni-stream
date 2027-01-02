@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -63,6 +64,7 @@ function resolveActiveTab(searchParams: URLSearchParams, sqlEnabled: boolean): P
 }
 
 export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
+  const tr = useTr()
   const [pageIndex, setPageIndex] = useState(0)
   const { data: stat } = useFileStat(fileKey, storage)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -144,7 +146,7 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
   const rowsQuery = useQuery({
     queryKey: ['parquet-rows', src, clampedPage] as const,
     queryFn: () => {
-      if (!source) throw new Error('source not loaded')
+      if (!source) throw new Error(tr("source not loaded"))
       const rowStart = clampedPage * PAGE_SIZE
       const rowEnd = Math.min(rowStart + PAGE_SIZE, numRows)
       return readParquetRows({
@@ -164,7 +166,7 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
       <div className="flex h-full w-full items-center justify-center p-8">
         <Alert variant="destructive" className="max-w-xl">
           <AlertCircle className="size-4" />
-          <AlertTitle>Failed to read parquet file</AlertTitle>
+          <AlertTitle>{tr("Failed to read parquet file")}</AlertTitle>
           <AlertDescription className="flex flex-col gap-3">
             <span>{describeError(metaError)}</span>
             <Button
@@ -179,7 +181,7 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
               ) : (
                 <RotateCw className="size-4" />
               )}
-              Retry
+              {tr("Retry")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -243,7 +245,7 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <TabsList>
             <TabsTrigger value="schema">Schema</TabsTrigger>
-            <TabsTrigger value="data">Data</TabsTrigger>
+            <TabsTrigger value="data">{tr("Data")}</TabsTrigger>
             {sqlEnabled && <TabsTrigger value="sql">SQL</TabsTrigger>}
           </TabsList>
           {/* Rows view used to be a third tab; it's now a top-level page at
@@ -275,13 +277,12 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
             onJump={(p) => setPageIndex(p)}
           />
           <p className="text-xs text-muted-foreground">
-            Parquet preview limits rows, not bytes. Very large cells or row groups
-            may still take time to fetch and decode.
+            {tr("Parquet preview limits rows, not bytes. Very large cells or row groups may still take time to fetch and decode.")}
           </p>
           {rowsError ? (
             <Alert variant="destructive">
               <AlertCircle className="size-4" />
-              <AlertTitle>Failed to read rows</AlertTitle>
+              <AlertTitle>{tr("Failed to read rows")}</AlertTitle>
               <AlertDescription className="flex flex-col gap-3">
                 <span>{describeError(rowsError)}</span>
                 <Button
@@ -296,7 +297,7 @@ export function ParquetPreview({ fileKey, src, storage }: PreviewerProps) {
                   ) : (
                     <RotateCw className="size-4" />
                   )}
-                  Retry
+                  {tr("Retry")}
                 </Button>
               </AlertDescription>
             </Alert>
@@ -333,13 +334,14 @@ interface InfoBarProps {
 }
 
 function InfoBar({ rows, cols, groups, codec, size }: InfoBarProps) {
+  const tr = useTr()
   return (
     <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
-      <Stat label="Rows" value={rows.toLocaleString()} />
-      <Stat label="Columns" value={cols.toLocaleString()} />
-      <Stat label="Row groups" value={groups.toLocaleString()} />
-      {codec && <Stat label="Codec" value={codec} mono />}
-      {size !== undefined && <Stat label="Size" value={formatBytes(size)} />}
+      <Stat label={tr("Rows")} value={rows.toLocaleString()} />
+      <Stat label={tr("Columns")} value={cols.toLocaleString()} />
+      <Stat label={tr("Row groups")} value={groups.toLocaleString()} />
+      {codec && <Stat label={tr("Codec")} value={codec} mono />}
+      {size !== undefined && <Stat label={tr("Size")} value={formatBytes(size)} />}
     </dl>
   )
 }
@@ -365,14 +367,15 @@ function PaginationBar({
   onNext,
   onJump,
 }: PaginationBarProps) {
+  const tr = useTr()
   const firstRow = totalRows === 0 ? 0 : pageIndex * pageSize + 1
   const lastRow = Math.min((pageIndex + 1) * pageSize, totalRows)
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="text-sm text-muted-foreground">
         {totalRows === 0
-          ? 'Empty file'
-          : `Rows ${firstRow.toLocaleString()}–${lastRow.toLocaleString()} of ${totalRows.toLocaleString()}`}
+          ? tr("Empty file")
+          : tr("Rows {0}–{1} of {2}", firstRow.toLocaleString(), lastRow.toLocaleString(), totalRows.toLocaleString())}
         {loading && (
           <Loader2 className="ml-2 inline size-4 animate-spin align-[-3px]" />
         )}
@@ -385,7 +388,7 @@ function PaginationBar({
           disabled={pageIndex === 0 || loading}
         >
           <ChevronLeft className="size-4" />
-          Prev
+          {tr("Prev")}
         </Button>
         <PageJumpInput
           pageIndex={pageIndex}
@@ -399,7 +402,7 @@ function PaginationBar({
           onClick={onNext}
           disabled={pageIndex >= pageCount - 1 || loading}
         >
-          Next
+          {tr("Next")}
           <ChevronRight className="size-4" />
         </Button>
       </div>
@@ -423,6 +426,7 @@ function PageJumpInput({
   disabled,
   onJump,
 }: PageJumpInputProps) {
+  const tr = useTr()
   const [draft, setDraft] = useState(String(pageIndex + 1))
 
   // Sync external page changes (prev/next clicks, src changes) into the
@@ -467,7 +471,7 @@ function PageJumpInput({
         }}
         onBlur={commit}
         onFocus={(e) => e.currentTarget.select()}
-        aria-label="Page number"
+        aria-label={tr("Page number")}
         className="h-7 w-14 text-center text-sm"
       />
       <span className="text-muted-foreground">/ {pageCount}</span>

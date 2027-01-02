@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import * as THREE from 'three'
@@ -77,7 +78,7 @@ function makePointCloud(
     }
   }
 
-  if (written === 0) throw new Error('The selected point cloud has no finite points.')
+  if (written === 0) throw new Error(translate("The selected point cloud has no finite points."))
 
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions.subarray(0, written * 3), 3))
@@ -93,7 +94,7 @@ function makePointCloud(
 function errorMessage(error: unknown): string {
   if (error instanceof NpzLimitError) return error.message
   if (error instanceof Error && error.message) return error.message
-  return 'The NumPy file could not be parsed.'
+  return translate("The NumPy file could not be parsed.")
 }
 
 function arrayEntries(parsed: ParsedNpz): Array<[string, ParsedNpz['arrays'][string]]> {
@@ -117,6 +118,7 @@ async function fetchNumpyPreview(
 }
 
 export function NpzPreview({ fileKey, src, storage }: PreviewerProps) {
+  const tr = useTr()
   const [selectedName, setSelectedName] = useState<string | null>(null)
   const numpyQuery = useQuery({
     queryKey: ['numpy-preview', storage ?? '', fileKey, src] as const,
@@ -147,10 +149,10 @@ export function NpzPreview({ fileKey, src, storage }: PreviewerProps) {
   const loadObject = useCallback(
     async (_signal: AbortSignal): Promise<THREE.Object3D> => {
       if (!activeArray || !activeDimensions) {
-        throw new Error('Select a two-dimensional numeric array with 3 or 6 columns.')
+        throw new Error(translate("Select a two-dimensional numeric array with 3 or 6 columns."))
       }
       const points = sampledPointRows(activeArray, MAX_RENDERED_POINTS)
-      if (!points) throw new Error('The selected array is not a renderable point cloud.')
+      if (!points) throw new Error(translate("The selected array is not a renderable point cloud."))
       const labels = labelArray && labelArray.shape[0] === activeArray.shape[0]
         ? sampledScalarValues(labelArray, MAX_RENDERED_POINTS)
         : null
@@ -166,10 +168,10 @@ export function NpzPreview({ fileKey, src, storage }: PreviewerProps) {
     return (
       <div className="flex min-h-0 w-full flex-1 items-center justify-center rounded-md border p-6">
         <Alert variant="destructive" className="max-w-lg">
-          <AlertTitle>Failed to read NumPy data.</AlertTitle>
+          <AlertTitle>{tr("Failed to read NumPy data.")}</AlertTitle>
           <AlertDescription>
             <p>{error}</p>
-            <Button variant="outline" size="sm" onClick={() => void numpyQuery.refetch()}>Retry</Button>
+            <Button variant="outline" size="sm" onClick={() => void numpyQuery.refetch()}>{tr("Retry")}</Button>
           </AlertDescription>
         </Alert>
       </div>
@@ -181,14 +183,14 @@ export function NpzPreview({ fileKey, src, storage }: PreviewerProps) {
     <div className="flex min-h-0 w-full flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background/80 p-3 text-xs">
         <div className="space-y-1">
-          <p className="font-medium">NumPy arrays</p>
+          <p className="font-medium">{tr("NumPy arrays")}</p>
           <p className="text-muted-foreground">
-            {entries.length} arrays · {(parsed.extractedBytes / 1024 / 1024).toFixed(2)} MiB extracted
+            {entries.length} {tr("arrays ·")} {(parsed.extractedBytes / 1024 / 1024).toFixed(2)} {tr("MiB extracted")}
           </p>
         </div>
         {pointEntries.length > 0 && (
           <label className="flex items-center gap-2">
-            <span className="text-muted-foreground">Point cloud</span>
+            <span className="text-muted-foreground">{tr("Point cloud")}</span>
             <select
               className="rounded-md border bg-background px-2 py-1"
               value={activeName ?? ''}
@@ -208,7 +210,7 @@ export function NpzPreview({ fileKey, src, storage }: PreviewerProps) {
         <>
           <ThreeViewport loadObject={loadObject} />
           <div className="max-h-40 overflow-auto rounded-md border p-3 text-xs">
-            <p className="mb-2 font-medium">Array metadata</p>
+            <p className="mb-2 font-medium">{tr("Array metadata")}</p>
             <div className="space-y-2">
               {entries.map(([name, array]) => (
                 <div key={name} className="flex flex-wrap gap-x-3 gap-y-1 rounded border p-2">
@@ -223,7 +225,7 @@ export function NpzPreview({ fileKey, src, storage }: PreviewerProps) {
       ) : (
         <div className="min-h-0 flex-1 overflow-auto rounded-md border p-4">
           <p className="mb-3 text-sm text-muted-foreground">
-            No `(N, 3)` or `(N, 6)` numeric array is available for point-cloud rendering.
+            {tr("No `(N, 3)` or `(N, 6)` numeric array is available for point-cloud rendering.")}
           </p>
           <div className="space-y-2 text-xs">
             {entries.map(([name, array]) => (
