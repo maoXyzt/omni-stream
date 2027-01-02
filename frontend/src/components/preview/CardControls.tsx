@@ -1,3 +1,4 @@
+import { DatasetSchema } from './DatasetSchema'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { NestedFields } from './NestedFields'
 import { useState } from 'react'
@@ -15,6 +16,7 @@ interface Props {
   view: CardView
   onChange: (change: Partial<CardView>) => void
   preview?: (draft: Partial<CardView> | null) => void
+  rows?: Record<string, unknown>[] | null
   nested?: string[]
   hasChat?: boolean
   names: string[]
@@ -72,7 +74,8 @@ export function CardControls(props: Props) {
   )
 }
 
-function FieldsDialog({ preview, nested = [], view, onChange, names, images, custom, close }: Props & { close: () => void }) {
+function FieldsDialog({ rows, preview, nested = [], view, onChange, names, images, custom, close }: Props & { close: () => void }) {
+  const [schema, setSchema] = useState(false)
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState(view)
   const { layout, size, fields } = draft
@@ -92,8 +95,9 @@ function FieldsDialog({ preview, nested = [], view, onChange, names, images, cus
   const [drag, setDrag] = useState<number | null>(null)
   const checked = new Map(selected.map((name, i) => [name, i]))
   const options = [...new Set([...selected, ...pins, ...names])]
-  const visible = options.filter((name) => name.toLowerCase().includes(search.trim().toLowerCase()))
-  const nestedMatches = nested.filter(name => name.toLowerCase().includes(search.trim().toLowerCase()))
+  const matches = (name: string) => name.toLowerCase().includes(search.trim().toLowerCase())
+  const visible = options.filter(matches)
+  const nestedMatches = nested.filter(matches)
   function apply() {
     onChange({ ...draft, pins })
     close()
@@ -108,7 +112,7 @@ function FieldsDialog({ preview, nested = [], view, onChange, names, images, cus
           {' '}Pin up to {MAX_PINNED_FIELDS} values in the header. Apply to update the link.
         </DialogDescription>
       </DialogHeader>
-      <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+      {!schema && (<div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
         <label>Layout
           <select value={layout} className="mt-1 block h-8 w-full rounded-md border bg-background px-2 text-foreground capitalize"
             onChange={e => update({ layout: e.target.value as CardView['layout'] })}>
@@ -121,9 +125,17 @@ function FieldsDialog({ preview, nested = [], view, onChange, names, images, cus
             {Object.entries(sizes).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select>
         </label>
+      </div>)}
+      <div className="flex items-center gap-2">
+        <Input type="search" aria-label="Search fields" placeholder="Search fields" value={search}
+          onChange={(e) => setSearch(e.target.value)} />
+        {rows !== undefined && <Button size="sm" variant={schema ? 'secondary' : 'outline'} aria-pressed={schema}
+          onClick={() => setSchema(!schema)}>Schema</Button>}
       </div>
-      <Input type="search" aria-label="Search fields" placeholder="Search fields" value={search}
-        onChange={(e) => setSearch(e.target.value)} />
+      {schema ? rows ? (
+        <DatasetSchema rows={rows} names={[...new Set([...names, ...nested, ...selected, ...pins])].filter(matches)} selected={checked}
+          toggle={name => setSelected(checked.has(name) ? selected.filter(n => n !== name) : [...selected, name])} />
+      ) : <p role="status" className="text-sm text-muted-foreground">Waiting for page data…</p> : <>
       <div className="flex items-center gap-1 text-xs">
         <span aria-live="polite" className="mr-auto text-muted-foreground">{selected.length} selected</span>
         <Button size="xs" variant="ghost" onClick={() => setSelected([...new Set([...selected, ...visible, ...nestedMatches])])}>
@@ -172,6 +184,7 @@ function FieldsDialog({ preview, nested = [], view, onChange, names, images, cus
       </div>
       <NestedFields names={nested} selected={selected} search={search}
         toggle={name => setSelected(checked.has(name) ? selected.filter(n => n !== name) : [...selected, name])} />
+      </>}
       <DialogFooter className="mt-auto flex-row items-center">
         <Button variant="ghost" className="mr-auto" onClick={() => update({ fields: null, pins: [] })}>Reset</Button>
         <Button variant="outline" onClick={close}>Cancel</Button>

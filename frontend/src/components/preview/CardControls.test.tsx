@@ -35,3 +35,32 @@ it.each(['Apply', 'Cancel'])('previews fields without changing the link before %
     vi.unstubAllGlobals()
   }
 })
+
+it('profiles loaded values and applies nested fields only on confirmation', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const change = vi.fn()
+  try {
+    const rows = [{ a: 0, meta: { id: false } }, { a: null }, { a: '' }, {}, { a: 'x'.repeat(500) }]
+    await act(async () => root.render(<CardControls names={['a', 'meta']} nested={['↳ meta.id', '↳ list[].id']}
+      rows={rows} custom={false} view={{ ...defaultView, fields: ['a'] }} onChange={change} />))
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-haspopup=dialog]')!.click())
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!
+    const click = (name: string) => act(async () => [...dialog.querySelectorAll('button')].find(b => b.textContent === name)!.click())
+    await click('Schema')
+    const section = dialog.querySelector('section[aria-label="Dataset schema"]')!
+    expect(section.textContent).toContain('3/5')
+    expect(section.textContent).toContain('number 1 · string 2 · null 1 · missing 1')
+    expect(section.textContent).toContain('boolean 1 · missing 4')
+    expect(section.textContent).not.toContain('list[].id')
+    expect(section.querySelector('code')!.textContent).toBe('0')
+    await act(async () => section.querySelector<HTMLInputElement>('[aria-label="↳ meta.id"]')!.click())
+    expect(change).not.toHaveBeenCalled()
+    await click('Apply')
+    expect(change).toHaveBeenCalledWith(expect.objectContaining({ fields: ['a', '↳ meta.id'] }))
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
