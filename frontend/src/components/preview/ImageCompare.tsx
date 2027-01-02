@@ -1,3 +1,4 @@
+import { useLanceMedia } from '@/hooks/use-lance-media'
 import { useTr } from '@/i18n'
 import { initialAnalysis } from '@/lib/image-analysis'
 import { PixelAnalysis } from './PixelAnalysis'
@@ -118,6 +119,8 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
   const [dragDivider, setDragDivider] = useState<number | null>(null)
   const [status, setStatus] = useState<LoadStatus[]>(() => sources.map(s =>
     !s?.ok ? 'missing' : s.key ? 'loading' : 'external'))
+  const original = (i: number) => sources[i]?.ok && status[i] !== 'error' ? sources[i].url : ''
+  const urls = [useLanceMedia(original(0)), useLanceMedia(original(1))]
   const drag = useRef<{ id: number; x: number; y: number; width: number; height: number } | null>(null)
   const blocked = status.some(s => s === 'missing' || s === 'error' || s === 'external')
   // Keep both recovery actions accessible even when a layer would be clipped or hidden.
@@ -247,7 +250,7 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
                   <>
                     {status[i] === 'loading' && <Loader2 className="animate-spin" aria-label={tr("Loading") + ' ' + side} />}
                     <img data-original={side} fetchPriority="high" className="pointer-events-none absolute inset-0 h-full w-full object-contain" draggable={false}
-                      alt={tr("Image") + ' ' + side} src={source.url} decoding="async"
+                      alt={tr("Image") + ' ' + side} src={urls[i]} decoding="async"
                       style={{ transform, opacity: tint ? 0 : 1 }}
                       onLoad={event => {
                         const image = event.currentTarget
@@ -256,7 +259,7 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
                         mark(i, 'loaded')
                       }} onError={() => mark(i, 'error')} />
                     {tint && <div aria-hidden className="pointer-events-none absolute inset-0"
-                      style={{ transform, backgroundColor: color, maskImage: 'url("' + source.url + '")',
+                      style={{ transform, backgroundColor: color, maskImage: 'url("' + urls[i] + '")',
                         maskMode: 'luminance', maskSize: 'contain', maskPosition: 'center', maskRepeat: 'no-repeat' }} />}
                   </>
                 )}

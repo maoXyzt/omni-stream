@@ -1,6 +1,6 @@
 import type { ImagePosition } from './dataset-viewer'
 import { csvField } from './file-export'
-import { fieldValue } from './nested-fields'
+import { imageValue } from './dataset-viewer'
 import { cellValueToPath } from './rows-paths'
 import { resolveImage, type ImageBase } from './image-setup'
 
@@ -16,7 +16,7 @@ export function trials(rows: Record<string, unknown>[], start: number, pair: Ima
     state ^= state >>> 17
     state ^= state << 5
     const urls = pair.map(({ field, index }) => {
-      const value = fieldValue(row, field)
+      const value = imageValue(row, field)
       const path = cellValueToPath(Array.isArray(value) ? value[index - 1] : index === 1 ? value : undefined)
       if (!path) return null
       const result = resolveImage(baseFor(field), path)

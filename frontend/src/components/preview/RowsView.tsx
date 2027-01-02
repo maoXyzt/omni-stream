@@ -2,6 +2,7 @@ import { translate, useTr } from '@/i18n'
 import { BlindTest } from './BlindTest'
 import { ExperimentGrid } from './ExperimentGrid'
 import { QuickFilter } from './QuickFilter'
+import { embeddedUrl } from '@/lib/lance-images'
 import { tooLarge } from '@/lib/lance-source'
 import { cardColumns, completeRow } from '@/lib/parquet-cards'
 import { SetupHint } from './SetupHint'
@@ -44,6 +45,7 @@ import { RowNavigator } from './RowNavigator'
 import { DatasetViewer } from './DatasetViewer'
 
 interface RowsViewProps {
+  embedded?: { name: string; id: number }[]
   fileKey: string
   source: RowsSource
   storage?: string
@@ -58,7 +60,7 @@ export function RowsView(props: RowsViewProps) {
   )
 }
 
-function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
+function RowsContent({ fileKey, source, storage, loading, embedded = [] }: RowsViewProps & {
   loading: ReturnType<typeof useCardImages>
 }) {
   const tr = useTr()
@@ -142,9 +144,19 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const repair = (field: string, value?: string) => setSetup({ field, value })
   const locations = savedImages && storagesData
     ? imageLocations(savedImages, storagesData.storages, fileKey, storage) : null
-  const images = savedImages && locations ? {
-    fields: savedImages.fields,
-    baseFor: locations.baseFor,
+  const embeddedByName = new Map(embedded.map(f => [f.name, f.id]))
+  const paths = savedImages?.fields.filter(name => !source.lance?.embedded?.some(f => f.name === name)) ?? []
+  const imageFields = [...embeddedByName.keys(), ...paths]
+  const images = (embedded.length ? storageDescriptor : locations) && imageFields.length ? {
+    fields: imageFields,
+    baseFor: (field: string) => {
+      const id = embeddedByName.get(field)
+      if (id === undefined || !storageDescriptor) return locations?.baseFor(field) ?? { ok: false as const, reason: tr("Unknown image field.") }
+      return {
+        ok: true as const, target: storageDescriptor, prefix: fileKey,
+        embedded: (row: number) => embeddedUrl(fileKey, storageDescriptor.name, source.lance?.version, id, row),
+      }
+    },
     onRepair: repair,
   } : undefined
   const [navigation, setNavigation] = useState<'jump' | 'sample' | 'health' | null>(null)
@@ -155,8 +167,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const location = useLocation()
   const action = useNavigationType()
   const focus = position.viewer && searchParams.get('focus') === '1'
-  const viewing = position.viewer && (!!savedImages || focus)
-  const comparison = readComparison(searchParams, savedImages?.fields ?? [])
+  const viewing = position.viewer && (!!imageFields.length || focus)
+  const comparison = readComparison(searchParams, imageFields)
   const seed = Number(searchParams.get('blind'))
   const blind = comparison && Number.isInteger(seed) && seed > 0 && seed <= 0xffffffff
   function changeTest(value?: number) {
@@ -165,7 +177,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     else next.delete('blind')
     setSearchParams(next, { replace: true, state: location.state, flushSync: true })
   }
-  const waitingForStorage = !!savedImages && !images
+  const waitingForStorage = !!imageFields.length && !images
   const rawSample = searchParams.get('sample')
   const sample = readSample(rawSample)
   const sequence = sample ? sampleRows(sample) : []
@@ -253,6 +265,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const projection = useMemo<string[] | undefined>(() =>
     projectionKey ? JSON.parse(projectionKey) : undefined, [projectionKey])
   const recordOptions = (index: number) => ({
+    structuralSharing: !source.lance,
     queryKey: ['full-record', storage ?? null, sourceKey, index],
     queryFn: ({ signal }: { signal: AbortSignal }) => completeRow(source, index, signal),
     staleTime: Infinity,
@@ -262,6 +275,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     enabled: !blind && !!projection && viewing && !!rowNumber,
   })
   const pageOptions = useCallback((index: number) => ({
+    structuralSharing: !source.lance,
     queryKey: ['rows-data', storage ?? null, sourceKey, index, ...(source.folder ? [source.folder.snapshot] : projection ? [projectionKey] : [])] as const,
     queryFn: async (context: { signal: AbortSignal }) => {
       const start = index * ROWS_PAGE

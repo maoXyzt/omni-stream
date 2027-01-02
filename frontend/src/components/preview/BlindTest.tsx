@@ -1,3 +1,4 @@
+import { MediaImage } from './MediaImage'
 import { useTr } from '@/i18n'
 import { useState } from 'react'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
@@ -106,7 +107,7 @@ function Round({ trial, vote }: { trial: Trial, vote: (value: Vote) => void }) {
         const url = trial.urls[side]
         return <div key={side} className="relative min-h-0 overflow-hidden rounded-lg bg-muted">
           <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-1 text-white">{i ? 'B' : 'A'}</span>
-          {url ? <img key={attempt} alt={i ? 'B' : 'A'} className="size-full object-contain" src={url} onError={() => setFailed(true)}
+          {url ? <MediaImage key={attempt} alt={i ? 'B' : 'A'} className="size-full object-contain" src={url} onError={() => setFailed(true)}
             onLoad={() => setReady(prev => prev | (1 << i))} />
             : <p className="p-12 text-center">{tr("Missing or external image. Skip this record.")}</p>}
         </div>

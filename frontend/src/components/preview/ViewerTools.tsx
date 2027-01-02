@@ -92,7 +92,7 @@ export function ViewerTools({ startBlind, surface, items, baseFor, inspect, togg
           if (!item) return null
           const base = baseFor(item.field)
           const result = resolveImage(base, item.path)
-          if (!base.ok || !result.ok || !result.key) return null
+          if (!base.ok || !result.ok || !result.key || result.embeddedThumbnail) return null
           const side = i ? 'B' : 'A'
           return <FileActions key={side} side={items.length > 1 ? side + ' · ' : ''} storage={base.target}
             file={result.key} url={result.url} image={images.find(img => img.dataset.original === side)} />

@@ -25,7 +25,13 @@
 
 数据集链接固定快照版本，例如 `/r/local/experiments/train.lance/?version=7&layout=grid`。旧版本不可用时，可点 **打开最新版本**，保留视图设置，但记录位置可能变化。单个物理文件的链接没有末尾的 `/`，也没有版本保证。
 
-卡片使用图片路径。二进制图片和其他不可预览字段会在顶部列出，原始 JSON 也不包含它们。向量可在字段中手动选择。遇到过大的记录，可减少所选字段，后续记录的行号不变。
+### 图片直接存在字段里怎么办？
+
+进入 **以卡片浏览** 即可。系统最多抽查前 4 个顶层 `Binary` 或 `LargeBinary` 字段的前 2 行，自动展示识别出的静态 JPEG、PNG 和 WebP 图片。无需配置图片根目录。若样本为空，点 **内嵌图片（Embedded images）** 手动勾选字段，也可以取消勾选。支持与路径图片一起查看和对比。
+
+卡片按需加载最长边 512 像素的缩略图，点击查看原图。复制链接会保留所选字段。原始 JSON 不包含图片字节。外置 Lance Blob 和嵌套二进制字段暂不支持。单张图片最多 4 MiB，宽高各不超过 8192 像素，总像素不超过 1200 万。读取时还受 Lance 解码预算限制。
+
+向量可在字段中手动选择。遇到过大的记录，可减少所选字段，后续记录的行号不变。
 
 ## 分页与字段显示
 
@@ -42,9 +48,11 @@
 
 ```http
 GET /api/lance/example.lance?storage=local&offset=0&limit=10
+GET /api/lance/example.lance?storage=local&version=7&image_field=3&offset=0&thumbnail=true
 GET /api/lance/example.lance/data/part.lance?storage=local&physical=true&offset=0&limit=10
 ```
 
+- `image_field` 使用 Schema 中标记为 `embedded: true` 的字段 ID，每次读取一行一列。数据集需传 `version`，物理文件需传 `physical=true`。省略 `thumbnail` 获取原图。不能同时指定 `columns`、`limit` 或 `schema_only=true`。
 - `schema_only=true` 时忽略 `columns` 参数，只返回摘要与完整字段定义，`rows` 为空。每列的 `id` 是 Lance 顶层字段 ID，可能不连续。空列名在界面上用字段 ID 标识，响应保留原名。
 - 读取数据行时，`columns` 可传入经 URL 编码的字段 ID 数组，例如 `[0,3]`。请从对应快照或物理文件的摘要获取 ID。选列结果去重并按原字段顺序返回。省略参数时沿用默认预览，空数组、未知 ID 或不可预览列返回 HTTP 400。
 - `offset` 从 0 开始，`limit` 范围为 1–20。数据集响应包含 `version`，后续请求可传入该值以读取同一快照。物理文件响应包含 `file_format`，只接受无快照版本的请求。

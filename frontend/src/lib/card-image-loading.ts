@@ -10,6 +10,7 @@ export const defaultWidths = [160, 320, 640]
 
 export function cardImageSource(image: Resolved, storage: string | undefined, sizes: readonly number[],
   cssWidth: number, density: number) {
+  if (image.embeddedThumbnail) return { src: image.embeddedThumbnail, thumbnail: true, width: 512 }
   if (!image.key || !sizes.length || !canThumbnail(extensionOf(image.key))) {
     return { src: image.url, thumbnail: false, width: 0 }
   }

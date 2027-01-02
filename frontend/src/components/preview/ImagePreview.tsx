@@ -1,3 +1,4 @@
+import { useLanceMedia } from '@/hooks/use-lance-media'
 import { useTr } from '@/i18n'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Expand, Maximize, RotateCw, Shrink, ZoomIn, ZoomOut } from 'lucide-react'
@@ -279,10 +280,10 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
     return () => el.removeEventListener('scroll', remember)
   }, [zoom, loaded, initial, saveView])
   const scale = typeof zoom === 'number' ? zoom : null
-  const imageSrc =
+  const imageSrc = useLanceMedia(
     loadAttempt === 0
       ? src
-      : `${src}${src.includes('?') ? '&' : '?'}_retry=${loadAttempt}`
+      : `${src}${src.includes('?') ? '&' : '?'}_retry=${loadAttempt}`)
 
   return (
     <div
@@ -393,7 +394,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
           onRetry={retryLoad}
           className="absolute inset-0 z-20 bg-muted/95"
         >
-          <ImageDiagnostic src={imageSrc} />
+          <ImageDiagnostic src={src} />
         </PreviewLoadError>
       )}
 

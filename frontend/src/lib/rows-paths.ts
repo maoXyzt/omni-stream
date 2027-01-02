@@ -31,6 +31,7 @@ export type SrcResolution =
       /// need additional storage operations (file stat, alt nav, etc.)
       /// recover the key without re-parsing the URL.
       key?: string
+      embeddedThumbnail?: string
       /// The widget's `src` template with `{value}` substituted but no
       /// path-relative resolution applied. This is what the user wrote into
       /// the rules (e.g. `"../edits/{value}"` rendered as `"../edits/42"`)

@@ -1,4 +1,5 @@
 import { downloadBlob } from './file-export'
+import { imageValue } from './dataset-viewer'
 import { fieldValue } from './nested-fields'
 import { imagePaths } from './image-setup'
 
@@ -50,7 +51,7 @@ export function matrix(rows: Row[], start: number, fields: string[], options: Gr
     for (const source of options.column ? [options.image] : fields) {
       const x = options.column ? axis(row, options.column) : source
       columns.add(x)
-      const [path] = imagePaths(fieldValue(row, source), 1)
+      const [path] = imagePaths(imageValue(row, source), 1)
       if (!path) continue
       const bucket = line.get(x) ?? []
       bucket.push({ field: '#' + (start + i) + ' · ' + source, index: 1, source, path })

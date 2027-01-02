@@ -1,6 +1,7 @@
+import { useEffect } from 'react'
 import { LanguagePicker } from './LanguagePicker'
 import { useTr } from '@/i18n'
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, ArrowLeft, Link2, Loader2, RotateCw } from 'lucide-react'
 
@@ -21,6 +22,8 @@ import { datasetPrefix } from '@/lib/route-path'
 import { folderLink } from '@/lib/image-inspection'
 import { withImageSetup, MAX_IMAGE_FIELDS } from '@/lib/image-setup'
 import { hasCardSettings } from '@/lib/card-view'
+import { detectEmbedded, embeddedSelection } from '@/lib/lance-images'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { lanceSource } from '@/lib/lance-source'
 import { loadRowsSource } from '@/lib/rows-source'
 
@@ -41,7 +44,6 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
   const dataset = lance && path.endsWith('/')
   const version = lance ? search.get('version') : null
   const fileKey = folder ? datasetPrefix(path) : dataset ? path.slice(0, -1) : path
-  const canCopy = hasCardSettings(search) && (!dataset || !!version)
   const storagesQuery = useStorages()
   const storage = storagesQuery.data?.storages.find(s => s.name === storageName)
   const folderRoot = folder && !fileKey
@@ -63,6 +65,30 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
     refetchOnWindowFocus: folder || lance ? false : undefined,
     retry: folder || lance ? false : 1,
   })
+
+  const info = sourceQuery.data?.lance
+  const candidates = info?.embedded ?? []
+  const rawEmbedded = search.get('embedded')
+  const auto = !!candidates.length && rawEmbedded === null && (!dataset || !!version)
+  const detection = useQuery({
+    queryKey: ['lance-images', storageName, path, info?.snapshot],
+    queryFn: ({ signal }) => detectEmbedded(candidates, path, storageName, info?.version, sourceQuery.data?.totalRows ?? 0, signal),
+    enabled: auto,
+    retry: false,
+    staleTime: Infinity,
+  })
+  const embedded = embeddedSelection(candidates, rawEmbedded, detection.data)
+  const canCopy = hasCardSettings(search) && (!dataset || !!version) && !(auto && detection.isPending)
+
+  const location = useLocation()
+  useEffect(() => {
+    // Preserve the current scroll position, active controls and viewer history
+    // when recognition finishes after the first page has rendered.
+    if (!auto || !detection.isSuccess || !hasCardSettings(search)) return
+    const resolved = new URLSearchParams(search)
+    resolved.set('embedded', JSON.stringify(detection.data))
+    setSearch(resolved, { replace: true, state: location.state })
+  }, [auto, detection.isSuccess, detection.data, search, setSearch, location.state])
 
   // Validate storage exists in the user's roster — typo'd / removed storage
   // bounces to root instead of looping on a perpetual error.
@@ -96,7 +122,6 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
     )
   }
 
-  const info = sourceQuery.data?.lance
   if (dataset && version === null && info?.version && !sourceQuery.isFetching) {
     const pinned = new URLSearchParams(search)
     pinned.set('version', String(info.version))
@@ -165,6 +190,24 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
             next.delete('version')
             setSearch(next)
           }}>{tr("Open latest version")}</button>}
+          {candidates.length > 0 && <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="xs">{tr("Embedded images")} · {auto && detection.isPending ? '…' : embedded.length}</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-h-64 max-w-[85vw] overflow-y-auto">
+              {candidates.map(field => <DropdownMenuCheckboxItem key={field.id}
+                checked={embedded.some(f => f.id === field.id)} onSelect={event => event.preventDefault()}
+                onCheckedChange={checked => {
+                  const names = new Set(embedded.map(f => f.name))
+                  if (checked) names.add(field.name)
+                  else names.delete(field.name)
+                  const next = new URLSearchParams(search)
+                  next.set('embedded', JSON.stringify([...names]))
+                  setSearch(next, { replace: true })
+                }}><span className="truncate">{field.name}</span></DropdownMenuCheckboxItem>)}
+            </DropdownMenuContent>
+          </DropdownMenu>}
+          {auto && detection.isError && <button className="underline" onClick={() => void detection.refetch()}>{tr("Retry image detection")}</button>}
           {!!info?.omitted.length && <details className="min-w-0">
             <summary className="cursor-pointer">{tr("Not available in cards or Raw JSON ({0})", info.omitted.length)}</summary>
             <p className="max-h-20 overflow-auto break-all">{info.omitted.join(' / ')}</p>
@@ -214,10 +257,10 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
               <Skeleton key={i} className="h-32 w-full rounded-md" />
             ))}
           </div>
-        ) : info && !sourceQuery.data.columns.length ? (
+        ) : info && !sourceQuery.data.columns.length && !candidates.length ? (
           <p>{tr("No previewable fields")}</p>
         ) : (
-          <RowsView key={info?.snapshot}
+          <RowsView key={info?.snapshot} embedded={embedded}
             fileKey={fileKey}
             source={sourceQuery.data}
             storage={storageName || undefined}

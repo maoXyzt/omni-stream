@@ -1,3 +1,4 @@
+import { loadLanceMedia, needsBearer } from '@/hooks/use-lance-media'
 import { useTr } from '@/i18n'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Copy, ImageOff, RotateCw, Settings2, ZoomIn } from 'lucide-react'
@@ -29,7 +30,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
   const [attempt, setAttempt] = useState(0)
   const ref = useRef<HTMLImageElement>(null)
   const sizes = context?.sizes === undefined ? defaultWidths : context.sizes
-  const { key, url, rendered } = image
+  const { key, url, rendered, embeddedThumbnail } = image
   const cardQueue = context?.queue
 
   useEffect(() => {
@@ -37,6 +38,8 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
     if (!img || !sizes) return
     const root = img.closest('[data-rows-scroll]')
     const queue = framed || root ? cardQueue : undefined
+    const controller = new AbortController()
+    let objectUrl: string | undefined
     let deadline: number | undefined
     let disposed = false
     let resize: ResizeObserver | undefined
@@ -52,7 +55,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
     }
 
     const sourceForTile = () => cardImageSource(
-      { ok: true, key, url, rendered }, storage, sizes, framed ? img.clientWidth || 320 : 640, window.devicePixelRatio || 1,
+      { ok: true, key, url, rendered, embeddedThumbnail }, storage, sizes, framed ? img.clientWidth || 320 : 640, window.devicePixelRatio || 1,
     )
     const start = () => {
       started = true
@@ -91,7 +94,13 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
           finish(true, true)
         }, 60_000)
       }
-      img.src = source.src
+      if (needsBearer(source.src)) {
+        void loadLanceMedia(source.src, controller.signal).then(url => {
+          if (disposed || done) return URL.revokeObjectURL(url)
+          objectUrl = url
+          img.src = url
+        }, () => finish(true))
+      } else img.src = source.src
     }
 
     function schedule() {
@@ -114,6 +123,8 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
 
     return () => {
       disposed = true
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
       window.clearTimeout(deadline)
       resize?.disconnect()
       observer?.disconnect()
@@ -121,7 +132,7 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
       if (!done) img.removeAttribute('src')
       release?.()
     }
-  }, [attempt, framed, key, cardQueue, rendered, sizes, storage, url])
+  }, [attempt, framed, key, cardQueue, rendered, embeddedThumbnail, sizes, storage, url])
 
   const retry = useCallback(() => {
     setStatus(null)
@@ -142,14 +153,14 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
           <span className="sr-only">{status.thumbnail ? tr("Thumbnail unavailable") : tr("Image unavailable")}</span>
           <span className="truncate font-mono">{basenameOf(rendered)}</span>
         </span>
-        <ImageDiagnostic src={status.src} timedOut={status.timedOut} />
+        {embeddedThumbnail ? <span>{tr("Cannot preview this embedded image.")}</span> : <ImageDiagnostic src={status.src} timedOut={status.timedOut} />}
         <div className="flex max-w-full flex-wrap justify-center">
           <Button size="icon-xs" variant="ghost" title={tr("Retry image")} aria-label={tr("Retry image")} onClick={retry}><RotateCw /></Button>
-          <Button size="icon-xs" variant="ghost" title={tr("Copy image path")} aria-label={tr("Copy image path")} onClick={async () => {
+          {!embeddedThumbnail && <Button size="icon-xs" variant="ghost" title={tr("Copy image path")} aria-label={tr("Copy image path")} onClick={async () => {
             if (await copyText(rendered)) toast.success(tr("Image path copied"))
             else toast.error(tr("Clipboard unavailable. Copy the path from Raw JSON."))
-          }}><Copy /></Button>
-          {onRepair && <Button size="icon-xs" variant="ghost" title={tr("Configure image root")} aria-label={tr("Configure image root")} onClick={onRepair}><Settings2 /></Button>}
+          }}><Copy /></Button>}
+          {!embeddedThumbnail && onRepair && <Button size="icon-xs" variant="ghost" title={tr("Configure image root")} aria-label={tr("Configure image root")} onClick={onRepair}><Settings2 /></Button>}
           {status.thumbnail && <Button size="icon-xs" variant="ghost" title={tr("Open original")} aria-label={tr("Open original")} onClick={onOpen}><ZoomIn /></Button>}
         </div>
       </div>

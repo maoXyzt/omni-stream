@@ -565,5 +565,8 @@ export const dataset = {
   "Not available in cards or Raw JSON ({0})": "卡片和原始 JSON 不包含以下字段（{0}）",
   "No previewable fields": "没有可预览的字段",
   "Record too large. Select fewer fields.": "记录过大，请减少所选字段。",
-  "Full record unavailable": "无法获取完整记录"
+  "Full record unavailable": "无法获取完整记录",
+  "Embedded images": "内嵌图片",
+  "Retry image detection": "重新识别内嵌图片",
+  "Cannot preview this embedded image.": "无法预览这张内嵌图片。"
 } as const

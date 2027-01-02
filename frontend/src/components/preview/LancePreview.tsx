@@ -87,7 +87,7 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
           {meta.file_size !== undefined && <Stat label={tr("Size")} value={formatBytes(meta.file_size)} />}
         </dl>
         {browse}
-        {storage && selected.size > 0 && <Button asChild size="sm">
+        {storage && (selected.size > 0 || meta.columns.some(c => c.embedded)) && <Button asChild size="sm">
           <Link to={lanceRoute(storage, fileKey, meta.version, selection
             ? lanceFields(meta.columns).filter(c => selected.has(c.id)).map(c => c.name) : undefined)}>
             {tr("Browse as cards")}
