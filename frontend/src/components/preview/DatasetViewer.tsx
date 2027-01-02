@@ -134,7 +134,7 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
           </DialogTitle>
           <Button size="icon-sm" variant="ghost" aria-label="Next row" title="Next row (→)"
             disabled={!row || !canNext} onClick={() => step(1)}><ChevronRight /></Button>
-          {comparison && startBlind && <Button size="xs" variant="outline" disabled={!ready} onClick={startBlind}>
+          {comparison && startBlind && <Button className="max-[380px]:hidden" size="xs" variant="outline" disabled={!ready} onClick={startBlind}>
             Blind test
           </Button>}
           <Button variant="ghost" size="icon-sm" className="ml-auto" title={focus ? 'Copy focus link' : 'Copy image link'} aria-label={focus ? 'Copy focus link' : 'Copy image link'}
@@ -148,7 +148,7 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
             <Button size="icon-sm" variant="ghost" aria-label="Lock viewport" aria-pressed={locked}
               className="hidden aria-pressed:bg-accent sm:inline-flex" title="Keep zoom and pan across rows"
               onClick={() => setLocked(v => !v)}>{locked ? <Lock /> : <LockOpen />}</Button>
-            <ViewerTools key={selection} surface={surface} locked={locked} toggleLock={() => setLocked(v => !v)} baseFor={images.baseFor} inspect={inspect}
+            <ViewerTools startBlind={comparison && ready ? startBlind : undefined} key={selection} surface={surface} locked={locked} toggleLock={() => setLocked(v => !v)} baseFor={images.baseFor} inspect={inspect}
               items={!ready ? [] : comparison ? [preferred, comparison.second].map(pos => items.find(item => sameImage(item, pos))) : [current]}
               toggleHelp={() => setHelp(v => !v)} toggleInspect={() => setInspect(v => !v)} immerse={() => setImmersive(true)} />
           </>}

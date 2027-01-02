@@ -294,3 +294,19 @@ it('opens the matrix from cards and preserves the shared image setup across axis
   expect(JSON.parse(params.get('matrix')!)[1]).toBe('source')
   expect([...document.querySelectorAll('button')].filter(b => b.textContent === 'Export PNG')).toHaveLength(1)
 })
+
+it('starts a blind test from the narrow viewer menu without losing the comparison', async () => {
+  roster.ready = true
+  const params = new URLSearchParams({
+    images: JSON.stringify({ v: 1, storage: 'local', root: '', fields: ['source', 'mask'] }),
+    row: '1', viewer: '1', field: 'source', index: '1', compare: 'split', fieldB: 'mask', indexB: '1',
+  })
+  await render(params)
+  const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Image tools"]')!
+  await act(async () => { trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  const item = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(el => el.textContent?.trim() === 'Blind test')!
+  await act(async () => item.click())
+  const link = new URLSearchParams(container.querySelector('output')!.textContent!)
+  expect(Number(link.get('blind'))).toBeGreaterThan(0)
+  for (const [key, value] of params) expect(link.get(key)).toBe(value)
+})

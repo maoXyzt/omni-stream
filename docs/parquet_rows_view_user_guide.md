@@ -410,7 +410,7 @@ HEAD 检查只验证访问权限和可用性，不能保证图片可解码。最
 
 ## 实验矩阵
 
-打开示例 `samples.jsonl`，在 **Images** 选中图片字段并应用，再点 **… → Experiment grid**。默认每行对应一条记录，每列对应一个图片字段。点图钉固定参考行，连续点两张图片即可同步缩放和对比。用 **Back to grid** 返回。
+打开示例 `samples.jsonl`，在 **Images** 选中图片字段并应用，再点 **… → Experiment grid**。宽屏下也可直接点 **Images** 旁的 **Experiment grid**。默认每行对应一条记录，每列对应一个图片字段。点图钉固定参考行，连续点两张图片即可同步缩放和对比。用 **Back to grid** 返回。
 
 如果每条记录是一组推理参数，可将 **Rows** 设为 `model`、**Columns** 设为 `steps`、**Image** 选结果图、**Group by** 选 `prompt_id`。用 **Next** 切换组。复制地址可分享当前页、坐标字段和分组位置。
 
