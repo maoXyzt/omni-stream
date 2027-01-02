@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useMemo } from 'react'
 
 import { rawUrl } from '@/api/storage'
@@ -11,6 +12,7 @@ interface Props extends PreviewerProps {
 }
 
 export function HtmlPreview({ body, fileKey, src, storage }: Props) {
+  const tr = useTr()
   const resourceUrl = new URL(
     storage ? rawUrl(fileKey, storage) : src,
     window.location.href,
@@ -25,7 +27,7 @@ export function HtmlPreview({ body, fileKey, src, storage }: Props) {
   // the preview must not read the app's DOM or its stored bearer token.
   return (
     <iframe
-      title={`HTML preview: ${basenameOf(fileKey)}`}
+      title={tr("HTML preview: {0}", basenameOf(fileKey))}
       srcDoc={document}
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"

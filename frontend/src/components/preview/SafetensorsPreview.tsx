@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, Binary, ChevronLeft, ChevronRight, Loader2, RotateCw, Search } from 'lucide-react'
@@ -22,6 +23,7 @@ import type { PreviewerProps } from './types'
 const PAGE_SIZE = 100
 
 export function SafetensorsPreview({ fileKey, storage }: PreviewerProps) {
+  const tr = useTr()
   const [filter, setFilter] = useState('')
   const [pageIndex, setPageIndex] = useState(0)
   const query = useQuery({
@@ -55,7 +57,7 @@ export function SafetensorsPreview({ fileKey, storage }: PreviewerProps) {
       <div className="flex h-full w-full items-center justify-center p-8">
         <Alert variant="destructive" className="max-w-xl">
           <AlertCircle />
-          <AlertTitle>Failed to read Safetensors header</AlertTitle>
+          <AlertTitle>{tr("Failed to read Safetensors header")}</AlertTitle>
           <AlertDescription className="flex flex-col gap-3">
             <span>{errorMessage(query.error)}</span>
             <Button
@@ -66,7 +68,7 @@ export function SafetensorsPreview({ fileKey, storage }: PreviewerProps) {
               className="self-start"
             >
               {query.isFetching ? <Loader2 className="size-4 animate-spin" /> : <RotateCw className="size-4" />}
-              Retry
+              {tr("Retry")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -78,7 +80,7 @@ export function SafetensorsPreview({ fileKey, storage }: PreviewerProps) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center text-muted-foreground">
         <Binary className="size-8" />
-        <p>No metadata was returned for this Safetensors file.</p>
+        <p>{tr("No metadata was returned for this Safetensors file.")}</p>
       </div>
     )
   }
@@ -87,18 +89,18 @@ export function SafetensorsPreview({ fileKey, storage }: PreviewerProps) {
   return (
     <div className="flex h-full w-full flex-col gap-3 overflow-hidden p-4">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-        <Summary label="Tensors" value={formatDecimalInteger(String(report.tensor_count))} />
-        <Summary label="Stored elements" value={formatDecimalInteger(report.total_elements)} />
-        <Summary label="Weights" value={formatDecimalBytes(report.weight_bytes)} />
-        <Summary label="File" value={formatDecimalBytes(report.file_bytes)} />
-        <Summary label="Header" value={formatDecimalBytes(String(report.header_bytes))} />
+        <Summary label={tr("Tensors")} value={formatDecimalInteger(String(report.tensor_count))} />
+        <Summary label={tr("Stored elements")} value={formatDecimalInteger(report.total_elements)} />
+        <Summary label={tr("Weights")} value={formatDecimalBytes(report.weight_bytes)} />
+        <Summary label={tr("File")} value={formatDecimalBytes(report.file_bytes)} />
+        <Summary label={tr("Header")} value={formatDecimalBytes(String(report.header_bytes))} />
       </div>
 
-      <p className="text-xs text-muted-foreground">Weight storage only; runtime memory also includes caches and activations.</p>
+      <p className="text-xs text-muted-foreground">{tr("Weight storage only; runtime memory also includes caches and activations.")}</p>
       <div className="flex flex-wrap gap-2 text-xs">
         {report.dtypes.map((summary) => (
           <span key={summary.dtype} className="rounded-md bg-muted px-2 py-1">
-            {summary.dtype}: {summary.tensor_count} tensors · {formatDecimalBytes(summary.bytes)}
+            {summary.dtype}: {summary.tensor_count} {tr("tensors ·")} {formatDecimalBytes(summary.bytes)}
           </span>
         ))}
 
@@ -122,19 +124,19 @@ export function SafetensorsPreview({ fileKey, storage }: PreviewerProps) {
               setFilter(event.target.value)
               setPageIndex(0)
             }}
-            placeholder="Filter tensor name or dtype"
-            aria-label="Filter tensor name or dtype"
+            placeholder={tr("Filter tensor name or dtype")}
+            aria-label={tr("Filter tensor name or dtype")}
             className="pl-8"
           />
         </div>
         <span className="text-xs text-muted-foreground">
-          {formatDecimalInteger(String(filteredTensors.length))} of {formatDecimalInteger(String(report.tensor_count))} tensors
+          {formatDecimalInteger(String(filteredTensors.length))} {tr("of")} {formatDecimalInteger(String(report.tensor_count))} {tr("tensors")}
         </span>
       </div>
 
       {filteredTensors.length === 0 ? (
         <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-          {filter.trim() ? 'No tensors match this filter.' : 'No tensors were found in this Safetensors file.'}
+          {filter.trim() ? tr("No tensors match this filter.") : tr("No tensors were found in this Safetensors file.")}
         </div>
       ) : (
         <>
@@ -142,11 +144,11 @@ export function SafetensorsPreview({ fileKey, storage }: PreviewerProps) {
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-background">
                 <TableRow>
-                  <TableHead>Tensor</TableHead>
-                  <TableHead>Shape</TableHead>
-                  <TableHead>Precision</TableHead>
-                  <TableHead className="text-right">Elements</TableHead>
-                  <TableHead className="text-right">Weight size</TableHead>
+                  <TableHead>{tr("Tensor")}</TableHead>
+                  <TableHead>{tr("Shape")}</TableHead>
+                  <TableHead>{tr("Precision")}</TableHead>
+                  <TableHead className="text-right">{tr("Elements")}</TableHead>
+                  <TableHead className="text-right">{tr("Weight size")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -167,14 +169,14 @@ export function SafetensorsPreview({ fileKey, storage }: PreviewerProps) {
             </Table>
           </div>
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Page {currentPage + 1} of {pageCount}</span>
+            <span>{tr('Page {0} of {1}', currentPage + 1, pageCount)}</span>
             <div className="flex gap-1">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setPageIndex(currentPage - 1)}
                 disabled={currentPage === 0}
-                aria-label="Previous tensor page"
+                aria-label={tr("Previous tensor page")}
               >
                 <ChevronLeft className="size-4" />
               </Button>
@@ -183,7 +185,7 @@ export function SafetensorsPreview({ fileKey, storage }: PreviewerProps) {
                 size="sm"
                 onClick={() => setPageIndex(currentPage + 1)}
                 disabled={currentPage >= pageCount - 1}
-                aria-label="Next tensor page"
+                aria-label={tr("Next tensor page")}
               >
                 <ChevronRight className="size-4" />
               </Button>
@@ -222,5 +224,5 @@ function SafetensorsSkeleton() {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'The server returned an unknown error.'
+  return error instanceof Error ? error.message : translate("The server returned an unknown error.")
 }

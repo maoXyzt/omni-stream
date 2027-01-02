@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 // README panel — GitHub-style rendered README shown below the file list when
 // the current directory contains a README.md and no file is open. Lazy-loaded
 // so Vite splits `marked` + `dompurify` out of the main bundle (same reason
@@ -25,6 +26,7 @@ interface ReadmePanelProps {
 }
 
 export function ReadmePanel({ fileKey, storage, version, onViewSource }: ReadmePanelProps) {
+  const tr = useTr()
   const src = proxyUrl(fileKey, storage, version)
   const name = basenameOf(fileKey)
 
@@ -56,10 +58,10 @@ export function ReadmePanel({ fileKey, storage, version, onViewSource }: ReadmeP
           size="sm"
           className="shrink-0 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
           onClick={onViewSource}
-          aria-label="View source"
+          aria-label={tr("View source")}
         >
           <Code2 className="size-3.5" />
-          View source
+          {tr("View source")}
         </Button>
       </div>
 
@@ -77,7 +79,7 @@ export function ReadmePanel({ fileKey, storage, version, onViewSource }: ReadmeP
         {isError && (
           <Alert variant="destructive" className="max-w-xl">
             <AlertCircle className="size-4" />
-            <AlertTitle>Failed to load README</AlertTitle>
+            <AlertTitle>{tr("Failed to load README")}</AlertTitle>
             <AlertDescription className="flex flex-col gap-3">
               <span>{describeFetchError(error)}</span>
               <Button
@@ -92,14 +94,14 @@ export function ReadmePanel({ fileKey, storage, version, onViewSource }: ReadmeP
                 ) : (
                   <RotateCw className="size-4" />
                 )}
-                Retry
+                {tr("Retry")}
               </Button>
             </AlertDescription>
           </Alert>
         )}
 
         {!isPending && !isError && html === '' && (
-          <p className="text-sm text-muted-foreground italic">(empty)</p>
+          <p className="text-sm text-muted-foreground italic">{tr("(empty)")}</p>
         )}
 
         {html !== '' && (
@@ -111,12 +113,12 @@ export function ReadmePanel({ fileKey, storage, version, onViewSource }: ReadmeP
             {/* Truncation notice when the file was too large for the initial chunk */}
             {data && !data.isFull && (
               <p className="mt-4 text-xs text-muted-foreground italic">
-                README truncated — file exceeds {Math.round(CHUNK_BYTES / 1024)} KiB.{' '}
+                {tr("README truncated — file exceeds")} {Math.round(CHUNK_BYTES / 1024)} {tr("KiB.")}{' '}
                 <button
                   className="underline underline-offset-2 hover:text-foreground"
                   onClick={onViewSource}
                 >
-                  Open full source
+                  {tr("Open full source")}
                 </button>
               </p>
             )}

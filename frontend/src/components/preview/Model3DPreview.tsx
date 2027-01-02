@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
@@ -12,10 +13,11 @@ import type { PreviewerProps } from './types'
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message) return error.message
-  return 'The 3D file could not be loaded.'
+  return translate("The 3D file could not be loaded.")
 }
 
 export function Model3DPreview({ fileKey, src, storage }: PreviewerProps) {
+  const tr = useTr()
   const modelQuery = useQuery({
     queryKey: ['model-preview', storage ?? '', fileKey, src] as const,
     queryFn: ({ signal }) => readModelSource(fileKey, src, storage, signal),
@@ -27,7 +29,7 @@ export function Model3DPreview({ fileKey, src, storage }: PreviewerProps) {
 
   const loadObject = useCallback(
     async (signal: AbortSignal) => {
-      if (!modelQuery.data) throw new Error('The model bytes are not available.')
+      if (!modelQuery.data) throw new Error(translate("The model bytes are not available."))
       return parseModelObject(modelQuery.data, fileKey, signal)
     },
     [fileKey, modelQuery.data],
@@ -40,10 +42,10 @@ export function Model3DPreview({ fileKey, src, storage }: PreviewerProps) {
     return (
       <div className="flex min-h-0 w-full flex-1 items-center justify-center rounded-md border p-6">
         <Alert variant="destructive" className="max-w-lg">
-          <AlertTitle>Failed to load 3D preview.</AlertTitle>
+          <AlertTitle>{tr("Failed to load 3D preview.")}</AlertTitle>
           <AlertDescription>
             <p>{errorMessage(modelQuery.error)}</p>
-            <Button variant="outline" size="sm" onClick={() => void modelQuery.refetch()}>Retry</Button>
+            <Button variant="outline" size="sm" onClick={() => void modelQuery.refetch()}>{tr("Retry")}</Button>
           </AlertDescription>
         </Alert>
       </div>

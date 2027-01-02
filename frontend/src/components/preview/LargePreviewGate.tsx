@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useState, type ComponentType } from 'react'
 import { Download, ExternalLink, TriangleAlert } from 'lucide-react'
 
@@ -38,10 +39,11 @@ function LargePreviewCard({
   sizeUnavailable,
   onPreview,
 }: CardProps) {
+  const tr = useTr()
   const Icon = iconForKey(fileKey)
   const color = colorForKey(fileKey)
   const name = basenameOf(fileKey)
-  const previewLabel = kind === 'numpy' ? 'NumPy preview' : '3D preview'
+  const previewLabel = kind === 'numpy' ? tr("NumPy preview") : tr("3D preview")
   const externalUrl = storage ? rawUrl(fileKey, storage) : src
 
   return (
@@ -52,16 +54,16 @@ function LargePreviewCard({
           <h2 className="break-all text-2xl font-medium">{name}</h2>
           <p className="text-sm text-muted-foreground">
             {sizeUnavailable || size === undefined
-              ? 'The file size could not be determined.'
-              : `This ${kind === 'numpy' ? 'NumPy' : '3D'} file is ${formatBytes(size)}.`}
+              ? tr("The file size could not be determined.")
+              : tr("This {0} file is {1}.", kind === 'numpy' ? 'NumPy' : '3D', formatBytes(size))}
           </p>
         </div>
 
         <Alert className="text-left">
           <TriangleAlert />
-          <AlertTitle>Preview may use significant browser resources</AlertTitle>
+          <AlertTitle>{tr("Preview may use significant browser resources")}</AlertTitle>
           <AlertDescription>
-            Rendering this file can use substantial memory and CPU. Continue only if you are comfortable with the possible impact on this browser tab.
+            {tr("Rendering this file can use substantial memory and CPU. Continue only if you are comfortable with the possible impact on this browser tab.")}
           </AlertDescription>
         </Alert>
 
@@ -76,25 +78,25 @@ function LargePreviewCard({
               }}
             >
               <ExternalLink className="size-4" />
-              Open in new tab
+              {tr("Open in new tab")}
             </button>
           </Button>
           <Button variant="outline" asChild>
             <a href={src} download>
               <Download className="size-4" />
-              Download
+              {tr("Download")}
             </a>
           </Button>
         </div>
 
         <dl className="grid w-full max-w-xl grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-left text-sm">
-          <dt className="text-muted-foreground">Path</dt>
+          <dt className="text-muted-foreground">{tr("Path")}</dt>
           <dd className="break-all font-mono text-xs">{fileKey}</dd>
-          <dt className="text-muted-foreground">Size</dt>
-          <dd>{size === undefined ? 'Unknown' : `${formatBytes(size)} (${size.toLocaleString()} bytes)`}</dd>
-          <dt className="text-muted-foreground">Modified</dt>
+          <dt className="text-muted-foreground">{tr("Size")}</dt>
+          <dd>{size === undefined ? tr("Unknown") : formatBytes(size) + ' (' + tr('{0} bytes', size.toLocaleString()) + ')'}</dd>
+          <dt className="text-muted-foreground">{tr("Modified")}</dt>
           <dd>{formatTime(stat?.last_modified ?? null)}</dd>
-          <dt className="text-muted-foreground">Type</dt>
+          <dt className="text-muted-foreground">{tr("Type")}</dt>
           <dd>{stat?.content_type ?? '—'}</dd>
         </dl>
       </div>

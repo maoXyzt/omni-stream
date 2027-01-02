@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy } from 'lucide-react'
 
@@ -117,6 +118,7 @@ function formatCellForSort(v: unknown): string {
 // ---------------------------------------------------------------------------
 
 export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataTableProps) {
+  const tr = useTr()
   // Single dialog instance for the whole table — beats wiring up Dialog +
   // state inside every cell (which would be hundreds of unmounted dialogs).
   const [expanded, setExpanded] = useState<ExpandedCell | null>(null)
@@ -206,10 +208,10 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                           )}
                           aria-label={
                             dir === 'asc'
-                              ? `Sorted ascending by ${c.name} — click to sort descending`
+                              ? tr("Sorted ascending by {0} — click to sort descending", c.name)
                               : dir === 'desc'
-                                ? `Sorted descending by ${c.name} — click to clear`
-                                : `Sort by ${c.name}`
+                                ? tr("Sorted descending by {0} — click to clear", c.name)
+                                : tr("Sort by {0}", c.name)
                           }
                         >
                           <span className="flex items-center gap-1">
@@ -237,10 +239,10 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                       </TooltipTrigger>
                       <TooltipContent side="bottom" className="text-xs">
                         {dir === 'asc'
-                          ? `Sorted ascending (click for descending) · this page only`
+                          ? tr("Sorted ascending (click for descending) · this page only")
                           : dir === 'desc'
-                            ? `Sorted descending (click to clear) · this page only`
-                            : `Sort by ${c.name} · this page only`}
+                            ? tr("Sorted descending (click to clear) · this page only")
+                            : tr("Sort by {0} · this page only", c.name)}
                       </TooltipContent>
                     </Tooltip>
                   </TableHead>
@@ -265,7 +267,7 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                 </TableCell>
                 {columns.map((c) => {
                   const value = row[c.name]
-                  const text = c.omitted ? '(value omitted)' : formatCell(value)
+                  const text = c.omitted ? tr("(value omitted)") : formatCell(value)
                   return (
                     <DataCell
                       key={c.name}
@@ -348,6 +350,7 @@ interface DataCellProps {
 }
 
 function DataCell({ value, text, onExpand }: DataCellProps) {
+  const tr = useTr()
   const tone = TONE_CLASS[cellTone(value)]
   const isLong = text.length > LONG_VALUE_CHARS || text.includes('\n')
   if (!isLong) {
@@ -369,7 +372,7 @@ function DataCell({ value, text, onExpand }: DataCellProps) {
   }
   const tooltipText =
     text.length > TOOLTIP_PREVIEW_CAP
-      ? `${text.slice(0, TOOLTIP_PREVIEW_CAP)}\n…(click cell to see all ${text.length.toLocaleString()} chars)`
+      ? tr("{0} …(click cell to see all {1} chars)", text.slice(0, TOOLTIP_PREVIEW_CAP), text.length.toLocaleString())
       : text
   return (
     // p-0 so the inner button can own padding and the hover background paints
@@ -412,6 +415,7 @@ interface CellValueDialogProps {
 }
 
 function CellValueDialog({ cell, onClose }: CellValueDialogProps) {
+  const tr = useTr()
   const [copied, setCopied] = useState(false)
 
   // Reset the "Copied" pill whenever the dialog reopens on a new cell.
@@ -439,7 +443,7 @@ function CellValueDialog({ cell, onClose }: CellValueDialogProps) {
             <span className="font-mono text-sm">{cell?.column}</span>
             {cell && (
               <span className="text-xs font-normal text-muted-foreground">
-                row {cell.rowIndex + 1} · {cell.text.length.toLocaleString()} chars
+                {tr("row")} {cell.rowIndex + 1} · {cell.text.length.toLocaleString()} {tr("chars")}
               </span>
             )}
           </DialogTitle>
@@ -452,12 +456,12 @@ function CellValueDialog({ cell, onClose }: CellValueDialogProps) {
             {copied ? (
               <>
                 <Check className="size-4" />
-                Copied
+                {tr("Copied")}
               </>
             ) : (
               <>
                 <Copy className="size-4" />
-                Copy
+                {tr("Copy")}
               </>
             )}
           </Button>

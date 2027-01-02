@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Table,
@@ -26,7 +27,7 @@ export function Stat({
   )
 }
 
-export function SchemaTable({ columns, modeLabel = 'Repetition', selection }: {
+export function SchemaTable({ columns, modeLabel, selection }: {
   columns: { id?: number; name: string; type: string; repetition: string; omitted?: boolean }[]
   modeLabel?: string
   selection?: {
@@ -35,6 +36,7 @@ export function SchemaTable({ columns, modeLabel = 'Repetition', selection }: {
     onChange: (ids: Set<number>) => void
   }
 }) {
+  const tr = useTr()
   const headerChecked = !selection?.selected.size
     ? false
     : selection.selected.size === selection.available.length
@@ -48,16 +50,16 @@ export function SchemaTable({ columns, modeLabel = 'Repetition', selection }: {
             {selection && (
               <TableHead className="w-8">
                 <Checkbox
-                  aria-label="Select all previewable columns"
+                  aria-label={tr("Select all previewable columns")}
                   disabled={!selection.available.length}
                   checked={headerChecked}
                   onCheckedChange={checked => selection.onChange(new Set(checked ? selection.available : []))}
                 />
               </TableHead>
             )}
-            <TableHead className="w-48 text-foreground">Name</TableHead>
-            <TableHead className="text-foreground">Type</TableHead>
-            <TableHead className="w-28 text-foreground">{modeLabel}</TableHead>
+            <TableHead className="w-48 text-foreground">{tr("Name")}</TableHead>
+            <TableHead className="text-foreground">{tr("Type")}</TableHead>
+            <TableHead className="w-28 text-foreground">{modeLabel ?? tr("Repetition")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -66,7 +68,7 @@ export function SchemaTable({ columns, modeLabel = 'Repetition', selection }: {
               {selection && id !== undefined && (
                 <TableCell className="align-top">
                   <Checkbox
-                    aria-label={`Preview ${name}`}
+                    aria-label={tr("Preview {0}", name)}
                     checked={selection.selected.has(id)}
                     disabled={omitted}
                     onCheckedChange={checked => {
@@ -85,7 +87,7 @@ export function SchemaTable({ columns, modeLabel = 'Repetition', selection }: {
                   wrapping at type-list boundaries so the table stays usable. */}
               <TableCell className="font-mono text-xs whitespace-normal break-words align-top text-rose-700 dark:text-rose-300">
                 {type}
-                {omitted && <span className="ml-2 text-muted-foreground">(value omitted)</span>}
+                {omitted && <span className="ml-2 text-muted-foreground">{tr("(value omitted)")}</span>}
               </TableCell>
               <TableCell
                 className={cn(

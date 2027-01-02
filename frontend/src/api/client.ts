@@ -1,3 +1,4 @@
+import { translate } from '@/i18n'
 import axios, { AxiosError } from 'axios'
 
 import type { ApiErrorBody } from '@/types/storage'
@@ -29,7 +30,7 @@ export class ApiError extends Error {
  */
 export function formatApiErrorMessage(status: number, message: string, payload?: unknown): string {
   if (status === 403 && isApiErrorBody(payload, 'FILESYSTEM_PERMISSION_DENIED')) {
-    return 'Access denied: the server cannot read this path. Check the storage root and file permissions.'
+    return translate('Access denied: the server cannot read this path. Check the storage root and file permissions.')
   }
   return message
 }

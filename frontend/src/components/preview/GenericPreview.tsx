@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useState } from 'react'
 import { FileText } from 'lucide-react'
 
@@ -13,6 +14,7 @@ import { TextPreview } from './TextPreview'
 import type { PreviewerProps } from './types'
 
 export function GenericPreview({ fileKey, src, storage }: PreviewerProps) {
+  const tr = useTr()
   const [asText, setAsText] = useState(false)
   // PreviewModal reuses one GenericPreview instance across navigations, so
   // without an explicit reset the `asText` choice from file A would carry
@@ -46,22 +48,21 @@ export function GenericPreview({ fileKey, src, storage }: PreviewerProps) {
             {name}
           </h2>
           <p className="max-w-xl text-center text-sm text-muted-foreground">
-            No inline preview for this file type. Choose{' '}
-            <span className="text-foreground">Open in new tab</span> or{' '}
-            <span className="text-foreground">Download</span>, or
-            view it as text if the bytes are decodable.
+            {tr("No inline preview for this file type. Choose")}{' '}
+            <span className="text-foreground">{tr("Open in new tab")}</span> {tr("or")}{' '}
+            <span className="text-foreground">{tr("Download")}</span>{tr(", or view it as text if the bytes are decodable.")}
           </p>
           <Button variant="outline" size="sm" onClick={() => setAsText(true)}>
             <FileText className="size-4" />
-            View as text
+            {tr("View as text")}
           </Button>
         </div>
 
         <dl className="grid w-full max-w-xl grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">Path</dt>
+        <dt className="text-muted-foreground">{tr("Path")}</dt>
         <dd className="font-mono text-xs break-all">{fileKey}</dd>
 
-        <dt className="text-muted-foreground">Size</dt>
+        <dt className="text-muted-foreground">{tr("Size")}</dt>
         <dd>
           {isPending ? (
             <Skeleton className="h-4 w-20" />
@@ -69,7 +70,7 @@ export function GenericPreview({ fileKey, src, storage }: PreviewerProps) {
             <>
               {formatBytes(meta.size)}{' '}
               <span className="text-muted-foreground">
-                ({meta.size.toLocaleString()} bytes)
+                ({meta.size.toLocaleString()} {tr("bytes)")}
               </span>
             </>
           ) : (
@@ -77,7 +78,7 @@ export function GenericPreview({ fileKey, src, storage }: PreviewerProps) {
           )}
         </dd>
 
-        <dt className="text-muted-foreground">Type</dt>
+        <dt className="text-muted-foreground">{tr("Type")}</dt>
         <dd className="font-mono text-xs break-all">
           {isPending ? (
             <Skeleton className="h-4 w-32" />
@@ -86,7 +87,7 @@ export function GenericPreview({ fileKey, src, storage }: PreviewerProps) {
           )}
         </dd>
 
-        <dt className="text-muted-foreground">Modified</dt>
+        <dt className="text-muted-foreground">{tr("Modified")}</dt>
         <dd>
           {isPending ? (
             <Skeleton className="h-4 w-40" />

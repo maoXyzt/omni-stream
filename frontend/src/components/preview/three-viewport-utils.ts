@@ -1,3 +1,4 @@
+import { translate } from '@/i18n'
 import * as THREE from 'three'
 
 export interface SceneTreeEntry {
@@ -23,7 +24,7 @@ export function gridPositionForBounds(bounds: THREE.Box3): THREE.Vector3 {
 function objectLabel(object: THREE.Object3D, index: number): string {
   const name = object.name.trim()
   if (name) return name
-  const kind = object.type || 'Object'
+  const kind = object.type || translate("Object")
   return `${kind} ${index + 1}`
 }
 
@@ -44,7 +45,7 @@ export function collectSceneTree(root: THREE.Object3D): SceneTreeData {
       parentId,
       depth,
       name: objectLabel(object, index),
-      kind: object.type || 'Object',
+      kind: object.type || translate("Object"),
       hasChildren: object.children.length > 0,
     }
     entries.push(entry)

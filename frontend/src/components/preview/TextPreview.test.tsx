@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { setLanguage } from '@/i18n'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -46,7 +47,10 @@ it('offers a full scan for a schema failure and asks before overwriting on retry
       <TooltipProvider><RouterProvider router={router} /></TooltipProvider>
     </QueryClientProvider>))
     await click('JSONL → Parquet')
-    await click('Retry with full scan')
+    await act(() => setLanguage('zh-CN'))
+    await click('使用全量扫描重试')
+    expect(button('覆盖')).toBeTruthy()
+    await act(() => setLanguage('en'))
     expect(post).toHaveBeenNthCalledWith(1, '/api/convert', { storage: 'data', key: 'x.jsonl', overwrite: false })
     expect(post).toHaveBeenNthCalledWith(2, '/api/convert', { storage: 'data', key: 'x.jsonl', overwrite: false, full_scan: true })
     await click('Overwrite')
@@ -57,6 +61,7 @@ it('offers a full scan for a schema failure and asks before overwriting on retry
     expect(post).toHaveBeenCalledTimes(4)
   } finally {
     act(() => root.unmount())
+    setLanguage('auto')
     host.remove()
     router.dispose()
     client.clear()

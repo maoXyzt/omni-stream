@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   useBeforeUnload,
@@ -147,6 +148,7 @@ function renderLineWithMarks(
 }
 
 export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
+  const tr = useTr()
   const navigate = useNavigate()
   const { hash } = useLocation()
   const [searchParams] = useSearchParams()
@@ -360,7 +362,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
     const bytes = state.done
       ? formatBytes(state.bytesLoaded)
       : `${formatBytes(state.bytesLoaded)} / ${formatBytes(state.totalBytes)}`
-    const lineLabel = `${lines.length} line${lines.length === 1 ? '' : 's'}`
+    const lineLabel = tr('{0} line{1}', lines.length, lines.length === 1 ? '' : 's')
     return `${lineLabel} · ${bytes}`
   })()
 
@@ -627,7 +629,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
     setSaving(true)
     try {
       await putFile(storage, fileKey, draft, true)
-      toast.success(`Saved ${fileKey}`)
+      toast.success(tr("Saved {0}", fileKey))
       if (navigationBlocker.state === 'blocked') navigationBlocker.reset()
       setConfirmSave(false)
       setEditing(false)
@@ -651,7 +653,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
     } finally {
       setSaving(false)
     }
-  }, [storage, fileKey, draft, src, queryClient, navigationBlocker])
+  }, [tr, storage, fileKey, draft, src, queryClient, navigationBlocker])
 
   const cancelEdit = useCallback(() => {
     if (dirty) setDiscardConfirm(true)
@@ -665,10 +667,10 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
           {isPartial && (
             <span
               className="flex shrink-0 items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
-              title="Only part of the file has been loaded — click 'Load more' to fetch the rest."
+              title={tr("Only part of the file has been loaded — click 'Load more' to fetch the rest.")}
             >
               <AlertCircle className="size-3" />
-              Partial{progressPercent !== null ? ` · ${progressPercent}%` : ''}
+              {tr("Partial")}{progressPercent !== null ? ` · ${progressPercent}%` : ''}
             </span>
           )}
           <span className="truncate text-xs text-muted-foreground">{statusLine}</span>
@@ -676,11 +678,11 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
             value={lang}
             onChange={(e) => setLang(e.target.value)}
             className="ml-auto h-7 max-w-[45%] rounded-md pointer-coarse:min-h-11 border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-            aria-label="Syntax highlighting language"
+            aria-label={tr("Syntax highlighting language")}
           >
             {SUPPORTED_LANGUAGES.map(({ value, label }) => (
               <option key={value} value={value}>
-                {label}
+                {value === 'plaintext' ? tr('Plain text') : label}
               </option>
             ))}
           </select>
@@ -700,7 +702,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 onClick={cancelEdit}
               >
                 <X className="size-3.5" />
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button
                 type="button"
@@ -714,7 +716,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 ) : (
                   <Save className="size-3.5" />
                 )}
-                Save
+                {tr("Save")}
               </Button>
             </>
           ) : (
@@ -727,14 +729,14 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 variant="outline"
                 className="aria-pressed:bg-selection aria-pressed:text-primary"
                 aria-pressed={showLineNumbers}
-                aria-label="Toggle line numbers"
+                aria-label={tr("Toggle line numbers")}
                 onClick={() => setShowLineNumbers(!showLineNumbers)}
               >
                 <ListOrdered />
               </Button>
             </TooltipTrigger>
             <TooltipContent>
-              {showLineNumbers ? 'Hide line numbers' : 'Show line numbers'}
+              {showLineNumbers ? tr("Hide line numbers") : tr("Show line numbers")}
             </TooltipContent>
           </Tooltip>
           <Tooltip>
@@ -750,19 +752,19 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 {copied ? <Check /> : <Copy />}
                 <span className="sr-only">
                   {copied
-                    ? 'Text copied'
+                    ? tr("Text copied")
                     : state.done
-                      ? 'Copy text'
-                      : 'Copy loaded text'}
+                      ? tr("Copy text")
+                      : tr("Copy loaded text")}
                 </span>
               </Button>
             </TooltipTrigger>
             <TooltipContent>
               {copied
-                ? 'Copied'
+                ? tr("Copied")
                 : state.done
-                  ? 'Copy text'
-                  : 'Copy loaded text'}
+                  ? tr("Copy text")
+                  : tr("Copy loaded text")}
             </TooltipContent>
           </Tooltip>
           {rowsFormat && (
@@ -776,11 +778,11 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                   className="h-7 shadow-sm"
                 >
                   <LayoutList className="size-3.5" />
-                  Browse as cards
+                  {tr("Browse as cards")}
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                Open the Rows view for this file
+                {tr("Open the Rows view for this file")}
               </TooltipContent>
             </Tooltip>
           )}
@@ -797,11 +799,11 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                   {converting || convertJobId !== null
                     ? <Loader2 className="size-3.5 animate-spin" />
                     : <FileDown className="size-3.5" />}
-                  {converting || convertJobId !== null ? 'Converting…' : convertLabel}
+                  {converting || convertJobId !== null ? tr("Converting…") : convertLabel}
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                Convert this file to Parquet using DuckDB
+                {tr("Convert this file to Parquet using DuckDB")}
               </TooltipContent>
             </Tooltip>
           )}
@@ -817,13 +819,13 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                       onClick={enterEdit}
                     >
                       <Pencil className="size-3.5" />
-                      Edit
+                      {tr("Edit")}
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
                     {tooLargeToEdit
-                      ? 'File is too large to edit in the browser'
-                      : 'Edit this file'}
+                      ? tr("File is too large to edit in the browser")
+                      : tr("Edit this file")}
                   </TooltipContent>
                 </Tooltip>
               )}
@@ -838,14 +840,14 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                         size={isHtml ? 'sm' : 'icon-sm'}
                         variant={view === 'raw' ? 'default' : 'outline'}
                         aria-pressed={view === 'raw'}
-                        aria-label="View raw source"
+                        aria-label={tr("View raw source")}
                         onClick={() => setView('raw')}
                       >
                         <Code />
-                        {isHtml && 'Source'}
+                        {isHtml && tr("Source")}
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>View raw source</TooltipContent>
+                    <TooltipContent>{tr("View raw source")}</TooltipContent>
                   </Tooltip>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -854,15 +856,15 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                         size={isHtml ? 'sm' : 'icon-sm'}
                         variant={view === 'rendered' ? 'default' : 'outline'}
                         aria-pressed={view === 'rendered'}
-                        aria-label={isHtml ? 'Preview HTML' : 'View rendered Markdown'}
+                        aria-label={isHtml ? tr("Preview HTML") : tr("View rendered Markdown")}
                         onClick={() => setView('rendered')}
                       >
                         {isHtml ? <Eye /> : <BookText />}
-                        {isHtml && 'Preview'}
+                        {isHtml && tr("Preview")}
                       </Button>
                     </TooltipTrigger>
                     <TooltipContent>
-                      {isHtml ? 'Preview HTML' : 'View rendered Markdown'}
+                      {isHtml ? tr("Preview HTML") : tr("View rendered Markdown")}
                     </TooltipContent>
                   </Tooltip>
                 </>
@@ -876,12 +878,9 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
         <div className="px-3 pt-3">
           <Alert className="border-amber-500/50 text-amber-600 dark:text-amber-400">
             <AlertCircle className="size-4" />
-            <AlertTitle>httpfs extension unavailable</AlertTitle>
+            <AlertTitle>{tr("httpfs extension unavailable")}</AlertTitle>
             <AlertDescription>
-              The DuckDB httpfs extension could not be loaded — the conversion
-              will fail. The server needs outbound network access to the DuckDB
-              extension repository on first use. Alternatively, pre-install on
-              the host:{' '}
+              {tr("The DuckDB httpfs extension could not be loaded — the conversion will fail. The server needs outbound network access to the DuckDB extension repository on first use. Alternatively, pre-install on the host:")}{' '}
               <code className="font-mono text-xs">
                 duckdb -c &quot;INSTALL httpfs; INSTALL aws;&quot;
               </code>
@@ -925,7 +924,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
           <div className="p-3">
             <Alert variant="destructive">
               <AlertCircle className="size-4" />
-              <AlertTitle>Failed to load text</AlertTitle>
+              <AlertTitle>{tr("Failed to load text")}</AlertTitle>
               <AlertDescription className="flex flex-col gap-3">
                 <span>{errorMessage}</span>
                 <Button
@@ -943,7 +942,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                   ) : (
                     <RotateCw className="size-4" />
                   )}
-                  Retry
+                  {tr("Retry")}
                 </Button>
               </AlertDescription>
             </Alert>
@@ -958,7 +957,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
         )}
         {!errorMessage && state.text.length === 0 && !loading && state.done && (
           <div className="p-6 text-center text-sm text-muted-foreground">
-            File is empty.
+            {tr("File is empty.")}
           </div>
         )}
         {/* Rendered Markdown view — only for .md / .markdown files when the
@@ -986,7 +985,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
             <HtmlPreview body={state.text} fileKey={fileKey} src={src} storage={storage} />
           ) : (
             <div className="p-6 text-center text-sm text-muted-foreground">
-              Load the entire file to preview HTML. Use Load all below.
+              {tr("Load the entire file to preview HTML. Use Load all below.")}
             </div>
           )
         )}
@@ -1011,7 +1010,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                     setFindQuery(e.target.value)
                     setActiveMatch(0)
                   }}
-                  placeholder="Find…"
+                  placeholder={tr("Find…")}
                   className="h-6 w-40 border-0 p-0 px-1 text-xs shadow-none focus-visible:ring-0"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
@@ -1035,14 +1034,14 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 />
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                   {matches.length === 0 && findQuery
-                    ? 'No results'
+                    ? tr("No results")
                     : matches.length > 0
                       ? `${activeMatch + 1} / ${matches.length}`
                       : ''}
                 </span>
                 <button
                   type="button"
-                  aria-label="Previous match"
+                  aria-label={tr("Previous match")}
                   className="rounded p-0.5 hover:bg-muted disabled:opacity-40"
                   disabled={matches.length === 0}
                   onClick={() =>
@@ -1057,7 +1056,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 </button>
                 <button
                   type="button"
-                  aria-label="Next match"
+                  aria-label={tr("Next match")}
                   className="rounded p-0.5 hover:bg-muted disabled:opacity-40"
                   disabled={matches.length === 0}
                   onClick={() =>
@@ -1070,7 +1069,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 </button>
                 <button
                   type="button"
-                  aria-label="Close find bar"
+                  aria-label={tr("Close find bar")}
                   className="rounded p-0.5 hover:bg-muted"
                   onClick={() => setFindOpen(false)}
                 >
@@ -1082,13 +1081,13 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
             {findOpen && !state.done && (
               <div className="sticky top-0 z-10 mb-2 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-50/80 px-3 py-1.5 text-xs text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
                 <AlertCircle className="size-3.5 shrink-0" />
-                Searching loaded portion ·{' '}
+                {tr("Searching loaded portion ·")}{' '}
                 <button
                   type="button"
                   className="underline hover:no-underline"
                   onClick={() => void startLoadAll()}
                 >
-                  Load all to search the whole file
+                  {tr("Load all to search the whole file")}
                 </button>
               </div>
             )}
@@ -1115,13 +1114,13 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                   {showLineNumbers && (
                     <button
                       type="button"
-                      aria-label={`Copy link to line ${lineNum}`}
+                      aria-label={tr("Copy link to line {0}", lineNum)}
                       className="shrink-0 select-none text-right text-muted-foreground/60 tabular-nums hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                       style={{ width: `${gutterChars}ch` }}
                       onClick={() => {
                         const url = `${window.location.href.split('#')[0]}#L${lineNum}`
                         navigator.clipboard?.writeText(url).catch(() => {})
-                        toast.success('Link copied')
+                        toast.success(tr("Link copied"))
                         navigate(
                           { hash: `#L${lineNum}` },
                           { replace: true },
@@ -1168,7 +1167,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 onClick={cancelLoadAll}
               >
                 <Loader2 className="mr-1 size-4 animate-spin" />
-                Stop
+                {tr("Stop")}
               </Button>
             ) : (
               <>
@@ -1180,7 +1179,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                   onClick={() => setLoadAllOpen(true)}
                 >
                   <Download className="mr-1 size-3.5" />
-                  Load all
+                  {tr("Load all")}
                 </Button>
                 <Button
                   size="sm"
@@ -1189,7 +1188,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                   onClick={() => void textQuery.fetchNextPage()}
                 >
                   {loadingNext && <Loader2 className="mr-1 size-4 animate-spin" />}
-                  Load more
+                  {tr("Load more")}
                 </Button>
               </>
             )}
@@ -1201,22 +1200,21 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
       <Dialog open={loadAllOpen} onOpenChange={setLoadAllOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Load the entire file?</DialogTitle>
+            <DialogTitle>{tr("Load the entire file?")}</DialogTitle>
             <DialogDescription>
               {remainingBytes !== null && state.totalBytes !== null ? (
                 <>
-                  About{' '}
+                  {tr("About")}{' '}
                   <span className="font-medium text-foreground">
                     {formatBytes(remainingBytes)}
                   </span>{' '}
-                  still needs to be fetched
+                  {tr("still needs to be fetched")}
                   {' '}
-                  ({formatBytes(state.totalBytes)} total).
+                  ({formatBytes(state.totalBytes)} {tr("total).")}
                 </>
               ) : (
                 <>
-                  The server didn’t report a file size, so the total amount to
-                  load is unknown.
+                  {tr("The server didn’t report a file size, so the total amount to load is unknown.")}
                 </>
               )}
             </DialogDescription>
@@ -1226,13 +1224,13 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
               <AlertCircle className="size-4" />
               <AlertTitle>
                 {loadAllSeverity === 'heavy'
-                  ? 'This may freeze the browser'
-                  : 'This may take a moment'}
+                  ? tr("This may freeze the browser")
+                  : tr("This may take a moment")}
               </AlertTitle>
               <AlertDescription>
                 {loadAllSeverity === 'heavy'
-                  ? 'Loading and syntax-highlighting more than 20 MiB of text in one tab can stall or run out of memory. Consider downloading the file instead, or keep using Load more.'
-                  : 'Several MiB of text plus syntax highlighting can be noticeably slow. You can cancel partway through.'}
+                  ? tr("Loading and syntax-highlighting more than 20 MiB of text in one tab can stall or run out of memory. Consider downloading the file instead, or keep using Load more.")
+                  : tr("Several MiB of text plus syntax highlighting can be noticeably slow. You can cancel partway through.")}
               </AlertDescription>
             </Alert>
           )}
@@ -1242,14 +1240,14 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
               onClick={() => setLoadAllOpen(false)}
             >
               <X className="size-3.5" />
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button
               variant={loadAllSeverity === 'heavy' ? 'destructive' : 'default'}
               onClick={() => void startLoadAll()}
             >
               <Download className="size-3.5" />
-              {loadAllSeverity === 'heavy' ? 'Load anyway' : 'Load entire file'}
+              {loadAllSeverity === 'heavy' ? tr("Load anyway") : tr("Load entire file")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1257,18 +1255,18 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
       <Dialog open={!!overwritePrompt} onOpenChange={open => { if (!open) setOverwritePrompt(null) }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Overwrite existing file?</DialogTitle>
+            <DialogTitle>{tr("Overwrite existing file?")}</DialogTitle>
             <DialogDescription>
-              The output file already exists. Converting will replace it.
+              {tr("The output file already exists. Converting will replace it.")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1 rounded-md border bg-muted/50 px-3 py-2.5 text-sm">
-            <p className="text-xs font-medium text-muted-foreground">Source</p>
+            <p className="text-xs font-medium text-muted-foreground">{tr("Source")}</p>
             <p className="break-all font-mono text-foreground">{fileKey}</p>
             <div className="flex items-center gap-1 pt-0.5 text-muted-foreground">
               <ArrowDown className="size-3.5" />
               <p className="text-xs font-medium text-destructive">
-                Output (will be overwritten)
+                {tr("Output (will be overwritten)")}
               </p>
             </div>
             <p className="break-all font-mono text-foreground">{outputKey}</p>
@@ -1276,7 +1274,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
           <DialogFooter>
             <Button variant="outline" onClick={() => setOverwritePrompt(null)}>
               <X className="size-3.5" />
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button
               variant="destructive"
@@ -1286,7 +1284,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
               }}
             >
               <FileDown className="size-3.5" />
-              Overwrite
+              {tr("Overwrite")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1304,7 +1302,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
       >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Conversion failed</DialogTitle>
+            <DialogTitle>{tr("Conversion failed")}</DialogTitle>
             {convertError && (
               <DialogDescription className="break-words">
                 {convertError.message}
@@ -1315,7 +1313,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
           {convertError?.hint && (
             <Alert className="min-w-0">
               <AlertCircle className="size-4" />
-              <AlertTitle>How to fix</AlertTitle>
+              <AlertTitle>{tr("How to fix")}</AlertTitle>
               <AlertDescription className="min-w-0 break-words">
                 {convertError.hint}
               </AlertDescription>
@@ -1326,7 +1324,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
             <div className="min-w-0 space-y-1">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-medium text-muted-foreground">
-                  DuckDB error
+                  {tr("DuckDB error")}
                 </p>
                 <Button
                   variant="ghost"
@@ -1351,8 +1349,8 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                   )}
                   <span className="sr-only">
                     {convertErrRawCopied
-                      ? 'DuckDB error copied'
-                      : 'Copy DuckDB error'}
+                      ? tr("DuckDB error copied")
+                      : tr("Copy DuckDB error")}
                   </span>
                 </Button>
               </div>
@@ -1370,7 +1368,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 setConvertErrRawCopied(false)
               }}
             >
-              Close
+              {tr("Close")}
             </Button>
             {convertError?.retryFullScan && rowsFormat === 'jsonl' && (
               <Button onClick={() => {
@@ -1378,7 +1376,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
                 setConvertErrRawCopied(false)
                 void handleConvert({ fullScan: true })
               }}>
-                Retry with full scan
+                {tr("Retry with full scan")}
               </Button>
             )}
           </DialogFooter>
@@ -1400,24 +1398,24 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
       {/* Save confirmation — every write passes through a confirm step. */}
       <ConfirmDialog
         open={confirmSave}
-        title="Save changes?"
+        title={tr("Save changes?")}
         description={
           <>
-            This overwrites{' '}
+            {tr("This overwrites")}{' '}
             <span className="font-mono break-all text-foreground">{fileKey}</span>{' '}
-            on the server.
+            {tr("on the server.")}
           </>
         }
-        confirmLabel="Save"
+        confirmLabel={tr("Save")}
         busy={saving}
         onConfirm={() => void doSave()}
         onCancel={() => setConfirmSave(false)}
       />
       <ConfirmDialog
         open={discardConfirm}
-        title="Discard changes?"
-        description="Your unsaved edits will be lost."
-        confirmLabel="Discard"
+        title={tr("Discard changes?")}
+        description={tr("Your unsaved edits will be lost.")}
+        confirmLabel={tr("Discard")}
         destructive
         onConfirm={() => {
           setDiscardConfirm(false)
@@ -1427,9 +1425,9 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
       />
       <ConfirmDialog
         open={navigationBlocker.state === 'blocked'}
-        title="Leave without saving?"
-        description="Your unsaved edits will be lost."
-        confirmLabel="Leave"
+        title={tr("Leave without saving?")}
+        description={tr("Your unsaved edits will be lost.")}
+        confirmLabel={tr("Leave")}
         destructive
         onConfirm={() => {
           if (navigationBlocker.state === 'blocked') {
@@ -1462,7 +1460,7 @@ export function TextPreview({ fileKey, src, storage }: PreviewerProps) {
           onDone={(outputKey, rowsWritten, elapsedMs) => {
             setConvertJobId(null)
             toast.success(
-              `Converted to ${outputKey} (${rowsWritten} rows, ${elapsedMs}ms)`,
+              tr("Converted to {0} ({1} rows, {2}ms)", outputKey, rowsWritten, elapsedMs),
             )
             const dirPrefix = fileKey.includes('/')
               ? fileKey.slice(0, fileKey.lastIndexOf('/') + 1)
@@ -1506,6 +1504,7 @@ function ConvertProgressDialog({
   onDone,
   onFailed,
 }: ConvertProgressDialogProps) {
+  const tr = useTr()
   const query = useQuery({
     queryKey: ['convert-status', jobId],
     queryFn: () => getConvertStatus(jobId),
@@ -1543,7 +1542,7 @@ function ConvertProgressDialog({
       )
     } else if (status.state === 'failed') {
       onFailed({
-        message: status.summary ?? 'The conversion failed.',
+        message: status.summary ?? tr("The conversion failed."),
         hint: status.hint,
         raw: status.raw,
         retryFullScan: status.retry_full_scan,
@@ -1567,7 +1566,7 @@ function ConvertProgressDialog({
         onEscapeKeyDown={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>Converting…</DialogTitle>
+          <DialogTitle>{tr("Converting…")}</DialogTitle>
           <DialogDescription className="break-all">
             {fileKey}
           </DialogDescription>
@@ -1575,9 +1574,9 @@ function ConvertProgressDialog({
         <div className="flex flex-col items-center gap-3 py-4">
           <Loader2 className="size-8 animate-spin text-muted-foreground" />
           <p className="text-sm text-muted-foreground">
-            Running on server — elapsed{' '}
+            {tr("Running on server — elapsed")}{' '}
             <span className="font-medium tabular-nums text-foreground">
-              {elapsedSec}s
+              {elapsedSec}{tr("s")}
             </span>
           </p>
         </div>

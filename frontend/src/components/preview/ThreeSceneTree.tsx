@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useMemo, type KeyboardEvent } from 'react'
 import {
   ChevronDown,
@@ -92,6 +93,7 @@ export function ThreeSceneTree({
   hasSelection: hasSelectionProp,
   className,
 }: ThreeSceneTreeProps) {
+  const tr = useTr()
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase()
   const filteredNodes = useMemo(() => {
     if (!showSearch || !normalizedQuery) return nodes
@@ -108,7 +110,7 @@ export function ThreeSceneTree({
         isCollapsed && 'w-auto self-start p-2',
         className,
       )}
-      aria-label="3D scene tree"
+      aria-label={tr("3D scene tree")}
     >
       <div className={cn('flex items-center gap-2', isCollapsed && 'justify-center')}>
         {!isCollapsed && showSearch && (
@@ -124,9 +126,9 @@ export function ThreeSceneTree({
               onKeyDown={(event) => {
                 if (event.key === 'Escape' && searchQuery) onSearchChange('')
               }}
-              placeholder="Search objects"
-              aria-label="Search scene objects"
-              title="Search scene objects"
+              placeholder={tr("Search objects")}
+              aria-label={tr("Search scene objects")}
+              title={tr("Search scene objects")}
               className="pl-8"
             />
           </div>
@@ -140,13 +142,13 @@ export function ThreeSceneTree({
                   variant="outline"
                   size="icon-sm"
                   onClick={onShowAll}
-                  aria-label="Show all objects"
-                  title="Show all objects"
+                  aria-label={tr("Show all objects")}
+                  title={tr("Show all objects")}
                 >
                   <Eye aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Show all objects</TooltipContent>
+              <TooltipContent>{tr("Show all objects")}</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -156,13 +158,13 @@ export function ThreeSceneTree({
                   size="icon-sm"
                   onClick={onIsolateSelected}
                   disabled={!hasSelection}
-                  aria-label="Isolate selected object"
-                  title="Isolate selected object"
+                  aria-label={tr("Isolate selected object")}
+                  title={tr("Isolate selected object")}
                 >
                   <Layers aria-hidden="true" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Isolate selected object</TooltipContent>
+              <TooltipContent>{tr("Isolate selected object")}</TooltipContent>
             </Tooltip>
           </>
         )}
@@ -174,8 +176,8 @@ export function ThreeSceneTree({
                 variant="outline"
                 size="icon-sm"
                 onClick={onToggleCollapse}
-                aria-label={isCollapsed ? 'Show scene tree' : 'Hide scene tree'}
-                title={isCollapsed ? 'Show scene tree' : 'Hide scene tree'}
+                aria-label={isCollapsed ? tr("Show scene tree") : tr("Hide scene tree")}
+                title={isCollapsed ? tr("Show scene tree") : tr("Hide scene tree")}
                 aria-expanded={!isCollapsed}
               >
                 {isCollapsed ? (
@@ -185,7 +187,7 @@ export function ThreeSceneTree({
                 )}
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{isCollapsed ? 'Show scene tree' : 'Hide scene tree'}</TooltipContent>
+            <TooltipContent>{isCollapsed ? tr("Show scene tree") : tr("Hide scene tree")}</TooltipContent>
           </Tooltip>
         )}
       </div>
@@ -193,7 +195,7 @@ export function ThreeSceneTree({
       {!isCollapsed && (
         <div
           role="tree"
-          aria-label="Scene hierarchy"
+          aria-label={tr("Scene hierarchy")}
           className="min-h-0 flex-1 overflow-y-auto"
         >
           {filteredNodes.length > 0 ? (
@@ -234,8 +236,8 @@ export function ThreeSceneTree({
                               stopPropagation(event)
                               onToggleExpand?.(node.id)
                             }}
-                            aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
-                            title={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
+                            aria-label={isExpanded ? tr("Collapse {0}", node.name) : tr("Expand {0}", node.name)}
+                            title={isExpanded ? tr("Collapse {0}", node.name) : tr("Expand {0}", node.name)}
                           >
                             {isExpanded ? (
                               <ChevronDown aria-hidden="true" />
@@ -245,7 +247,7 @@ export function ThreeSceneTree({
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent>
-                          {isExpanded ? 'Collapse' : 'Expand'} object
+                          {isExpanded ? tr("Collapse") : tr("Expand")} {tr("object")}
                         </TooltipContent>
                       </Tooltip>
                     ) : (
@@ -266,8 +268,8 @@ export function ThreeSceneTree({
                             stopPropagation(event)
                             onToggleVisibility(node.id)
                           }}
-                          aria-label={isVisible ? `Hide ${node.name}` : `Show ${node.name}`}
-                          title={isVisible ? `Hide ${node.name}` : `Show ${node.name}`}
+                          aria-label={isVisible ? tr("Hide {0}", node.name) : tr("Show {0}", node.name)}
+                          title={isVisible ? tr("Hide {0}", node.name) : tr("Show {0}", node.name)}
                           className={cn(
                             'opacity-60 group-hover:opacity-100 group-focus-within:opacity-100',
                             !isVisible && 'text-muted-foreground opacity-100',
@@ -280,7 +282,7 @@ export function ThreeSceneTree({
                           )}
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>{isVisible ? 'Hide object' : 'Show object'}</TooltipContent>
+                      <TooltipContent>{isVisible ? tr("Hide object") : tr("Show object")}</TooltipContent>
                     </Tooltip>
                   </div>
                 )
@@ -289,8 +291,8 @@ export function ThreeSceneTree({
           ) : (
             <div className="flex min-h-20 items-center justify-center px-3 py-6 text-center text-xs text-muted-foreground">
               {searchQuery.trim()
-                ? `No objects match “${searchQuery.trim()}”.`
-                : 'No objects in this scene.'}
+                ? tr("No objects match “{0}”.", searchQuery.trim())
+                : tr("No objects in this scene.")}
             </div>
           )}
         </div>

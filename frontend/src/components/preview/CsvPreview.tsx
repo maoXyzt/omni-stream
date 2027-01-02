@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -50,6 +51,7 @@ const PAGE_SIZE = 100
 const ROWS_PARAM = 'rows'
 
 export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
+  const tr = useTr()
   const [pageIndex, setPageIndex] = useState(0)
   const { data: stat } = useFileStat(fileKey, storage)
   const [searchParams] = useSearchParams()
@@ -95,7 +97,7 @@ export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
   const rowsQuery = useQuery({
     queryKey: ['csv-rows', src, pageIndex] as const,
     queryFn: () => {
-      if (!source) throw new Error('source not loaded')
+      if (!source) throw new Error(tr("source not loaded"))
       const rowStart = pageIndex * PAGE_SIZE
       const rowEnd = rowStart + PAGE_SIZE
       return source.readRows(rowStart, rowEnd)
@@ -136,7 +138,7 @@ export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
       <div className="flex h-full w-full items-center justify-center p-8">
         <Alert variant="destructive" className="max-w-xl">
           <AlertCircle className="size-4" />
-          <AlertTitle>Failed to read CSV file</AlertTitle>
+          <AlertTitle>{tr("Failed to read CSV file")}</AlertTitle>
           <AlertDescription className="flex flex-col gap-3">
             <span>{describeError(metaError)}</span>
             <Button
@@ -151,7 +153,7 @@ export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
               ) : (
                 <RotateCw className="size-4" />
               )}
-              Retry
+              {tr("Retry")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -239,7 +241,7 @@ export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
       {rowsError ? (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertTitle>Failed to read rows</AlertTitle>
+          <AlertTitle>{tr("Failed to read rows")}</AlertTitle>
           <AlertDescription className="flex flex-col gap-3">
             <span>{describeError(rowsError)}</span>
             <Button
@@ -254,7 +256,7 @@ export function CsvPreview({ fileKey, src, storage }: PreviewerProps) {
               ) : (
                 <RotateCw className="size-4" />
               )}
-              Retry
+              {tr("Retry")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -280,26 +282,26 @@ interface InfoBarProps {
 }
 
 function InfoBar({ rows, cols, size, separator, skippedLines }: InfoBarProps) {
+  const tr = useTr()
   return (
     <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
       <Stat
-        label="Rows"
-        value={rows === null ? 'streaming…' : rows.toLocaleString()}
+        label={tr("Rows")}
+        value={rows === null ? tr("streaming…") : rows.toLocaleString()}
       />
-      <Stat label="Columns" value={cols.toLocaleString()} />
+      <Stat label={tr("Columns")} value={cols.toLocaleString()} />
       <Stat
-        label="Separator"
+        label={tr("Separator")}
         value={separator === '\t' ? 'TAB' : separator}
         mono
       />
-      {size !== undefined && <Stat label="Size" value={formatBytes(size)} />}
+      {size !== undefined && <Stat label={tr("Size")} value={formatBytes(size)} />}
       {skippedLines !== undefined && skippedLines > 0 && (
         <span
           className="rounded-md border border-dashed border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-300"
-          title="Malformed quoting situations encountered (e.g. junk after a closing quote)."
+          title={tr("Malformed quoting situations encountered (e.g. junk after a closing quote).")}
         >
-          {skippedLines.toLocaleString()} quoting issue
-          {skippedLines === 1 ? '' : 's'}
+          {tr('{0} quoting issue{1}', skippedLines.toLocaleString(), skippedLines === 1 ? '' : 's')}
         </span>
       )}
     </dl>
@@ -333,14 +335,14 @@ function formatRowRange(
   rowsInPage: number,
   totalRows: number | null,
 ): string {
-  if (totalRows === 0) return 'Empty file'
+  if (totalRows === 0) return translate("Empty file")
   const firstRow = pageIndex * pageSize + 1
   const lastRow = pageIndex * pageSize + rowsInPage
   if (lastRow < firstRow) return '—'
   if (totalRows === null) {
-    return `Rows ${firstRow.toLocaleString()}–${lastRow.toLocaleString()}, still streaming…`
+    return translate("Rows {0}–{1}, still streaming…", firstRow.toLocaleString(), lastRow.toLocaleString())
   }
-  return `Rows ${firstRow.toLocaleString()}–${lastRow.toLocaleString()} of ${totalRows.toLocaleString()}`
+  return translate("Rows {0}–{1} of {2}", firstRow.toLocaleString(), lastRow.toLocaleString(), totalRows.toLocaleString())
 }
 
 interface DataTableProps {
@@ -361,6 +363,7 @@ interface ExpandedCell {
 }
 
 function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataTableProps) {
+  const tr = useTr()
   // Single dialog at the table level handles cell expansion for every cell
   // (vs. one Dialog per cell, which would be thousands of unmounted
   // dialogs).
@@ -378,7 +381,7 @@ function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataTablePro
   if (columns.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        No columns detected — file may be empty.
+        {tr("No columns detected — file may be empty.")}
       </div>
     )
   }
@@ -457,6 +460,7 @@ interface DataCellProps {
 }
 
 function DataCell({ text, onExpand }: DataCellProps) {
+  const tr = useTr()
   const isLong = text.length > LONG_VALUE_CHARS || text.includes('\n')
   const isEmpty = text.length === 0
   if (!isLong) {
@@ -475,7 +479,7 @@ function DataCell({ text, onExpand }: DataCellProps) {
   }
   const tooltipText =
     text.length > TOOLTIP_PREVIEW_CAP
-      ? `${text.slice(0, TOOLTIP_PREVIEW_CAP)}\n…(click cell to see all ${text.length.toLocaleString()} chars)`
+      ? tr("{0} …(click cell to see all {1} chars)", text.slice(0, TOOLTIP_PREVIEW_CAP), text.length.toLocaleString())
       : text
   return (
     <TableCell className="max-w-xs p-0 align-top">
@@ -513,6 +517,7 @@ interface CellValueDialogProps {
 }
 
 function CellValueDialog({ cell, onClose }: CellValueDialogProps) {
+  const tr = useTr()
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -539,7 +544,7 @@ function CellValueDialog({ cell, onClose }: CellValueDialogProps) {
             <span className="font-mono text-sm">{cell?.column}</span>
             {cell && (
               <span className="text-xs font-normal text-muted-foreground">
-                row {cell.rowIndex + 1} · {cell.text.length.toLocaleString()} chars
+                {tr("row")} {cell.rowIndex + 1} · {cell.text.length.toLocaleString()} {tr("chars")}
               </span>
             )}
           </DialogTitle>
@@ -552,12 +557,12 @@ function CellValueDialog({ cell, onClose }: CellValueDialogProps) {
             {copied ? (
               <>
                 <Check className="size-4" />
-                Copied
+                {tr("Copied")}
               </>
             ) : (
               <>
                 <Copy className="size-4" />
-                Copy
+                {tr("Copy")}
               </>
             )}
           </Button>

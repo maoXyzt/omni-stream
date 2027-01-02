@@ -1,3 +1,4 @@
+import { translate } from '@/i18n'
 import type { StorageDescriptor } from '@/types/storage'
 
 export type ResolvedUri =
@@ -71,7 +72,7 @@ function resolveLocalAbsolute(input: string, rootPath: string): ResolvedUri {
         if (parts.length === 0) {
           return {
             ok: false,
-            reason: `That path is outside this storage's root "${rootPath}".`,
+            reason: translate("That path is outside this storage's root \"{0}\".", rootPath),
           }
         }
         parts.pop()
@@ -87,7 +88,7 @@ function resolveLocalAbsolute(input: string, rootPath: string): ResolvedUri {
   }
   return {
     ok: false,
-    reason: `That path is outside this storage's root "${rootPath}".`,
+    reason: translate("That path is outside this storage's root \"{0}\".", rootPath),
   }
 }
 
@@ -117,7 +118,7 @@ export function resolveStorageUri(
   if (!S3_SCHEMES.has(scheme)) {
     return {
       ok: false,
-      reason: `Unsupported URI scheme "${scheme}://". Paste an s3:// URI or a path relative to the storage root.`,
+      reason: translate("Unsupported URI scheme \"{0}://\". Paste an s3:// URI or a path relative to the storage root.", scheme),
     }
   }
 
@@ -127,13 +128,13 @@ export function resolveStorageUri(
   const key = slash < 0 ? '' : remainder.slice(slash + 1)
 
   if (!bucket) {
-    return { ok: false, reason: 'That s3:// URI is missing a bucket name.' }
+    return { ok: false, reason: translate('That s3:// URI is missing a bucket name.') }
   }
   if (!storage || storage.type !== 's3') {
     return {
       ok: false,
       reason:
-        'The current storage is not S3, so an s3:// path cannot be resolved here.',
+        translate('The current storage is not S3, so an s3:// path cannot be resolved here.'),
     }
   }
   // Multi-bucket storage (`s3.bucket === null`): the bucket is the first path
@@ -148,7 +149,7 @@ export function resolveStorageUri(
   if (bucket.toLowerCase() !== storage.s3.bucket.toLowerCase()) {
     return {
       ok: false,
-      reason: `That path is in bucket "${bucket}", but this storage is bucket "${storage.s3.bucket}".`,
+      reason: translate("That path is in bucket \"{0}\", but this storage is bucket \"{1}\".", bucket, storage.s3.bucket),
     }
   }
   return { ok: true, path: key }
