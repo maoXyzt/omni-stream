@@ -31,6 +31,7 @@ function axis(row: Row, key: string) {
   if (value === undefined) return '(missing)'
   if (value === null) return 'null'
   if (typeof value === 'bigint') return String(value) + 'n'
+  if (typeof value === 'number' && !Number.isFinite(value)) return String(value)
   return JSON.stringify(value)
 }
 

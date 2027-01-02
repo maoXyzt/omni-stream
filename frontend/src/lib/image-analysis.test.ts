@@ -52,3 +52,11 @@ it('shares analysis options and discards unconfigured mask inputs', () => {
   expect(pageParams(params, 0).has('pixels')).toBe(false)
   expect(readAnalysis(new URLSearchParams('pixels=[999]'))).toEqual({})
 })
+
+it('excludes an exact threshold after alpha compositing in either order', () => {
+  const a = new Uint8ClampedArray([51, 0, 0, 140, 51, 0, 0, 140])
+  const b = new Uint8ClampedArray([12, 0, 0, 255, 11, 0, 0, 255])
+  for (const [x, y] of [[a, b], [b, a]]) {
+    expect(analyzePixels(x.slice(), y, 2, undefined, initialAnalysis, '#ffffff', 1).changed).toBe(1)
+  }
+})

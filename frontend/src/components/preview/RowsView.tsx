@@ -245,8 +245,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   // this file loads, but never leak across storage or file switches.
   const [viewsOpen, setViewsOpen] = useState(false)
   const projectionKey = useMemo(() => rules.length || draft || setup || dialogOpen || viewsOpen || grid !== null
-    ? undefined : JSON.stringify(cardColumns(source, view, savedImages?.fields)),
-  [source, view, savedImages, rules.length, draft, setup, dialogOpen, viewsOpen, grid])
+    ? undefined : JSON.stringify(cardColumns(source, view, blind ? [...savedImages?.fields ?? [], 'prompt'] : savedImages?.fields)),
+  [source, view, savedImages, rules.length, draft, setup, dialogOpen, viewsOpen, grid, blind])
   const projection = useMemo<string[] | undefined>(() =>
     projectionKey ? JSON.parse(projectionKey) : undefined, [projectionKey])
   const recordOptions = (index: number) => ({
@@ -256,7 +256,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   })
   const fullRecord = useQuery({
     ...recordOptions((rowNumber ?? 1) - 1),
-    enabled: !!projection && viewing && !!rowNumber,
+    enabled: !blind && !!projection && viewing && !!rowNumber,
   })
   const rowsQuery = useQuery({
     queryKey: ['rows-data', storage ?? null, fileKey, pageIndex, ...(source.folder ? [source.folder.snapshot] : projection ? [projectionKey] : [])] as const,
@@ -296,7 +296,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   // for streaming sources the static `totalRows` may still be `null`.
   const queryClient = useQueryClient()
   useEffect(() => {
-    if (!pageSettled || sampling || setup || draft || dialogOpen || viewsOpen) return
+    if (!pageSettled || sampling || setup || draft || dialogOpen || viewsOpen || grid !== null || blind) return
     if (!rowsQuery.data?.page.hasMore) return
     const next = pageIndex + 1
     void queryClient.prefetchQuery({
@@ -315,7 +315,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
     queryClient,
     projection,
     projectionKey,
-    setup, draft, dialogOpen, viewsOpen,
+    setup, draft, dialogOpen, viewsOpen, grid, blind,
     sampling,
     source,
     storage,

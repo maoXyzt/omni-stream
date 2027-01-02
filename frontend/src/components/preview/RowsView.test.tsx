@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as grid from '@/lib/experiment-grid'
 import { RowsView } from './RowsView'
 import type { RowsSource } from '@/lib/rows-source'
 
@@ -195,6 +196,12 @@ it('keeps blind votes local, gates rating on both loads and restores progress af
   const button = (label: string) => [...dialog().querySelectorAll('button')].find(b => b.textContent === label)!
   expect(dialog().textContent).not.toContain('source')
   expect(button('↓ Tie').disabled).toBe(true)
+  const failed = dialog().querySelector('img')!
+  act(() => failed.dispatchEvent(new Event('error')))
+  act(() => button('Retry').click())
+  expect(dialog().querySelector('img')).not.toBe(failed)
+  expect(dialog().textContent).toContain('0 / 2')
+  expect(button('↓ Tie').disabled).toBe(true)
   await act(async () => dialog().querySelectorAll('img').forEach(img => img.dispatchEvent(new Event('load'))))
   expect(button('↓ Tie').disabled).toBe(false)
   await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })) })
@@ -218,4 +225,45 @@ it('keeps blind votes local, gates rating on both loads and restores progress af
   }
   await act(async () => button('Undo').click())
   expect(dialog().textContent).toContain('1 / 2')
+})
+
+it.each(['blind', 'grid'])('reads only the current Parquet page in shared %s mode', async mode => {
+  roster.ready = true
+  const readRows = vi.fn(async (start: number, end: number, fields?: string[]) => ({
+    rows: rows.slice(start, end).map(row => ({ ...row, prompt: fields?.includes('prompt') ? 'example' : undefined })),
+    totalRows: 50, hasMore: true,
+  }))
+  const parquet: RowsSource = {
+    kind: 'parquet', columns: ['source', 'mask', 'prompt', 'embedding'].map(name => ({ name, type: 'STRING' })),
+    totalRows: 50, readRows,
+  }
+  const params = new URLSearchParams({
+    fields: '["source"]', images: JSON.stringify({ v: 1, storage: 'local', root: '', fields: ['source', 'mask'] }),
+    ...(mode === 'grid' ? { matrix: '[]' } : {
+      row: '1', viewer: '1', field: 'source', index: '1', compare: 'split', fieldB: 'mask', indexB: '1', blind: '42',
+    }),
+  })
+  await act(async () => root.render(<QueryClientProvider client={client}>
+    <MemoryRouter initialEntries={['/r/local/a.parquet?' + params]}>
+      <RowsView storage="local" source={parquet} fileKey="a.parquet" />
+    </MemoryRouter>
+  </QueryClientProvider>))
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  expect(readRows).toHaveBeenCalledOnce()
+  if (mode === 'blind') {
+    expect(readRows).toHaveBeenCalledWith(0, expect.any(Number), ['source', 'mask', 'prompt'])
+    expect(document.querySelector('[role=dialog]')?.textContent).toContain('Prompt')
+  } else {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent === 'Export PNG')!
+    let done!: () => void
+    const encode = vi.spyOn(grid, 'gridPng').mockReturnValue(new Promise<void>(resolve => { done = resolve }))
+    try {
+      act(() => button.click())
+      expect(button.disabled).toBe(true)
+      button.click()
+      expect(encode).toHaveBeenCalledOnce()
+      await act(async () => done())
+      expect(button.disabled).toBe(false)
+    } finally { encode.mockRestore() }
+  }
 })

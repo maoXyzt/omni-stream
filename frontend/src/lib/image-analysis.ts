@@ -9,13 +9,13 @@ export interface Analysis {
 
 export const initialAnalysis: Analysis = { threshold: 16, inverse: false, outline: false }
 
-export function readAnalysis(params: URLSearchParams, fields: string[] = []): { analysis?: Analysis } {
+export function readAnalysis(params: URLSearchParams, accept: (field: string, index: number) => boolean = () => false): { analysis?: Analysis } {
   try {
     const v = JSON.parse(params.get('pixels') ?? 'null')
     if (!Array.isArray(v)) return {}
     const [threshold, inverse, outline, field, index] = v
     if (!Number.isInteger(threshold) || threshold < 0 || threshold > 255) return {}
-    const region = fields.includes(field) && Number.isSafeInteger(index) && index > 0 ? { field, index } : undefined
+    const region = typeof field === 'string' && Number.isSafeInteger(index) && index > 0 && accept(field, index) ? { field, index } : undefined
     return { analysis: { threshold, inverse: inverse === true, outline: outline === true, ...(region && { region }) } }
   } catch { return {} }
 }
@@ -59,23 +59,23 @@ export function analyzePixels(a: Uint8ClampedArray, b: Uint8ClampedArray | undef
   const tint = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16))
   for (let p = 0; p < n; p++) {
     const i = p * 4
-    const alpha = a[i + 3] / 255
-    const beta = b ? b[i + 3] / 255 : 0
+    const alpha = a[i + 3]
+    const beta = b ? b[i + 3] : 0
     let delta = 0
     for (let c = 0; c < 3; c++) {
       const base = a[i + c] * alpha
       if (b) delta = Math.max(delta, Math.abs(base - b[i + c] * beta))
-      a[i + c] = base
+      a[i + c] = base / 255
     }
     a[i + 3] = 255
     const edge = flag[p] && (p < width || p >= n - width || p % width === 0 || p % width === width - 1 ||
       !flag[p - 1] || !flag[p + 1] || !flag[p - width] || !flag[p + width])
-    if (!maskOnly && delta > settings.threshold) {
+    if (!maskOnly && delta > settings.threshold * 255) {
       changed++
       inside += flag[p]
       // Yellow to red as the absolute channel difference grows.
       a[i] += (255 - a[i]) * opacity
-      a[i + 1] += (255 - delta - a[i + 1]) * opacity
+      a[i + 1] += (255 - delta / 255 - a[i + 1]) * opacity
       a[i + 2] *= 1 - opacity
     }
     if (maskOnly ? (settings.outline ? edge : flag[p]) : edge) {

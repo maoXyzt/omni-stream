@@ -46,7 +46,7 @@ export function readComparison(params: URLSearchParams, fields: string[]): Compa
   const opacity = params.get('opacity')
   const color = params.get('maskColor')
   return {
-    ...readAnalysis(params, fields),
+    ...readAnalysis(params, field => fields.includes(field)),
     ...(opacity && /^(100|[1-9]?[0-9])$/.test(opacity) && { opacity: Number(opacity) }),
     ...(color && /^[a-fA-F0-9]{6}$/.test(color) && { color: '#' + color }),
     mode, second: { field, index }, divider: divider && divider <= 99 ? divider : 50,

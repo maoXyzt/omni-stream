@@ -304,7 +304,13 @@ it.each([1, 2])('measures a third mask and rejects mismatched dimensions (width 
     act(() => document.querySelectorAll<HTMLImageElement>('img[data-original]').forEach(img => load(img)))
     const region = document.querySelector<HTMLImageElement>('img[hidden]')!
     expect(region.src).toContain('/images/extra.jpg')
-    act(() => load(region, width))
+    act(() => region.dispatchEvent(new Event('error')))
+    const retry = document.querySelector<HTMLButtonElement>('[role=status] button')!
+    act(() => retry.click())
+    const replacement = document.querySelector<HTMLImageElement>('img[hidden]')!
+    expect(replacement).not.toBe(region)
+    expect(replacement.src).toBe(region.src)
+    act(() => load(replacement, width))
     await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)) })
     if (width === 1) {
       expect(document.body.textContent).toContain('Inside 100.0% · Outside —')

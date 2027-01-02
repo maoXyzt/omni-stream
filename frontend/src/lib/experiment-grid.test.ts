@@ -31,3 +31,9 @@ it('omits composite axes from controls and restores safe defaults for old links'
   expect(axes).toEqual(['step'])
   expect(gridOptions('["model","step","image","info",0]', axes, fields)).toMatchObject({ row: '', column: 'step', group: '' })
 })
+
+it('separates non-finite measurements from nulls and text', () => {
+  const data = [NaN, null, Infinity, -Infinity, 'NaN'].map(steps => ({ steps, image: 'a' }))
+  const options = gridOptions('["","","image","steps",0]', names, fields)
+  expect(matrix(data, 1, fields, options).labels).toEqual(['NaN', 'null', 'Infinity', '-Infinity', '"NaN"'])
+})

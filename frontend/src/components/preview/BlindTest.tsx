@@ -80,6 +80,7 @@ function Ballot({ id, seed, tests, labels, change }: {
 }
 
 function Round({ trial, vote }: { trial: Trial, vote: (value: Vote) => void }) {
+  const [attempt, setAttempt] = useState(0)
   const [ready, setReady] = useState(0)
   const [failed, setFailed] = useState(false)
   const blocked = failed || ready !== 3
@@ -98,13 +99,17 @@ function Round({ trial, vote }: { trial: Trial, vote: (value: Vote) => void }) {
         const url = trial.urls[side]
         return <div key={side} className="relative min-h-0 overflow-hidden rounded-lg bg-muted">
           <span className="absolute left-2 top-2 rounded bg-black/70 px-2 py-1 text-white">{i ? 'B' : 'A'}</span>
-          {url ? <img alt={i ? 'B' : 'A'} className="size-full object-contain" src={url} onError={() => setFailed(true)}
+          {url ? <img key={attempt} alt={i ? 'B' : 'A'} className="size-full object-contain" src={url} onError={() => setFailed(true)}
             onLoad={() => setReady(prev => prev | (1 << i))} />
             : <p className="p-12 text-center">Missing or external image. Skip this record.</p>}
         </div>
       })}
     </div>
-    {failed && <p role="alert">Image unavailable. Skip this record or reload to retry.</p>}
+    {failed && <p role="alert">Image unavailable. <Button size="sm" variant="outline" onClick={() => {
+      setReady(0)
+      setFailed(false)
+      setAttempt(n => n + 1)
+    }}>Retry</Button></p>}
     <div className="flex flex-wrap justify-center gap-2">
       <Button disabled={blocked} onClick={() => vote(left)}>← A</Button>
       <Button variant="secondary" disabled={blocked} onClick={() => vote('tie')}>↓ Tie</Button>
