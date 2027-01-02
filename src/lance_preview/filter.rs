@@ -181,8 +181,13 @@ pub(super) async fn scan(
     }
     positions.extend_from_slice(offsets.values());
   }
-  positions.sort_unstable();
+  normalize(&mut positions);
   Ok(positions)
+}
+
+fn normalize(positions: &mut Vec<u64>) {
+  positions.sort_unstable();
+  positions.dedup();
 }
 
 #[cfg(test)]
@@ -192,6 +197,13 @@ mod tests {
   use crate::storage::local::LocalFsBackend;
   use arrow_array::{BooleanArray, Int64Array, RecordBatch, RecordBatchIterator, StringArray};
   use std::sync::Arc;
+
+  #[test]
+  fn match_positions_are_strictly_increasing() {
+    let mut positions = vec![30, 0, 30, 11, 0];
+    normalize(&mut positions);
+    assert_eq!(positions, [0, 11, 30]);
+  }
 
   #[tokio::test]
   async fn filters_snapshot_offsets_then_projects_only_requested_columns() {

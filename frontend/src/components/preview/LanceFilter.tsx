@@ -56,7 +56,10 @@ export function LanceFilter({ raw, columns, total, count }: {
             const update = (change: Partial<Condition>) => setDraft(draft.map((c, j) => j === i ? { ...c, ...change } : c))
             return <div key={i} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]">
               <select className={select} aria-label={tr("Filter column")} value={condition.field}
-                onChange={event => update(initial(columns[event.target.selectedIndex]))}>
+                onChange={event => {
+                  const column = columns.find(c => c.name === event.target.value)
+                  if (column) update(initial(column))
+                }}>
                 {columns.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
               </select>
               <select className={select} aria-label={tr("Filter operator")} value={condition.op}
