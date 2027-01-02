@@ -49,9 +49,15 @@ it('uses a non-submitting button to select the field with an unavailable storage
       storages={[{ name: 'data', type: 'local', valid: true, writeable: false }]}
       storageAlert={null} rows={[]} columns={[]} detected={[]} saved={saved}
       repair={{}} onApply={vi.fn()} onClose={vi.fn()} />))
+    const settings = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Field settings'))!
+    expect(settings.getAttribute('aria-expanded')).toBe('false')
+    act(() => settings.click())
+    expect(document.body.textContent).toContain('Custom storage')
+    act(() => settings.click())
     const repair = document.querySelector<HTMLButtonElement>('[role=alert] button')!
     expect(repair.type).toBe('button')
     act(() => repair.click())
+    expect(settings.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector<HTMLSelectElement>('[aria-label="Preview field"]')!.value).toBe('mask')
   } finally {
     act(() => root.unmount())
