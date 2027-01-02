@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 // Text-file widget — like image/video/audio/link the cell value points to a
 // file in storage, but the file is read and its body rendered inline. Reuses
 // the Range-based chunked reader so large files load progressively (same
@@ -94,6 +95,7 @@ function TextFileBody({
   maxHeight: string
   detail: string
 }) {
+  const tr = useTr()
   // useInfiniteQuery keys on the resolved URL so the same widget rendered in
   // multiple rows for distinct files each get their own cache slot. Within a
   // single file, pages are immutable so we never refetch.
@@ -182,7 +184,7 @@ function TextFileBody({
     return (
       <Alert variant="destructive" className="py-2">
         <AlertCircle className="size-4" />
-        <AlertTitle className="text-xs">Failed to read text file</AlertTitle>
+        <AlertTitle className="text-xs">{tr("Failed to read text file")}</AlertTitle>
         <AlertDescription className="flex flex-col gap-2">
           <span className="font-mono text-[11px] break-all">{detail}</span>
           <span className="text-xs">{errorMessage}</span>
@@ -198,7 +200,7 @@ function TextFileBody({
             ) : (
               <RotateCw className="size-4" />
             )}
-            Retry
+            {tr("Retry")}
           </Button>
         </AlertDescription>
       </Alert>
@@ -206,7 +208,7 @@ function TextFileBody({
   }
 
   if (state.text.length === 0 && state.done) {
-    return <EmptyHint text="(empty file)" />
+    return <EmptyHint text={tr("(empty file)")} />
   }
 
   return (
@@ -216,10 +218,10 @@ function TextFileBody({
           {isPartial && (
             <span
               className="flex shrink-0 items-center gap-1 rounded bg-amber-500/15 px-1 py-0.5 font-medium text-amber-700 dark:text-amber-400"
-              title="Only part of the file has been loaded — click 'Load more' for the rest."
+              title={tr("Only part of the file has been loaded — click 'Load more' for the rest.")}
             >
               <AlertCircle className="size-3" />
-              Partial{progressPercent !== null ? ` · ${progressPercent}%` : ''}
+              {tr("Partial")}{progressPercent !== null ? ` · ${progressPercent}%` : ''}
             </span>
           )}
           <span className="truncate font-mono text-muted-foreground" title={detail}>
@@ -227,7 +229,7 @@ function TextFileBody({
           </span>
         </div>
         <span className="shrink-0 text-muted-foreground">
-          {lines.length} line{lines.length === 1 ? '' : 's'} ·{' '}
+          {tr('{0} line{1}', lines.length, lines.length === 1 ? '' : 's')} ·{' '}
           {formatBytes(state.bytesLoaded)}
           {state.totalBytes !== null && ` / ${formatBytes(state.totalBytes)}`}
         </span>
@@ -269,7 +271,7 @@ function TextFileBody({
             ) : (
               <Download className="size-3.5" />
             )}
-            Load more
+            {tr("Load more")}
           </Button>
         </div>
       )}

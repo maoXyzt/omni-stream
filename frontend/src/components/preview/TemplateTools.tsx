@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { TemplateGallery } from './TemplateGallery'
 import { DelayedPreview } from './ImageSetupDialog'
 import { DefaultRowCard } from './DefaultRowCard'
@@ -24,6 +25,7 @@ interface Props {
 }
 
 export function TemplateTools(props: Props) {
+  const tr = useTr()
   const [online, setOnline] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const [template, choose] = useState<ViewTemplate | null>(null)
@@ -33,10 +35,10 @@ export function TemplateTools(props: Props) {
     setBusy(true)
     setError('')
     try {
-      if (file.size > templateLimit) throw new Error('Template exceeds 32 KiB.')
+      if (file.size > templateLimit) throw new Error(tr("Template exceeds 32 KiB."))
       choose(parseTemplate(await file.text()))
     } catch (e) {
-      setError(e instanceof SyntaxError ? 'Invalid JSON file.' : String(e))
+      setError(e instanceof SyntaxError ? tr("Invalid JSON file.") : String(e))
     } finally {
       setBusy(false)
     }
@@ -69,14 +71,14 @@ export function TemplateTools(props: Props) {
           if (file) void load(file)
         }} />
         <Button size="xs" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
-          {busy ? <Loader2 className="animate-spin" /> : <Upload />}Import template
+          {busy ? <Loader2 className="animate-spin" /> : <Upload />}{tr("Import template")}
         </Button>
-        <Button size="xs" variant="ghost" disabled={!props.current} onClick={download}><Download />Export template</Button>
+        <Button size="xs" variant="ghost" disabled={!props.current} onClick={download}><Download />{tr("Export template")}</Button>
         <Button size="xs" variant="ghost" disabled={busy} onClick={() => { setError(''); setOnline(true) }}>
-          <Globe />Browse online templates (GitHub)
+          <Globe />{tr("Browse online templates (GitHub)")}
         </Button>
       </div>
-      <p className="text-muted-foreground">Export uses the view name above, layout and fields. Storage paths and rules stay out.</p>
+      <p className="text-muted-foreground">{tr("Export uses the view name above, layout and fields. Storage paths and rules stay out.")}</p>
     </>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
   </div>
@@ -86,6 +88,7 @@ function TemplateSetup({ current, pageFailure, template, columns, rows, storage,
   template: ViewTemplate
   cancel: () => void
 }) {
+  const tr = useTr()
   const [edits, setEdits] = useState(new Map<string, string>())
   const [targetEdit, setTarget] = useState<string>()
   const [rootEdit, setRoot] = useState<string>()
@@ -112,29 +115,29 @@ function TemplateSetup({ current, pageFailure, template, columns, rows, storage,
         change={value => setEdits(new Map(edits).set(field, value))} />
     </div>)}
     {!!template.images?.length && <div className="flex flex-wrap items-center gap-1">
-      <select className={selectStyle} aria-label="Image storage" value={target} onChange={e => setTarget(e.target.value)}>
-        {!storages?.some(s => s.valid && s.name === target) && <option disabled value={target}>{target} (unavailable)</option>}
+      <select className={selectStyle} aria-label={tr("Image storage")} value={target} onChange={e => setTarget(e.target.value)}>
+        {!storages?.some(s => s.valid && s.name === target) && <option disabled value={target}>{target} {tr("(unavailable)")}</option>}
         {storages?.filter(s => s.valid).map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
       </select>
-      <Input className="min-w-36 flex-1" aria-label="Image root" placeholder="Image root (optional)" value={root} onChange={e => setRoot(e.target.value)} />
+      <Input className="min-w-36 flex-1" aria-label={tr("Image root")} placeholder={tr("Image root (optional)")} value={root} onChange={e => setRoot(e.target.value)} />
       {view?.images?.overrides?.length ? <div className="w-full break-all">
-        Custom locations · {view.images.overrides.map(o => o.field).join(', ')}
-        <Button size="xs" variant="ghost" onClick={() => setInherit(false)}>Use shared settings</Button>
-      </div> : !inherit && <Button size="xs" variant="ghost" onClick={() => setInherit(true)}>Restore field locations</Button>}
+        {tr("Custom locations ·")} {view.images.overrides.map(o => o.field).join(', ')}
+        <Button size="xs" variant="ghost" onClick={() => setInherit(false)}>{tr("Use shared settings")}</Button>
+      </div> : !inherit && <Button size="xs" variant="ghost" onClick={() => setInherit(true)}>{tr("Restore field locations")}</Button>}
     </div>}
     {pageFailure ? <div role="alert" className="break-all text-destructive">{pageFailure.message}
-      <Button size="xs" variant="outline" onClick={pageFailure.retry}>Retry</Button></div>
-      : !ready ? <p>Waiting for the current page…</p> : !view ? <p>Choose a different column for each field.</p>
+      <Button size="xs" variant="outline" onClick={pageFailure.retry}>{tr("Retry")}</Button></div>
+      : !ready ? <p>{tr("Waiting for the current page…")}</p> : !view ? <p>{tr("Choose a different column for each field.")}</p>
       : locations?.problem ? <p role="alert">{locations.problem.reason}</p>
       : sample && <div className="space-y-1 rounded-md bg-muted/50 p-2">
-        <strong>Preview · first row on this page</strong>
+        <strong>{tr("Preview · first row on this page")}</strong>
         <div className="max-h-[40dvh] overflow-auto">
           {view.images ? <DelayedPreview key={JSON.stringify(view.images)}>{card}</DelayedPreview> : card}
         </div>
       </div>}
     <div className="flex justify-end gap-1">
-      <Button size="xs" variant="ghost" onClick={cancel}>Cancel</Button>
-      <Button size="xs" disabled={!!pageFailure || !ready || !view || !!locations?.problem} onClick={() => view && apply(view)}>Apply template</Button>
+      <Button size="xs" variant="ghost" onClick={cancel}>{tr("Cancel")}</Button>
+      <Button size="xs" disabled={!!pageFailure || !ready || !view || !!locations?.problem} onClick={() => view && apply(view)}>{tr("Apply template")}</Button>
     </div>
   </div>
 }
@@ -148,6 +151,7 @@ function ColumnPicker({ field, columns, value, change }: {
   value: string
   change: (value: string) => void
 }) {
+  const tr = useTr()
   const [search, setSearch] = useState('')
   const wide = columns.length > maxOptions
   const options: string[] = []
@@ -160,10 +164,10 @@ function ColumnPicker({ field, columns, value, change }: {
   if (wide && search && columns.includes(search) && !options.includes(search)) options.unshift(search)
   if (value && !options.includes(value)) options.unshift(value)
   return <div className="grid min-w-0 gap-1">
-    {wide && <Input type="search" aria-label={'Search columns for ' + field} placeholder="Search columns…"
+    {wide && <Input type="search" aria-label={tr("Search columns for") + ' ' + field} placeholder={tr("Search columns…")}
       value={search} onChange={e => setSearch(e.target.value)} />}
     <select className={selectStyle} aria-label={field} value={value} onChange={e => change(e.target.value)}>
-      <option value="">{options.length ? 'Choose field…' : 'No matches'}</option>
+      <option value="">{options.length ? tr("Choose field…") : tr("No matches")}</option>
       {options.map(c => <option key={c} value={c}>{c}</option>)}
     </select>
   </div>

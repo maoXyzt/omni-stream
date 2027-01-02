@@ -1,3 +1,4 @@
+import { translate } from '@/i18n'
 import { fieldValue, nestedPrefix } from './nested-fields'
 import { proxyUrl } from '@/api/storage'
 import { hasUriScheme, resolveStorageUri } from './resolve-uri'
@@ -101,8 +102,8 @@ export type ImageBase =
 export function imageBase(
   root: string, target: StorageDescriptor | undefined, fileKey: string, source?: string,
 ): ImageBase {
-  if (/[\uD800-\uDFFF]/u.test(root)) return { ok: false, reason: 'Invalid image root.' }
-  if (!target?.valid) return { ok: false, reason: 'Choose an available storage.' }
+  if (/[\uD800-\uDFFF]/u.test(root)) return { ok: false, reason: translate('Invalid image root.') }
+  if (!target?.valid) return { ok: false, reason: translate('Choose an available storage.') }
   const uri = hasUriScheme(root)
   const path = uri ? resolveStorageUri(root, target) : { ok: true as const, path: root }
   if (!path.ok) return path
@@ -142,14 +143,14 @@ export function imageLocations(setup: ImageSetup, storages: readonly StorageDesc
     if (!base.ok && !problem) problem = { field, reason: storage + ' · ' + base.reason }
   }
   function baseFor(field: string): ImageBase {
-    return bases.get(field) ?? { ok: false, reason: 'Unknown image field.' }
+    return bases.get(field) ?? { ok: false, reason: translate('Unknown image field.') }
   }
   return { baseFor, problem }
 }
 
 export function resolveImage(base: ImageBase, value: string): SrcResolution {
   if (!base.ok) return base
-  if (/[\uD800-\uDFFF]/u.test(value)) return { ok: false, reason: 'Invalid image path.' }
+  if (/[\uD800-\uDFFF]/u.test(value)) return { ok: false, reason: translate('Invalid image path.') }
   if (/^https?:\/\//i.test(value)) return { ok: true, url: value, rendered: value }
   const absolute = hasUriScheme(value) || value.startsWith('/')
   const path = absolute ? resolveStorageUri(value, base.target) : { ok: true as const, path: value }

@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useRef, useState } from 'react'
 import { Loader2, Pin } from 'lucide-react'
 import { toast } from 'sonner'
@@ -19,6 +20,7 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
   raw: string
   update: (value: string | null) => void
 }) {
+  const tr = useTr()
   const [exporting, setExporting] = useState(false)
   const axes = scalarAxes(rows, names)
   const options = gridOptions(raw, axes, images.fields)
@@ -53,50 +55,50 @@ export function ExperimentGrid({ rows, names, start, images, raw, update }: {
     <Button className="ml-auto self-end" size="sm" variant="outline" disabled={exporting || !items.length} onClick={async () => {
       setExporting(true)
       try { if (grid.current) await gridPng(grid.current) }
-      catch (e) { toast.error(e instanceof Error ? e.message : 'Cannot export grid') }
+      catch (e) { toast.error(e instanceof Error ? e.message : tr("Cannot export grid")) }
       finally { setExporting(false) }
-    }}>{exporting && <Loader2 className="animate-spin" />}Export PNG</Button>
+    }}>{exporting && <Loader2 className="animate-spin" />}{tr("Export PNG")}</Button>
   )
   return <Dialog open onOpenChange={open => { if (!open) update(null) }}>
     <DialogContent className="flex h-dvh max-h-dvh max-w-full flex-col gap-2 max-sm:rounded-none max-sm:p-3 sm:h-[92dvh] sm:max-w-[95vw]" onEscapeKeyDown={e => {
       if (pair) { e.preventDefault(); setPair(undefined) }
     }}>
       <div className="flex h-7 shrink-0 items-center gap-2 pr-10 pointer-coarse:h-11">
-        <DialogTitle className="shrink-0">Experiment grid</DialogTitle>
+        <DialogTitle className="shrink-0">{tr("Experiment grid")}</DialogTitle>
         {reference && !pair && <Button size="xs" variant="secondary" className="min-w-0 max-w-52 shrink"
-          aria-label={'Clear reference ' + reference.field} title={reference.field} onClick={() => setReference(undefined)}>
+          aria-label={tr("Clear reference") + ' ' + reference.field} title={reference.field} onClick={() => setReference(undefined)}>
           <span className="truncate">A · {reference.field}</span> ×
         </Button>}
       </div>
       <DialogDescription className={pair ? "sr-only" : "text-xs"}>
-        {rows.length} rows on page · First image per field. Pick two to compare.
+        {rows.length} {tr("rows on page · First image per field. Pick two to compare.")}
       </DialogDescription>
       {pair ? <>
-        <Button className="self-start" variant="outline" size="sm" onClick={() => setPair(undefined)}>Back to grid</Button>
+        <Button className="self-start" variant="outline" size="sm" onClick={() => setPair(undefined)}>{tr("Back to grid")}</Button>
         <ImageCompare ready items={items} first={pair.first} comparison={pair.comparison} initialView={fit}
           saveView={() => {}} immersive={false}
           fileSource={item => resolveImage(images.baseFor((item as Cell).source), item.path)}
           change={(first, comparison) => setPair(comparison ? { first, comparison } : undefined)} />
       </> : <>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {select('Rows', 'row', 'Record number')}
-          {select('Columns', 'column', 'Image fields')}
-          {options.column && select('Image', 'image')}
-          {select('Group by', 'group', 'All records')}
+          {select(tr("Rows"), 'row', tr("Record number"))}
+          {select(tr("Columns"), 'column', tr("Image fields"))}
+          {options.column && select(tr("Image"), 'image')}
+          {select(tr("Group by"), 'group', tr("All records"))}
           {!options.column && exportButton}
         </div>
         <div className="flex flex-wrap items-center gap-1 text-xs empty:hidden">
           {options.group && <>
-            <Button size="xs" variant="outline" disabled={!page} onClick={() => change({ page: page - 1 })}>Previous</Button>
+            <Button size="xs" variant="outline" disabled={!page} onClick={() => change({ page: page - 1 })}>{tr("Previous")}</Button>
             <span className="max-w-48 truncate" title={labels[page]}>{page + 1}/{labels.length} · {labels[page]}</span>
-            <Button size="xs" variant="outline" disabled={page + 1 >= labels.length} onClick={() => change({ page: page + 1 })}>Next</Button>
+            <Button size="xs" variant="outline" disabled={page + 1 >= labels.length} onClick={() => change({ page: page + 1 })}>{tr("Next")}</Button>
           </>}
           {options.column && exportButton}
         </div>
         <div className="min-h-40 overflow-auto rounded-lg border">
           <table ref={grid} className="w-full border-separate border-spacing-0 text-xs">
             <thead className="sticky top-0 z-20 bg-muted"><tr>
-              <th title={options.row || 'Record'} className="h-9 max-w-[20vw] truncate px-2 sm:max-w-40">{options.row || 'Record'}</th>
+              <th title={options.row || tr("Record")} className="h-9 max-w-[20vw] truncate px-2 sm:max-w-40">{options.row || tr("Record")}</th>
               {columns.map(x => <th key={x} title={x} className="h-9 w-[36vw] min-w-[36vw] max-w-[36vw] truncate px-2 sm:w-auto sm:min-w-40 sm:max-w-64">{x}</th>)}
             </tr></thead>
             <tbody>{lines.map(y => <tr key={y} className={y === pin ? 'sticky top-9 z-10 bg-muted' : 'bg-popover'}>

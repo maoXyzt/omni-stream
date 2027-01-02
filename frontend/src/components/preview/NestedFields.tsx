@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { nestedPrefix } from '@/lib/nested-fields'
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function NestedFields({ names, selected, toggle, search, limit = Infinity }: Props) {
+  const tr = useTr()
   const matches = names.filter(n => n.startsWith(nestedPrefix) && n.toLowerCase().includes(search.trim().toLowerCase()))
   if (!matches.length) return null
   function tree(items: string[], depth: number) {
@@ -36,7 +38,7 @@ export function NestedFields({ names, selected, toggle, search, limit = Infinity
     })
   }
   return <div className="max-h-48 overflow-auto border-t py-1">
-    <p className="mb-1 text-xs text-muted-foreground">Nested fields · [] expands arrays</p>
+    <p className="mb-1 text-xs text-muted-foreground">{tr("Nested fields · [] expands arrays")}</p>
     {tree(matches, 0)}
   </div>
 }

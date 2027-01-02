@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { setLanguage } from '@/i18n'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -23,6 +24,13 @@ it.each(['Apply', 'Cancel'])('previews fields without changing the link before %
       layout.value = 'grid'
       layout.dispatchEvent(new Event('change', { bubbles: true }))
     })
+    await act(() => setLanguage('zh-CN'))
+    expect(dialog.textContent).toContain('显示字段')
+    expect(layout.value).toBe('grid')
+    expect(layout.selectedOptions[0].text).toBe('网格')
+    expect(dialog.querySelector('[aria-label="将 score 固定到顶部"]')).toBeTruthy()
+    expect(change).not.toHaveBeenCalled()
+    await act(() => setLanguage('en'))
     const draft = { ...defaultView, layout: 'grid', pins: ['score'], fields: ['caption'] }
     expect(preview).toHaveBeenLastCalledWith(draft)
     expect(change).not.toHaveBeenCalled()
@@ -32,6 +40,7 @@ it.each(['Apply', 'Cancel'])('previews fields without changing the link before %
     else expect(change).not.toHaveBeenCalled()
   } finally {
     act(() => root.unmount())
+    setLanguage("en")
     vi.unstubAllGlobals()
   }
 })
@@ -63,6 +72,7 @@ it('profiles loaded values and applies nested fields only on confirmation', asyn
     expect(change).toHaveBeenCalledWith(expect.objectContaining({ fields: ['a', '↳ meta.id'] }))
   } finally {
     act(() => root.unmount())
+    setLanguage("en")
     vi.unstubAllGlobals()
   }
 })
@@ -89,6 +99,7 @@ it('distinguishes loading, failure with retry, and empty schema without closing 
     expect(dialog.textContent).toContain('No records to inspect')
   } finally {
     act(() => root.unmount())
+    setLanguage("en")
     vi.unstubAllGlobals()
   }
 })

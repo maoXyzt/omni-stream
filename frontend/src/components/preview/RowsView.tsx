@@ -1,3 +1,4 @@
+import { translate, useTr } from '@/i18n'
 import { BlindTest } from './BlindTest'
 import { ExperimentGrid } from './ExperimentGrid'
 import { QuickFilter } from './QuickFilter'
@@ -59,6 +60,7 @@ export function RowsView(props: RowsViewProps) {
 function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   loading: ReturnType<typeof useCardImages>
 }) {
+  const tr = useTr()
   const { rules, decodeError, setRules } = useRowsViewConfig()
 
   // Resolve the full StorageDescriptor for the active storage so that image /
@@ -86,7 +88,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         message:
           storagesError instanceof Error
             ? storagesError.message
-            : 'failed to load storage list',
+            : tr("failed to load storage list"),
         retry: () => void refetchStorages(),
         retrying: storagesIsFetching,
       }
@@ -95,7 +97,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       status: 'ready' as const,
       descriptors: storagesData?.storages ?? [],
     }
-  }, [
+  }, [tr,
     storagesData,
     storagesError,
     storagesIsError,
@@ -347,12 +349,12 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const storageAlert = storagesIsError ? (
     <Alert variant="destructive">
       <AlertCircle />
-      <AlertTitle>{storagesData ? 'Storage list refresh failed' : 'Could not load storage list'}</AlertTitle>
+      <AlertTitle>{storagesData ? tr("Storage list refresh failed") : tr("Could not load storage list")}</AlertTitle>
       <AlertDescription className="flex flex-wrap items-center gap-3">
         <span>
           {storagesError instanceof Error
             ? storagesError.message
-            : storagesData ? 'Using the last known storage list.' : 'Retry to configure images.'}
+            : storagesData ? tr("Using the last known storage list.") : tr("Retry to configure images.")}
         </span>
         <Button
           variant="outline"
@@ -365,7 +367,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
           ) : (
             <RotateCw />
           )}
-          {storagesIsFetching ? 'Retrying' : 'Retry'}
+          {storagesIsFetching ? tr("Retrying") : tr("Retry")}
         </Button>
       </AlertDescription>
     </Alert>
@@ -432,7 +434,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   useEffect(() => {
     if (!pageSettled) return
     if (rowNumber && !activeRow && (knownTotal === 0 || (page && !page.hasMore))) {
-      toast.info('Row ' + rowNumber + ' is unavailable. Showing the nearest page.')
+      toast.info(translate("Row") + ' ' + rowNumber + ' ' + translate("is unavailable. Showing the nearest page."))
       const total = page?.totalRows ?? knownTotal
       setPageIndex(total ? Math.floor((total - 1) / ROWS_PAGE) : 0)
       return
@@ -449,10 +451,10 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         : Math.max(0, Math.ceil(knownTotal / ROWS_PAGE) - 1)
     if (pageIndex === lastPageIndex) return
     if (knownTotal === 0) {
-      toast.info(`Page ${pageIndex + 1} doesn't exist — file is empty.`)
+      toast.info(translate("Page {0} doesn't exist — file is empty.", pageIndex + 1))
     } else {
       toast.info(
-        `Page ${pageIndex + 1} doesn't exist — showing last page (${lastPageIndex + 1}).`,
+        translate("Page {0} doesn't exist — showing last page ({1}).", pageIndex + 1, lastPageIndex + 1),
       )
     }
     setPageIndex(lastPageIndex)
@@ -471,10 +473,9 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
           {diagnostics?.skippedLines && diagnostics.skippedLines > 0 && (
             <span
               className="rounded-md border border-dashed border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-300"
-              title="Lines that didn't parse as a JSON object — most often empty or malformed entries"
+              title={tr("Lines that didn't parse as a JSON object — most often empty or malformed entries")}
             >
-              {diagnostics.skippedLines.toLocaleString()} line
-              {diagnostics.skippedLines === 1 ? '' : 's'} skipped
+              {tr('{0} line{1} skipped', diagnostics.skippedLines.toLocaleString(), diagnostics.skippedLines === 1 ? '' : 's')}
             </span>
           )}
           {!sampling && source.totalRows !== 0 && (pageCount !== 1 || hasMore || pageIndex > 0) && (
@@ -490,18 +491,18 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             />
           )}
           {sampling && sample && <div className="flex flex-wrap items-center gap-1 text-xs">
-            <Button size="xs" variant="ghost" title="Edit sample" onClick={() => setNavigation('sample')}>
-              Sample {cursor + 1} / {sequence.length} · #{rowNumber}
-              <span className="hidden sm:inline">· {sample.method === 'random' ? 'Seed' : 'Stride'} {sample.value}</span>
+            <Button size="xs" variant="ghost" title={tr("Edit sample")} onClick={() => setNavigation('sample')}>
+              {tr("Sample")} {cursor + 1} / {sequence.length} · #{rowNumber}
+              <span className="hidden sm:inline">· {sample.method === 'random' ? tr("Seed") : tr("Stride")} {sample.value}</span>
             </Button>
-            <Button size="icon-xs" variant="outline" aria-label="Previous sample" title="Previous sample" disabled={!pageSettled || cursor === 0} onClick={() => visit(sequence[cursor - 1], sample)}><ChevronLeft /></Button>
-            <Button size="icon-xs" variant="outline" aria-label="Next sample" title="Next sample" disabled={!pageSettled || cursor + 1 === sequence.length} onClick={() => visit(sequence[cursor + 1], sample)}><ChevronRight /></Button>
-            <Button size="xs" variant="ghost" onClick={() => visit(sequence[cursor])} aria-label="End sample">End<span className="hidden sm:inline"> sample</span></Button>
+            <Button size="icon-xs" variant="outline" aria-label={tr("Previous sample")} title={tr("Previous sample")} disabled={!pageSettled || cursor === 0} onClick={() => visit(sequence[cursor - 1], sample)}><ChevronLeft /></Button>
+            <Button size="icon-xs" variant="outline" aria-label={tr("Next sample")} title={tr("Next sample")} disabled={!pageSettled || cursor + 1 === sequence.length} onClick={() => visit(sequence[cursor + 1], sample)}><ChevronRight /></Button>
+            <Button size="xs" variant="ghost" onClick={() => visit(sequence[cursor])} aria-label={tr("End sample")}>{tr("End")}<span className="hidden sm:inline"> {tr("sample")}</span></Button>
           </div>}
-          <Button size="sm" variant="ghost" className="hidden sm:inline-flex max-xl:px-1" title="Go to row (G)" disabled={!pageSettled || !rows.length}
-            onClick={() => setNavigation('jump')}>Go to <kbd className="hidden text-xs text-muted-foreground lg:inline">G</kbd></Button>
-          {!sampling && <Button size="sm" variant="ghost" className="hidden sm:inline-flex max-xl:px-1" title="Sample records and check images" disabled={!pageSettled || !rows.length}
-            onClick={() => setNavigation('sample')}><Shuffle />Sample</Button>}
+          <Button size="sm" variant="ghost" className="hidden sm:inline-flex max-xl:px-1" title={tr("Go to row (G)")} disabled={!pageSettled || !rows.length}
+            onClick={() => setNavigation('jump')}>{tr("Go to")} <kbd className="hidden text-xs text-muted-foreground lg:inline">G</kbd></Button>
+          {!sampling && <Button size="sm" variant="ghost" className="hidden sm:inline-flex max-xl:px-1" title={tr("Sample records and check images")} disabled={!pageSettled || !rows.length}
+            onClick={() => setNavigation('sample')}><Shuffle />{tr("Sample")}</Button>}
           {pageSettled && rows.length > 0 && !viewing && <CardShortcuts start={pageStart} length={rows.length} more={hasMore}
             current={activeRow ? rowNumber : null} sequence={sampling ? sequence : undefined}
             visit={n => visit(n, sampling && sample ? sample : undefined)} />}
@@ -511,19 +512,19 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             rows={pageSettled ? rows : null} preview={setDraft} nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
             onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
           {setup && !pageSettled && source.kind === 'parquet' && (
-            <Button size="sm" variant="ghost" onClick={() => setSetup(null)}>Cancel image setup</Button>
+            <Button size="sm" variant="ghost" onClick={() => setSetup(null)}>{tr("Cancel image setup")}</Button>
           )}
           <Button variant="ghost" size="sm" onClick={() => setSetup({})}
             className={cn('max-sm:px-1', savedImages && 'border-primary/50 text-primary')}
-            title={savedImages ? imageSummary(savedImages) : 'Set up image fields'}>
-            <Images /><span className="max-[360px]:sr-only">Images</span>
+            title={savedImages ? imageSummary(savedImages) : tr("Set up image fields")}>
+            <Images /><span className="max-[360px]:sr-only">{tr("Images")}</span>
             {savedImages ? <span>{savedImages.fields.length}</span> : detected.length > 0 && (
-              <span className="hidden text-xs text-muted-foreground sm:inline">{detected.length} detected</span>
+              <span className="hidden text-xs text-muted-foreground sm:inline">{detected.length} {tr("detected")}</span>
             )}
           </Button>
           {images && <Button className="hidden xl:inline-flex" variant="ghost" size="sm"
             disabled={!pageSettled || !rows.length} onClick={() => updateGrid('[]')}>
-            <Grid2X2 />Experiment grid
+            <Grid2X2 />{tr("Experiment grid")}
           </Button>}
           <span className="mx-1 hidden h-4 border-l sm:block" />
           <ViewPresets pageFailure={errorMessage ? { message: errorMessage, retry } : undefined}
@@ -531,7 +532,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             columns={[...fieldNames, ...nested]} pageReady={pageSettled} storages={storagesData?.storages} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="max-sm:px-1" aria-label="More card tools" title="More card tools">
+              <Button variant="ghost" size="sm" className="max-sm:px-1" aria-label={tr("More card tools")} title={tr("More card tools")}>
                 <Ellipsis />
                 {rules.length > 0 && <span className="text-xs text-primary">{rules.length}<span className="hidden sm:inline"> {rules.length === 1 ? 'rule' : 'rules'}</span></span>}
               </Button>
@@ -546,14 +547,14 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
               else setNavigation(tool)
             }}>
               <DropdownMenuItem className="sm:hidden" disabled={!pageSettled || !rows.length}
-                onSelect={() => { pendingTool.current = 'jump' }}>Go to row</DropdownMenuItem>
+                onSelect={() => { pendingTool.current = 'jump' }}>{tr("Go to row")}</DropdownMenuItem>
               {!sampling && <DropdownMenuItem className="sm:hidden" disabled={!pageSettled || !rows.length}
-                onSelect={() => { pendingTool.current = 'sample' }}><Shuffle />Sample</DropdownMenuItem>}
-              <DropdownMenuItem onSelect={() => { pendingTool.current = 'rules' }}><Settings2 />Advanced rules</DropdownMenuItem>
+                onSelect={() => { pendingTool.current = 'sample' }}><Shuffle />{tr("Sample")}</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => { pendingTool.current = 'rules' }}><Settings2 />{tr("Advanced rules")}</DropdownMenuItem>
               {images && <DropdownMenuItem disabled={!pageSettled || !rows.length}
-                onSelect={() => { pendingTool.current = 'matrix' }}><Images />Experiment grid</DropdownMenuItem>}
+                onSelect={() => { pendingTool.current = 'matrix' }}><Images />{tr("Experiment grid")}</DropdownMenuItem>}
               {images && <DropdownMenuItem disabled={!pageSettled || !rows.length}
-                onSelect={() => { pendingTool.current = 'health' }}><Images />Check images</DropdownMenuItem>}
+                onSelect={() => { pendingTool.current = 'health' }}><Images />{tr("Check images")}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -568,17 +569,17 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       {rawImages !== null && (!savedImages || locations?.problem) && (
         <Alert variant="destructive">
           <AlertCircle />
-          <AlertTitle>{savedImages ? 'Check image settings' : 'Invalid image settings in this link'}</AlertTitle>
+          <AlertTitle>{savedImages ? tr("Check image settings") : tr("Invalid image settings in this link")}</AlertTitle>
           <AlertDescription>
             {locations?.problem && <span className="break-all">{locations.problem.field} · {locations.problem.reason}</span>}
-            <Button size="sm" variant="outline" onClick={() => setSetup({ field: locations?.problem?.field })}>Configure image root</Button>
+            <Button size="sm" variant="outline" onClick={() => setSetup({ field: locations?.problem?.field })}>{tr("Configure image root")}</Button>
           </AlertDescription>
         </Alert>
       )}
       {decodeError && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertTitle>Couldn't read rules from URL</AlertTitle>
+          <AlertTitle>{tr("Couldn't read rules from URL")}</AlertTitle>
           <AlertDescription>{decodeError}</AlertDescription>
         </Alert>
       )}
@@ -599,7 +600,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             <RowSkeletons count={3} ruleCount={rules.length || 1} />
           ) : totalRows === 0 && !errorMessage ? (
             <div className="rounded-md border border-dashed bg-muted/30 p-8 text-center text-sm text-muted-foreground">
-              Empty file
+              {tr("Empty file")}
             </div>
           ) : (
             <div className={cn('grid min-w-0 items-start gap-2', displayed.layout === 'grid' ? {
@@ -629,7 +630,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
           {errorMessage && (
             <Alert variant="destructive">
               <AlertCircle className="size-4" />
-              <AlertTitle>Failed to load rows</AlertTitle>
+              <AlertTitle>{tr("Failed to load rows")}</AlertTitle>
               <AlertDescription className="flex flex-col gap-3">
                 <span>{errorMessage}</span>
                 <Button
@@ -644,7 +645,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
                   ) : (
                     <RotateCw className="size-4" />
                   )}
-                  Retry
+                  {tr("Retry")}
                 </Button>
               </AlertDescription>
             </Alert>
@@ -662,12 +663,12 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         retry={waitingForStorage && storagesIsError ? () => void refetchStorages() : retry} />}
       {!blind && viewing && rowNumber && (
         <DatasetViewer startBlind={() => changeTest(crypto.getRandomValues(new Uint32Array(1))[0] || 1)} number={rowNumber} total={totalRows} row={waitingForStorage ? undefined : projection ? fullRecord.data : activeRow} focus={focus}
-          images={images ?? { fields: [], onRepair: repair, baseFor: () => ({ ok: false, reason: 'No image setup' }) }}
+          images={images ?? { fields: [], onRepair: repair, baseFor: () => ({ ok: false, reason: tr("No image setup") }) }}
           navigationOpen={navigatorOpen} navigate={() => setNavigation('jump')}
           sample={sampling ? { sequence, cursor } : undefined}
           nextRow={activeRow && nextNumber ? rows[nextNumber - pageStart] : undefined}
           preferred={position} comparison={comparison} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
-          error={waitingForStorage && storagesIsError ? 'Unable to load image storages' : projection && fullRecord.error ? describeError(fullRecord.error) : errorMessage}
+          error={waitingForStorage && storagesIsError ? tr("Unable to load image storages") : projection && fullRecord.error ? describeError(fullRecord.error) : errorMessage}
           retry={waitingForStorage && storagesIsError ? () => void refetchStorages() : projection && fullRecord.error ? () => void fullRecord.refetch() : retry} go={showImage} close={closeViewer} />
       )}
       {navigatorOpen && pageSettled && !!rows.length && <RowNavigator initial={navigation ?? undefined}
@@ -719,6 +720,7 @@ interface MatchingPresetsProps {
 }
 
 function MatchingPresets({ columns, onApplyPreset }: MatchingPresetsProps) {
+  const tr = useTr()
   // Limit suggestions so saved presets do not crowd out the records.
   const presets = useRowsPresets()
   const fittingPresets = useMemo(() => {
@@ -732,7 +734,7 @@ function MatchingPresets({ columns, onApplyPreset }: MatchingPresetsProps) {
   if (!fittingPresets.length) return null
   return (
     <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-      Compatible rule presets
+      {tr("Compatible rule presets")}
       {fittingPresets.map(({ preset }) => (
         <Button key={preset.id} size="sm" variant="outline" className="max-w-full"
           onClick={() => onApplyPreset(preset.rules)}>
@@ -775,27 +777,28 @@ function formatRowRange(
   rowsInPage: number,
   totalRows: number | null,
 ): string {
-  if (totalRows === 0) return 'Empty file'
+  if (totalRows === 0) return translate("Empty file")
   const firstRow = pageIndex * pageSize + 1
   const lastRow = pageIndex * pageSize + rowsInPage
   if (lastRow < firstRow) {
     // Page index past the actual data (over-shoot via the jump input).
     return totalRows !== null
-      ? `Past end (${totalRows.toLocaleString()} rows total)`
+      ? translate("Past end ({0} rows total)", totalRows.toLocaleString())
       : '—'
   }
   if (totalRows === null) {
-    return `Rows ${firstRow.toLocaleString()}–${lastRow.toLocaleString()}, still streaming…`
+    return translate("Rows {0}–{1}, still streaming…", firstRow.toLocaleString(), lastRow.toLocaleString())
   }
-  return `Rows ${firstRow.toLocaleString()}–${lastRow.toLocaleString()} of ${totalRows.toLocaleString()}`
+  return translate("Rows {0}–{1} of {2}", firstRow.toLocaleString(), lastRow.toLocaleString(), totalRows.toLocaleString())
 }
 
 export function ImageRetryBanner({ count, retryAll }: { count: number; retryAll: () => void }) {
+  const tr = useTr()
   if (!count) return null
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <span role="status">{count} {count === 1 ? 'image' : 'images'} failed to load</span>
-      <Button size="xs" variant="outline" onClick={retryAll}><RotateCw /> Retry failed</Button>
+      <span role="status">{count} {count === 1 ? 'image' : 'images'} {tr("failed to load")}</span>
+      <Button size="xs" variant="outline" onClick={retryAll}><RotateCw /> {tr("Retry failed")}</Button>
     </div>
   )
 }

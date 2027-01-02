@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Copy, ImageOff, RotateCw, Settings2, ZoomIn } from 'lucide-react'
 import { toast } from 'sonner'
@@ -22,6 +23,7 @@ interface Props {
 type Status = { failed: true; thumbnail: boolean; src: string; timedOut: boolean } | { failed: false; dimensions?: string }
 
 export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen }: Props) {
+  const tr = useTr()
   const context = useContext(CardImageContext)
   const [status, setStatus] = useState<Status | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -137,25 +139,25 @@ export function RowImage({ image, storage, dimensions, framed, onRepair, onOpen 
         framed && 'min-h-[var(--tile-height,var(--media-height))] w-full')}>
         <span className="flex max-w-full items-center gap-1 text-muted-foreground" title={rendered}>
           <ImageOff className="size-3 shrink-0" />
-          <span className="sr-only">{status.thumbnail ? 'Thumbnail unavailable' : 'Image unavailable'}</span>
+          <span className="sr-only">{status.thumbnail ? tr("Thumbnail unavailable") : tr("Image unavailable")}</span>
           <span className="truncate font-mono">{basenameOf(rendered)}</span>
         </span>
         <ImageDiagnostic src={status.src} timedOut={status.timedOut} />
         <div className="flex max-w-full flex-wrap justify-center">
-          <Button size="icon-xs" variant="ghost" title="Retry image" aria-label="Retry image" onClick={retry}><RotateCw /></Button>
-          <Button size="icon-xs" variant="ghost" title="Copy image path" aria-label="Copy image path" onClick={async () => {
-            if (await copyText(rendered)) toast.success('Image path copied')
-            else toast.error('Clipboard unavailable. Copy the path from Raw JSON.')
+          <Button size="icon-xs" variant="ghost" title={tr("Retry image")} aria-label={tr("Retry image")} onClick={retry}><RotateCw /></Button>
+          <Button size="icon-xs" variant="ghost" title={tr("Copy image path")} aria-label={tr("Copy image path")} onClick={async () => {
+            if (await copyText(rendered)) toast.success(tr("Image path copied"))
+            else toast.error(tr("Clipboard unavailable. Copy the path from Raw JSON."))
           }}><Copy /></Button>
-          {onRepair && <Button size="icon-xs" variant="ghost" title="Configure image root" aria-label="Configure image root" onClick={onRepair}><Settings2 /></Button>}
-          {status.thumbnail && <Button size="icon-xs" variant="ghost" title="Open original" aria-label="Open original" onClick={onOpen}><ZoomIn /></Button>}
+          {onRepair && <Button size="icon-xs" variant="ghost" title={tr("Configure image root")} aria-label={tr("Configure image root")} onClick={onRepair}><Settings2 /></Button>}
+          {status.thumbnail && <Button size="icon-xs" variant="ghost" title={tr("Open original")} aria-label={tr("Open original")} onClick={onOpen}><ZoomIn /></Button>}
         </div>
       </div>
     )
   }
   return (
     <MediaFrame fitContent={!framed} overlayHeader path={rendered} rightSlot={status?.dimensions ?? dimensions}>
-      <button type="button" onClick={onOpen} aria-label="Open image at full size"
+      <button type="button" onClick={onOpen} aria-label={tr("Open image at full size")}
         className={cn('relative block focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', height,
           !status && 'animate-pulse bg-muted motion-reduce:animate-none')}>
         <img ref={ref} alt={rendered} loading="lazy" decoding="async"

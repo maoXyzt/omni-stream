@@ -1,3 +1,4 @@
+import { useTr, translate } from '@/i18n'
 import { useRef } from 'react'
 import { Ellipsis } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,11 +18,12 @@ interface Props {
 }
 
 async function copy(text: string) {
-  if (await copyText(text)) toast.success('Copied')
-  else toast.error('Clipboard unavailable')
+  if (await copyText(text)) toast.success(translate("Copied"))
+  else toast.error(translate("Clipboard unavailable"))
 }
 
 export function FieldActions({ name, value, keys, pins, change, image }: Props) {
+  const tr = useTr()
   const imageCandidate = Array.isArray(value) ? value.slice(0, 24).some(cellValueToPath) : !!cellValueToPath(value)
   const openImage = useRef(false)
   function copyValue() {
@@ -29,14 +31,14 @@ export function FieldActions({ name, value, keys, pins, change, image }: Props) 
       void copy(fieldCopyText(value))
     } catch (error) {
       toast.error(error instanceof FieldCopyLimitError
-        ? 'Cannot copy more than 1 MiB of binary data. Download the file instead.'
-        : 'Unable to copy this value.')
+        ? tr("Cannot copy more than 1 MiB of binary data. Download the file instead.")
+        : tr("Unable to copy this value."))
     }
   }
   const pinned = pins.includes(name)
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger type="button" aria-label={'Actions for ' + name}
+      <DropdownMenuTrigger type="button" aria-label={tr("Actions for") + ' ' + name}
         className="shrink-0 rounded px-1 hover:bg-muted focus-visible:text-primary pointer-fine:opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:min-h-8">
         <Ellipsis className="size-3.5" />
       </DropdownMenuTrigger>
@@ -46,15 +48,15 @@ export function FieldActions({ name, value, keys, pins, change, image }: Props) 
         event.preventDefault()
         image?.(name)
       }}>
-        <DropdownMenuItem disabled={value === undefined} onSelect={copyValue}>Copy value</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void copy(name)}>Copy field path</DropdownMenuItem>
+        <DropdownMenuItem disabled={value === undefined} onSelect={copyValue}>{tr("Copy value")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void copy(name)}>{tr("Copy field path")}</DropdownMenuItem>
         <DropdownMenuItem disabled={!pinned && pins.length >= MAX_PINNED_FIELDS}
           onSelect={() => change({ pins: togglePinnedField(pins, name) })}>
-          {pinned ? 'Unpin from header' : 'Pin to header'}
+          {pinned ? tr("Unpin from header") : tr("Pin to header")}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={keys.length <= 1}
-          onSelect={() => change({ fields: keys.filter(key => key !== name) })}>Hide field</DropdownMenuItem>
-        {image && imageCandidate && name && <DropdownMenuItem onSelect={() => { openImage.current = true }}>Use as image field</DropdownMenuItem>}
+          onSelect={() => change({ fields: keys.filter(key => key !== name) })}>{tr("Hide field")}</DropdownMenuItem>
+        {image && imageCandidate && name && <DropdownMenuItem onSelect={() => { openImage.current = true }}>{tr("Use as image field")}</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
   )

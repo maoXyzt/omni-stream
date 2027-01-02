@@ -1,3 +1,4 @@
+import { uiLabel, translate, useTr } from '@/i18n'
 import { TemplateTools } from './TemplateTools'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookMarked, FolderCheck, Trash2 } from 'lucide-react'
@@ -26,15 +27,16 @@ interface Props {
 function summary(view: Snapshot) {
   const { layout, size, images, fields, rules } = view
   return [
-    layout[0].toUpperCase() + layout.slice(1) + ' ' + size.toUpperCase(),
-    fields ? fields.length ? fields.join(', ') : 'No selected fields' : 'Auto fields',
-    view.pins?.length ? 'Pinned: ' + view.pins.join(', ') : undefined,
+    translate(layout)[0].toUpperCase() + translate(layout).slice(1) + ' ' + size.toUpperCase(),
+    fields ? fields.length ? fields.join(', ') : translate("No selected fields") : translate("Auto fields"),
+    view.pins?.length ? translate("Pinned:") + " " + view.pins.join(', ') : undefined,
     images && imageSummary(images),
-    rules.length > 0 && rules.length + (rules.length === 1 ? ' rule' : ' rules'),
+    rules.length > 0 && translate('{0} rule{1}', rules.length, rules.length === 1 ? '' : 's'),
   ].filter(Boolean).join(' · ')
 }
 
 export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file, columns, pageReady, storages }: Props) {
+  const tr = useTr()
   // A failed initial request has no roster. A failed refresh can still use cached data.
   const ready = pageReady && storages !== undefined
   const [params, setParams] = useSearchParams()
@@ -63,11 +65,11 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
     const { recommended, missing, unavailable } = matchView(view.snapshot, columns,
       storages.filter(s => s.valid).map(s => s.name))
     const invalid = images && imageLocations(images, storages, file, storage).problem
-    const problem = missing.length ? 'Missing fields: ' + missing.join(', ') :
-      unavailable ? 'Unavailable storage: ' + unavailable :
+    const problem = missing.length ? tr("Missing fields:") + ' ' + missing.join(', ') :
+      unavailable ? tr("Unavailable storage:") + ' ' + unavailable :
       invalid ? invalid.field + ' · ' + invalid.reason : ''
     return { view, problem, recommended: recommended && !problem, auto }
-  }).sort((a, b) => Number(b.recommended) - Number(a.recommended)), [views, columns, storages, file, storage, folder, ready])
+  }).sort((a, b) => Number(b.recommended) - Number(a.recommended)), [tr, views, columns, storages, file, storage, folder, ready])
   const assigned = matches.find(m => m.auto)
   const count = matches.filter(m => m.recommended).length
   const phase = useRef<'opening' | 'editing' | 'applying'>('opening')
@@ -85,7 +87,7 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
     const next = new URLSearchParams({ layout: 'list' })
     setParams(auto ? applyView(next, auto.snapshot) : next, { replace: true })
     if (auto) setApplied(auto.name)
-    if (auto) toast.success('Applied folder view “' + auto.name + '”')
+    if (auto) toast.success(translate("Applied folder view “") + auto.name + '”')
   }, [params, ready, assigned, setParams])
 
   const trimmed = name.trim()
@@ -97,7 +99,7 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
       setApplied(trimmed)
       setName('')
       setDeleting(null)
-      toast.success('Saved view “' + trimmed + '”')
+      toast.success(tr("Saved view “") + trimmed + '”')
     }
   }
 
@@ -110,51 +112,51 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
   return (
     <Dialog open={open} onOpenChange={value => { setOpen(value); setDeleting(null); setName('') }}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" aria-label={active ? 'Views: ' + active.name + (modified ? ' (modified)' : '') : 'Views'} title="Save or apply a card view">
-          <BookMarked /> <span className="hidden max-w-32 truncate sm:inline">{active?.name ?? 'Views'}</span>
-          {modified && <span className="text-primary" aria-label="Modified" title="Modified">•</span>}
-          {count > 0 && <span className="hidden text-xs text-primary sm:inline" aria-label={count + ' recommended'}>{count}</span>}
+        <Button variant="outline" size="sm" aria-label={active ? tr("Views:") + ' ' + active.name + (modified ? tr(' (modified)') : '') : tr("Views")} title={tr("Save or apply a card view")}>
+          <BookMarked /> <span className="hidden max-w-32 truncate sm:inline">{active?.name ?? tr("Views")}</span>
+          {modified && <span className="text-primary" aria-label={tr("Modified")} title={tr("Modified")}>•</span>}
+          {count > 0 && <span className="hidden text-xs text-primary sm:inline" aria-label={tr('{0} recommended', count)}>{count}</span>}
         </Button>
       </DialogTrigger>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-3 overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Card views</DialogTitle>
-          <DialogDescription>Views are saved in this browser. Copy link shares the current settings, including storage paths and rules.</DialogDescription>
+          <DialogTitle>{tr("Card views")}</DialogTitle>
+          <DialogDescription>{tr("Views are saved in this browser. Copy link shares the current settings, including storage paths and rules.")}</DialogDescription>
         </DialogHeader>
         {modified && <div className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
-          <span className="min-w-0 flex-1 truncate">{active.name} · Modified</span>
-          <Button size="xs" variant="ghost" onClick={() => apply(active.snapshot, active.name)}>Revert</Button>
-          <Button size="xs" variant="outline" onClick={() => setName(active.name)}>Update…</Button>
+          <span className="min-w-0 flex-1 truncate">{active.name} {tr("· Modified")}</span>
+          <Button size="xs" variant="ghost" onClick={() => apply(active.snapshot, active.name)}>{tr("Revert")}</Button>
+          <Button size="xs" variant="outline" onClick={() => setName(active.name)}>{tr("Update…")}</Button>
         </div>}
         <form className="space-y-2" onSubmit={e => { e.preventDefault(); save() }}>
           <div className="flex items-center justify-between">
-            <label htmlFor="view-name" className="text-sm font-medium">Save current view</label>
-            <Button type="button" size="xs" variant="ghost" onClick={() => apply({ ...defaultView, images: null, rules: [] })}>Reset view</Button>
+            <label htmlFor="view-name" className="text-sm font-medium">{tr("Save current view")}</label>
+            <Button type="button" size="xs" variant="ghost" onClick={() => apply({ ...defaultView, images: null, rules: [] })}>{tr("Reset view")}</Button>
           </div>
           <p className="line-clamp-2 break-all text-xs text-muted-foreground">
-            {current ? summary(current) : 'Fix invalid view settings before saving.'}
+            {current ? summary(current) : tr("Fix invalid view settings before saving.")}
           </p>
           <div className="flex gap-2">
-            <Input id="view-name" placeholder="View name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
-            <Button type="submit" disabled={!current || !trimmed}>{existing ? 'Replace' : 'Save'}</Button>
+            <Input id="view-name" placeholder={tr("View name")} maxLength={80} value={name} onChange={e => setName(e.target.value)} />
+            <Button type="submit" disabled={!current || !trimmed}>{existing ? tr("Replace") : tr("Save")}</Button>
           </div>
-          {existing && <p className="break-all text-xs">Replaces “{existing.name}” including its settings for {existing.folders.length} linked folders.</p>}
+          {existing && <p className="break-all text-xs">{tr('Replaces “{0}” including its settings for {1} linked folders.', existing.name, existing.folders.length)}</p>}
         </form>
         {open && <TemplateTools pageFailure={pageFailure} rows={rows} storage={storage} file={file} columns={columns} current={current}
           name={trimmed || active?.name || ''} ready={pageReady} storages={storages} apply={apply} />}
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <div className="border-t pt-3 text-sm font-medium">Saved views · {views.length}</div>
+        {error && <p role="alert" className="text-sm text-destructive">{uiLabel(tr, error)}</p>}
+        <div className="border-t pt-3 text-sm font-medium">{tr("Saved views ·")} {views.length}</div>
         <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">
-          {views.length ? 'Auto-apply one view to matching files in ' + storage + ':/' + file.slice(0, file.lastIndexOf('/') + 1) + '. Explicit links take priority.' :
-            'Save a view to reuse its images, fields, layout, size and rules on other files.'}
+          {views.length ? tr("Auto-apply one view to matching files in") + ' ' + storage + ':/' + file.slice(0, file.lastIndexOf('/') + 1) + '. ' + tr('Explicit links take priority.') :
+            tr("Save a view to reuse its images, fields, layout, size and rules on other files.")}
         </p>
         <div className="divide-y">
           {matches.map(({ view, problem, recommended, auto }) => (
             <div key={view.name} className="space-y-1.5 py-2">
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-sm font-medium" title={view.name}>{view.name}</span>
-                {recommended && <span className="text-xs text-primary">Recommended</span>}
-                <Button size="xs" variant="outline" onClick={() => apply(view.snapshot, view.name)}>Apply</Button>
+                {recommended && <span className="text-xs text-primary">{tr("Recommended")}</span>}
+                <Button size="xs" variant="outline" onClick={() => apply(view.snapshot, view.name)}>{tr("Apply")}</Button>
               </div>
               <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">{summary(view.snapshot)}</p>
               {problem && <p className="[overflow-wrap:anywhere] text-xs text-destructive">{problem}</p>}
@@ -162,17 +164,17 @@ export function ViewPresets({ pageFailure, rows = [], onDiscovery, storage, file
                 <Button size="xs" variant={auto ? 'secondary' : 'ghost'} aria-pressed={auto}
                   disabled={!auto && (!!problem || !storage || !ready)}
                   onClick={() => write(assignFolder(views, folder, auto ? null : view.name))}>
-                  <FolderCheck /> {auto ? 'Auto-apply on' : 'Auto-apply here'}
+                  <FolderCheck /> {auto ? tr("Auto-apply on") : tr("Auto-apply here")}
                 </Button>
                 {deleting === view.name ? (
                   <>
                     <Button size="xs" variant="destructive" onClick={() => {
                       if (write(views.filter(v => v !== view))) setDeleting(null)
-                    }}>Confirm delete</Button>
-                    <Button size="xs" variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
+                    }}>{tr("Confirm delete")}</Button>
+                    <Button size="xs" variant="ghost" onClick={() => setDeleting(null)}>{tr("Cancel")}</Button>
                   </>
                 ) : (
-                  <Button className="ml-auto" size="icon-xs" variant="ghost" aria-label={'Delete ' + view.name}
+                  <Button className="ml-auto" size="icon-xs" variant="ghost" aria-label={tr("Delete") + ' ' + view.name}
                     onClick={() => setDeleting(view.name)}><Trash2 /></Button>
                 )}
               </div>

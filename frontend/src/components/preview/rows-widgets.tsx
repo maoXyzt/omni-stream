@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 // Widget components for the Rows View renderer. Each widget renders a single
 // cell value into UI; the renderer wraps them based on the schema node.
 //
@@ -131,6 +132,7 @@ export function ResolvedImage(props: ResolvedImageProps) {
 
 function ImageWithLightbox({ resolution: r, storage, onRepair, framed, onOpen, dimensions }:
   ResolvedImageProps & { resolution: Extract<SrcResolution, { ok: true }> }) {
+  const tr = useTr()
   const [lightboxOpen, setLightboxOpen] = useState(false)
   return (
     <>
@@ -147,7 +149,7 @@ function ImageWithLightbox({ resolution: r, storage, onRepair, framed, onOpen, d
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           <DialogHeader className="sr-only">
-            <DialogTitle>Image preview</DialogTitle>
+            <DialogTitle>{tr("Image preview")}</DialogTitle>
           </DialogHeader>
           <div className="flex min-h-0 flex-1">
             <ImagePreview
@@ -313,6 +315,7 @@ interface MediaErrorProps {
 }
 
 function MediaError({ icon: Icon, reason, detail, onRepair }: MediaErrorProps) {
+  const tr = useTr()
   return (
     <div className="flex items-start gap-2 rounded-md border border-dashed border-destructive/40 bg-destructive/5 px-3 py-2 text-xs italic text-destructive">
       <Icon className="mt-0.5 size-4 shrink-0" />
@@ -325,7 +328,7 @@ function MediaError({ icon: Icon, reason, detail, onRepair }: MediaErrorProps) {
         )}
         {onRepair && (
           <button type="button" className="mt-1 block font-medium text-primary not-italic underline" onClick={onRepair}>
-            Configure image root
+            {tr("Configure image root")}
           </button>
         )}
       </span>

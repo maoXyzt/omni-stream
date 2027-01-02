@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Expand, Maximize, RotateCw, Shrink, ZoomIn, ZoomOut } from 'lucide-react'
 
@@ -44,6 +45,7 @@ interface ImageProps extends PreviewerProps {
 }
 
 export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThumbnail, immersive, initialView, saveView }: ImageProps) {
+  const tr = useTr()
   // File metadata for the corner overlay (resolution + size). `meta?.size`
   // is the byte count from `/api/stat`; resolution comes from the image's
   // natural dimensions after `onLoad`. Two independent sources because the
@@ -401,22 +403,22 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
       >
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" onClick={zoomOut} aria-label="Zoom out">
+            <Button variant="ghost" size="icon-sm" onClick={zoomOut} aria-label={tr("Zoom out")}>
               <ZoomOut className="size-4" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            Zoom out <Kbd>-</Kbd>
+            {tr("Zoom out")} <Kbd>-</Kbd>
           </TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" onClick={zoomIn} aria-label="Zoom in">
+            <Button variant="ghost" size="icon-sm" onClick={zoomIn} aria-label={tr("Zoom in")}>
               <ZoomIn className="size-4" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            Zoom in <Kbd>+</Kbd>
+            {tr("Zoom in")} <Kbd>+</Kbd>
           </TooltipContent>
         </Tooltip>
         <Tooltip>
@@ -426,12 +428,12 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
               size="icon-sm"
               onClick={() => setZoom('fit')}
               aria-pressed={isFit}
-              aria-label="Fit to window"
+              aria-label={tr("Fit to window")}
             >
               <Maximize className="size-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Fit to window</TooltipContent>
+          <TooltipContent>{tr("Fit to window")}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -440,13 +442,13 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
               size="sm"
               onClick={() => setZoom(1)}
               aria-pressed={scale === 1}
-              aria-label="Original resolution"
+              aria-label={tr("Original resolution")}
               className="px-2 font-mono text-xs"
             >
               1:1
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Original resolution</TooltipContent>
+          <TooltipContent>{tr("Original resolution")}</TooltipContent>
         </Tooltip>
         {/* Only the numeric zoom level lives in the toolbar now — it's a
             property of the toolbar's current state. Fit mode is already
@@ -464,13 +466,13 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
               variant={rotation !== 0 ? 'secondary' : 'ghost'}
               size="icon-sm"
               onClick={rotateRight}
-              aria-label="Rotate 90° clockwise"
+              aria-label={tr("Rotate 90° clockwise")}
             >
               <RotateCw className="size-4" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            Rotate <Kbd>R</Kbd>
+            {tr("Rotate")} <Kbd>R</Kbd>
           </TooltipContent>
         </Tooltip>
         <Tooltip>
@@ -479,7 +481,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
               variant={isFullscreen ? 'secondary' : 'ghost'}
               size="icon-sm"
               onClick={toggleFullscreen}
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              aria-label={isFullscreen ? tr("Exit fullscreen") : tr("Enter fullscreen")}
             >
               {isFullscreen ? (
                 <Shrink className="size-4" />
@@ -489,7 +491,7 @@ export function ImagePreview({ fileKey, src, storage, onOriginalLoad, warmedThum
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            {isFullscreen ? 'Exit fullscreen' : 'Fullscreen'} <Kbd>F</Kbd>
+            {isFullscreen ? tr("Exit fullscreen") : tr("Fullscreen")} <Kbd>F</Kbd>
           </TooltipContent>
         </Tooltip>
       </div>

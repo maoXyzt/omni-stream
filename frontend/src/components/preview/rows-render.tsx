@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 // Recursive renderer for the Rows View node tree. Maps each schema node onto
 // a React subtree:
 //
@@ -75,6 +76,7 @@ export function RowAtom({
   row: Record<string, unknown>
   ctx: RenderContext
 }) {
+  const tr = useTr()
   // Re-parsing the same source string is cheap, but per-row re-parses for the
   // same node would burn cycles on large pages — memoize on `node.from`.
   const parsed = useMemo(() => {
@@ -84,10 +86,10 @@ export function RowAtom({
       return {
         ok: false as const,
         message:
-          err instanceof Error ? err.message : `invalid selector: ${String(err)}`,
+          err instanceof Error ? err.message : tr("invalid selector: {0}", String(err)),
       }
     }
-  }, [node.from])
+  }, [tr, node.from])
 
   // `values` is always computed (hooks must run every render) but the body
   // bails out when the selector itself failed to parse — the error UI below
@@ -103,7 +105,7 @@ export function RowAtom({
   if (!parsed.ok) {
     return (
       <div className="rounded-md border border-dashed border-destructive/40 bg-destructive/5 px-3 py-2 text-xs italic text-destructive">
-        invalid selector: <span className="font-mono not-italic">{node.from}</span>{' '}
+        {tr("invalid selector:")} <span className="font-mono not-italic">{node.from}</span>{' '}
         — {parsed.message}
       </div>
     )
@@ -246,9 +248,10 @@ function WidgetBody({
 }
 
 function StorageError({ storage }: { storage: string }) {
+  const tr = useTr()
   return (
     <div className="rounded-md border border-dashed border-destructive/40 bg-destructive/5 px-3 py-2 text-xs italic text-destructive">
-      unknown storage: <span className="font-mono not-italic">{storage}</span>
+      {tr("unknown storage:")} <span className="font-mono not-italic">{storage}</span>
     </div>
   )
 }
@@ -266,9 +269,10 @@ function StorageRosterError({
   retry: () => void
   retrying: boolean
 }) {
+  const tr = useTr()
   return (
     <Alert variant="destructive" className="text-xs">
-      <AlertTitle>Unable to validate storage</AlertTitle>
+      <AlertTitle>{tr("Unable to validate storage")}</AlertTitle>
       <AlertDescription className="flex flex-col gap-3">
         <span className="font-mono break-all">{message}</span>
         <Button
@@ -280,7 +284,7 @@ function StorageRosterError({
           className="self-start"
         >
           {retrying && <Loader2 className="size-4 animate-spin" />}
-          {retrying ? 'Retrying' : 'Retry'}
+          {retrying ? tr("Retrying") : tr("Retry")}
         </Button>
       </AlertDescription>
     </Alert>

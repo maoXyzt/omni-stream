@@ -1,3 +1,4 @@
+import { useTr } from '@/i18n'
 import { useState } from 'react'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function CardShortcuts({ current, start, length, more, sequence, visit }: Props) {
+  const tr = useTr()
   const [help, setHelp] = useState(false)
   function available(event: KeyboardEvent) {
     return !event.isComposing && !document.querySelector('[role=dialog], [role=menu], [role=listbox]') &&
@@ -48,10 +50,10 @@ export function CardShortcuts({ current, start, length, more, sequence, visit }:
   useGlobalShortcut('?', e => { if (available(e)) setHelp(v => !v) }, options)
   useGlobalShortcut('escape', e => { if (help && available(e)) { e.preventDefault(); setHelp(false) } }, options)
   return <>
-    <Button type="button" size="icon-xs" variant="ghost" className="max-sm:hidden" title="Keyboard shortcuts (?)"
-      aria-label="Keyboard shortcuts" aria-expanded={help} onClick={() => setHelp(!help)}>?</Button>
+    <Button type="button" size="icon-xs" variant="ghost" className="max-sm:hidden" title={tr("Keyboard shortcuts (?)")}
+      aria-label={tr("Keyboard shortcuts")} aria-expanded={help} onClick={() => setHelp(!help)}>?</Button>
     {help && <span className="basis-full py-1 text-xs text-muted-foreground">
-      J / K Next / previous · G Go to · Enter Focus · C Compare · R Raw JSON
+      {tr("J / K Next / previous · G Go to · Enter Focus · C Compare · R Raw JSON")}
     </span>}
   </>
 }
