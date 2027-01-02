@@ -39,6 +39,22 @@ impl DatasetStore {
     }
   }
 
+  // Reuse the scoped, bounded listing. Dataset::versions would read every manifest.
+  pub(super) async fn history(&self) -> std::result::Result<Vec<u64>, AppError> {
+    let listing = self
+      .list_with_delimiter(Some(&Path::from("dataset/_versions")))
+      .await
+      .map_err(|e| super::dataset_error(e.into()))?;
+    let mut versions: Vec<_> = listing
+      .objects
+      .iter()
+      .filter_map(|obj| manifest_version(obj.location.filename()?))
+      .collect();
+    versions.sort_unstable_by(|a, b| b.cmp(a));
+    versions.dedup();
+    Ok(versions)
+  }
+
   pub fn bytes_requested(&self) -> u64 {
     REQUEST_BYTES - self.remaining.load(Ordering::Relaxed)
   }
@@ -245,8 +261,19 @@ impl ObjectStore for DatasetStore {
   }
 }
 
+fn manifest_version(name: &str) -> Option<u64> {
+  use lance_table::io::commit::ManifestNamingScheme;
+  let scheme = ManifestNamingScheme::detect_scheme(name)?;
+  let version = scheme.parse_version(name)?;
+  // Only canonical attached versions representable in a shared browser URL.
+  ((1..=(1u64 << 53) - 1).contains(&version)
+    && scheme.manifest_path(&Path::default(), version).filename() == Some(name))
+  .then_some(version)
+}
+
 #[cfg(test)]
 mod tests {
+  use super::manifest_version;
   use super::modification_time;
   #[test]
   fn accepts_both_backend_timestamp_formats() {
@@ -258,5 +285,20 @@ mod tests {
       modification_time(Some("2024-04-05T19:34:38Z")).timestamp(),
       1712345678
     );
+  }
+  #[test]
+  fn only_committed_manifests_are_listed() {
+    assert_eq!(manifest_version("42.manifest"), Some(42));
+    assert_eq!(manifest_version("18446744073709551614.manifest"), Some(1));
+    for name in [
+      "0.manifest",
+      "1.tmp.manifest",
+      "d1.manifest",
+      "1.manifest.tmp",
+      "01.manifest",
+      "9007199254740992.manifest",
+    ] {
+      assert_eq!(manifest_version(name), None);
+    }
   }
 }
