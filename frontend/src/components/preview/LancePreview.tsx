@@ -5,28 +5,18 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 
 import { apiClient, ApiError } from '@/api/client'
 import { getSidebarEntryRoute } from '@/lib/route-path'
+import { type LancePage as Page, lanceFields, lanceRoute } from '@/lib/lance-source'
 import { lanceColumns, LanceRowTooLarge, readLancePage, type LanceCursor } from '@/lib/lance-page'
 import { encodeKey } from '@/lib/path'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DataTable, type DataTableColumn } from './DataTable'
+import { DataTable } from './DataTable'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatBytes } from '@/lib/format'
 import { SchemaTable, Stat } from './TabularSchema'
 import { PageControls } from './PageControls'
 import type { PreviewerProps } from './types'
-
-interface Page {
-  version?: number
-  file_format?: string
-  total: number
-  offset: number
-  fragments?: number
-  file_size?: number
-  columns: (DataTableColumn & { id: number; nullable: boolean })[]
-  rows: Record<string, unknown>[]
-}
 
 // Use the full schema so selecting fewer columns never changes the label.
 function unnamedColumn(columns: Page['columns']) {
@@ -97,6 +87,12 @@ function DatasetPage({ storage, fileKey, src }: PreviewerProps) {
           {meta.file_size !== undefined && <Stat label={tr("Size")} value={formatBytes(meta.file_size)} />}
         </dl>
         {browse}
+        {storage && selected.size > 0 && <Button asChild size="sm">
+          <Link to={lanceRoute(storage, fileKey, meta.version, selection
+            ? lanceFields(meta.columns).filter(c => selected.has(c.id)).map(c => c.name) : undefined)}>
+            {tr("Browse as cards")}
+          </Link>
+        </Button>}
       </div>
       <Tabs defaultValue="schema" className="min-h-0">
         <TabsList>

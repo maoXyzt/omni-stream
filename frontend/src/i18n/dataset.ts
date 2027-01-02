@@ -556,5 +556,14 @@ export const dataset = {
   "{0} records. Sampling covers the entire file.": "共 {0} 条记录，可在整个文件中抽样。",
   "Applied folder view “{0}”": "已应用文件夹视图“{0}”",
   "Saved view “{0}”": "已保存视图“{0}”",
-  "Auto-apply one view to matching files in {0}. Explicit links take priority.": "自动将一个视图应用于 {0} 中的匹配文件。优先使用链接中的设置。"
+  "Auto-apply one view to matching files in {0}. Explicit links take priority.": "自动将一个视图应用于 {0} 中的匹配文件。优先使用链接中的设置。",
+  "Invalid Lance version": "Lance 版本无效",
+  "Unexpected Lance page. Reload the dataset.": "Lance 返回的分页数据与预期不符，请重新加载数据集。",
+  "Preview dataset": "预览数据集",
+  "Open latest version": "打开最新版本",
+  "Physical rows · May include deleted records": "物理行 · 可能包含已删除的记录",
+  "Not available in cards or Raw JSON ({0})": "卡片和原始 JSON 不包含以下字段（{0}）",
+  "No previewable fields": "没有可预览的字段",
+  "Record too large. Select fewer fields.": "记录过大，请减少所选字段。",
+  "Full record unavailable": "无法获取完整记录"
 } as const

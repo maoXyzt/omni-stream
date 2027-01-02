@@ -111,6 +111,7 @@ import { FileGrid, GridSkeleton } from '@/components/FileGrid'
 import { PathBreadcrumb } from '@/components/PathBreadcrumb'
 import { PathNavigator } from '@/components/PathNavigator'
 import { PreviewModal } from '@/components/PreviewModal'
+import { lanceRoute } from '@/lib/lance-source'
 import { BrowseAsCardsButton } from '@/components/preview/BrowseAsCardsButton'
 import { PreviewFrame } from './PreviewFrame'
 import { Sidebar } from '@/components/Sidebar'
@@ -1481,13 +1482,14 @@ export function FileList() {
               <PathNavigator roster={storagesQuery.data?.storages} prefix={prefix} activeStorage={activeStorage} onNavigate={goToPathOrFile} />
               <DirectorySearch key={directoryKey} storage={storageName} prefix={prefix} s3={activeStorage?.type === 's3' && !inBucketRoot} initialName={nameFilter} />
               {inLanceDataset && previewState?.key !== prefix && (
-                <BrowseAsCardsButton
-                  onClick={() => setSearchParams((prev) => {
+                <>
+                  <Button size="sm" variant="outline" onClick={() => setSearchParams((prev) => {
                     const next = new URLSearchParams(prev)
                     next.set(PREVIEW_PARAM, '.')
                     return next
-                  })}
-                />
+                  })}>{tr("Preview dataset")}</Button>
+                  <BrowseAsCardsButton onClick={() => navigate(lanceRoute(storageName, prefix))} />
+                </>
               )}
             </div>
             {!splitView && filterBar && (

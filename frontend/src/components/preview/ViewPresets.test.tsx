@@ -50,12 +50,18 @@ it('applies once on a bare route and keeps a cleared view explicit', async () =>
   expect(container.querySelector('output')!.textContent).toBe('layout=list')
 })
 
+it('keeps the Lance snapshot while resolving a folder preset', async () => {
+  const params = await render('?version=42')
+  expect(params.get('version')).toBe('42')
+  expect(snapshotOf(params)).toEqual(snapshot)
+})
+
 it('waits for page data and skips a folder default with missing fields', async () => {
   expect((await render('', [], false)).size).toBe(0)
   expect((await render('', ['other'])).toString()).toBe('layout=list')
 })
 
-it.each(['layout=list', 'fields=[]', 'images=broken', 'rows=bad', 'page=2', 'row=7&viewer=1'])(
+it.each(['version=42&layout=list', 'layout=list', 'fields=[]', 'images=broken', 'rows=bad', 'page=2', 'row=7&viewer=1'])(
   'respects an existing URL even with a matching folder default (%s)', async search => {
     expect(await render('?' + search)).toEqual(new URLSearchParams(search))
   },

@@ -17,6 +17,13 @@ export function togglePinnedField(pins: string[], name: string) {
 export const defaultView: CardView = { layout: 'list', size: 'm', fields: null }
 export const fieldLimits = { list: 8, grid: 3, compact: 4, conversation: 8 }
 
+// A snapshot pins the source without specifying presentation settings.
+export function hasCardSettings(params: URLSearchParams) {
+  const settings = new URLSearchParams(params)
+  settings.delete('version')
+  return !!settings.toString()
+}
+
 export function readCardView(params: URLSearchParams): CardView {
   const layout = params.get('layout')
   const size = params.get('size')

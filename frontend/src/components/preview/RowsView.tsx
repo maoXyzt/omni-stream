@@ -2,6 +2,7 @@ import { translate, useTr } from '@/i18n'
 import { BlindTest } from './BlindTest'
 import { ExperimentGrid } from './ExperimentGrid'
 import { QuickFilter } from './QuickFilter'
+import { tooLarge } from '@/lib/lance-source'
 import { cardColumns, completeRow } from '@/lib/parquet-cards'
 import { SetupHint } from './SetupHint'
 import { nestedFields } from '@/lib/nested-fields'
@@ -183,7 +184,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   }, [queue, viewing])
   const focusedRow = useRef<string | null>(null)
   const lastViewed = useRef<{ path: string; row: number; sample: string | null } | null>(null)
-  const historyKey = lastRowKey(storage, fileKey)
+  const sourceKey = source.lance ? JSON.stringify([fileKey, source.lance.snapshot]) : fileKey
+  const historyKey = lastRowKey(storage, sourceKey)
   const [resume] = useState(() => {
     try { return Number(localStorage.getItem(historyKey)) || null } catch { return null }
   })
@@ -245,40 +247,39 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   // Page-scoped query. Previous cards stay visible while another page from
   // this file loads, but never leak across storage or file switches.
   const [viewsOpen, setViewsOpen] = useState(false)
-  const projectionKey = useMemo(() => rules.length || draft || setup || dialogOpen || viewsOpen || grid !== null
-    ? undefined : JSON.stringify(cardColumns(source, view, blind ? [...savedImages?.fields ?? [], 'prompt'] : savedImages?.fields)),
+  const projectionKey = useMemo(() => rules.length || dialogOpen || grid !== null || (!source.lance && (draft || setup || viewsOpen))
+    ? undefined : JSON.stringify(cardColumns(source, draft || setup || viewsOpen ? { ...view, fields: null } : view, blind ? [...savedImages?.fields ?? [], 'prompt'] : savedImages?.fields)),
   [source, view, savedImages, rules.length, draft, setup, dialogOpen, viewsOpen, grid, blind])
   const projection = useMemo<string[] | undefined>(() =>
     projectionKey ? JSON.parse(projectionKey) : undefined, [projectionKey])
   const recordOptions = (index: number) => ({
-    queryKey: ['full-record', storage ?? null, fileKey, index],
-    queryFn: () => completeRow(source, index),
+    queryKey: ['full-record', storage ?? null, sourceKey, index],
+    queryFn: ({ signal }: { signal: AbortSignal }) => completeRow(source, index, signal),
     staleTime: Infinity,
   })
   const fullRecord = useQuery({
     ...recordOptions((rowNumber ?? 1) - 1),
     enabled: !blind && !!projection && viewing && !!rowNumber,
   })
+  const pageOptions = useCallback((index: number) => ({
+    queryKey: ['rows-data', storage ?? null, sourceKey, index, ...(source.folder ? [source.folder.snapshot] : projection ? [projectionKey] : [])] as const,
+    queryFn: async (context: { signal: AbortSignal }) => {
+      const start = index * ROWS_PAGE
+      const end = start + ROWS_PAGE
+      const page = source.lance ? await source.readRows(start, end, projection, context.signal)
+        : await source.readRows(start, end, ...(projection ? [projection] : []))
+      return { pageIndex: index, page }
+    },
+    staleTime: Infinity,
+  }), [storage, sourceKey, source, projection, projectionKey])
   const rowsQuery = useQuery({
-    queryKey: ['rows-data', storage ?? null, fileKey, pageIndex, ...(source.folder ? [source.folder.snapshot] : projection ? [projectionKey] : [])] as const,
-    queryFn: async () => ({
-      pageIndex,
-      page: await source.readRows(
-        pageIndex * ROWS_PAGE,
-        (pageIndex + 1) * ROWS_PAGE,
-        ...(projection ? [projection] : []),
-      ),
-    }),
+    ...pageOptions(pageIndex),
     enabled: source.totalRows !== 0,
     placeholderData: (previousData, previousQuery) =>
-      previousQuery && shouldKeepPreviousRowsPage(previousQuery.queryKey, storage, fileKey) &&
+      previousQuery && shouldKeepPreviousRowsPage(previousQuery.queryKey, storage, sourceKey) &&
       previousQuery.queryKey[4] === projectionKey
         ? previousData
         : undefined,
-    // Page slices are deterministic for the lifetime of this source —
-    // never re-fetch automatically. The cache survives across page
-    // navigations so going back to a visited page is instant.
-    staleTime: Infinity,
   })
 
   // Lock in totalRows whenever a read result reveals it.
@@ -299,28 +300,11 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   useEffect(() => {
     if (!pageSettled || sampling || setup || draft || dialogOpen || viewsOpen || grid !== null || blind) return
     if (!rowsQuery.data?.page.hasMore) return
-    const next = pageIndex + 1
-    void queryClient.prefetchQuery({
-      queryKey: ['rows-data', storage ?? null, fileKey, next, ...(source.folder ? [source.folder.snapshot] : projection ? [projectionKey] : [])] as const,
-      queryFn: async () => ({
-        pageIndex: next,
-        page: await source.readRows(
-          next * ROWS_PAGE,
-          (next + 1) * ROWS_PAGE,
-          ...(projection ? [projection] : []),
-        ),
-      }),
-      staleTime: Infinity,
-    })
+    void queryClient.prefetchQuery(pageOptions(pageIndex + 1))
   }, [
-    queryClient,
-    projection,
-    projectionKey,
+    queryClient, pageOptions,
     setup, draft, dialogOpen, viewsOpen, grid, blind,
     sampling,
-    source,
-    storage,
-    fileKey,
     pageIndex,
     rowsQuery.data?.page.hasMore,
     pageSettled,
@@ -468,7 +452,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs tabular-nums text-muted-foreground xl:gap-x-2">
           {!sampling && <span>{formatRowRange(renderedPageIndex, ROWS_PAGE, rows.length, totalRows)}</span>}
-          {!sampling && source.kind !== 'parquet' && source.kind !== 'folder' && <PartialInfoNotice format={source.kind} compact />}
+          {!sampling && source.kind !== 'parquet' && source.kind !== 'folder' && source.kind !== 'lance' && <PartialInfoNotice format={source.kind} compact />}
           {diagnostics?.skippedLines && diagnostics.skippedLines > 0 && (
             <span
               className="rounded-md border border-dashed border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-300"
@@ -510,7 +494,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
           <CardControls pageFailure={errorMessage ? { message: errorMessage, retry } : undefined}
             rows={pageSettled ? rows : null} preview={setDraft} nested={nested} hasChat={hasChat} view={view} names={fieldNames} images={images?.fields} custom={!!rules.length}
             onChange={(change) => setSearchParams((params) => withCardView(params, change), { replace: true, flushSync: true })} />
-          {setup && !pageSettled && source.kind === 'parquet' && (
+          {setup && !pageSettled && (source.kind === 'parquet' || source.lance) && (
             <Button size="sm" variant="ghost" onClick={() => setSetup(null)}>{tr("Cancel image setup")}</Button>
           )}
           <Button variant="ghost" size="sm" onClick={() => setSetup({})}
@@ -612,6 +596,12 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             }[displayed.size] : 'grid-cols-1')}>
               {rows.map((row, i) => {
                 const absoluteIndex = renderedPageIndex * ROWS_PAGE + i
+                if (tooLarge(row)) return (
+                  <Alert key={absoluteIndex} id={'dataset-row-' + (absoluteIndex + 1)} tabIndex={-1}>
+                    <AlertTitle>#{absoluteIndex + 1} · {tr("Record too large. Select fewer fields.")}</AlertTitle>
+                    <Button size="sm" variant="outline" disabled={isFetching} onClick={retry}>{tr("Retry")}</Button>
+                  </Alert>
+                )
                 return (
                   <DefaultRowCard key={rowCardKey(storage, fileKey, absoluteIndex)}
                     onOpen={(image) => showImage(absoluteIndex + 1, image)}
@@ -670,14 +660,14 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
           sample={sampling ? { sequence, cursor } : undefined}
           nextRow={activeRow && nextNumber ? rows[nextNumber - pageStart] : undefined}
           preferred={position} comparison={comparison} fields={view.fields} hasNext={rowNumber < pageIndex * ROWS_PAGE + rows.length || hasMore}
-          error={waitingForStorage && storagesIsError ? tr("Unable to load image storages") : projection && fullRecord.error ? describeError(fullRecord.error) : errorMessage}
+          error={waitingForStorage && storagesIsError ? tr("Unable to load image storages") : projection && fullRecord.error ? describeError(fullRecord.error) : tooLarge(activeRow) ? tr("Record too large. Select fewer fields.") : errorMessage}
           retry={waitingForStorage && storagesIsError ? () => void refetchStorages() : projection && fullRecord.error ? () => void fullRecord.refetch() : retry} go={showImage} close={closeViewer} />
       )}
       {navigatorOpen && pageSettled && !!rows.length && <RowNavigator initial={navigation ?? undefined}
         previous={resume} pageStart={pageStart} current={rowNumber ?? pageStart} rows={rows}
         sample={sampling ? sample : null} images={images} source={source} total={totalRows}
         visit={visit} close={() => setNavigation(null)} />}
-      {setup && (source.kind !== 'parquet' || pageSettled) && (
+      {setup && ((source.kind !== 'parquet' && !source.lance) || pageSettled) && (
         <ImageSetupDialog
           fileKey={fileKey}
           source={storage ?? ''}

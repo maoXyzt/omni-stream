@@ -55,7 +55,8 @@ export interface ReadRowsResult {
 
 export interface RowsSource {
   parquet?: ParquetSource
-  kind: 'parquet' | 'jsonl' | 'json' | 'csv' | 'folder'
+  lance?: { snapshot: string; version?: number; omitted: string[] }
+  kind: 'lance' | 'parquet' | 'jsonl' | 'json' | 'csv' | 'folder'
   folder?: { images: string[], partial: boolean, snapshot: number }
   columns: ColumnInfo[]
   /// Best-known row count at source-load time. Parquet's metadata gives the
@@ -69,7 +70,7 @@ export interface RowsSource {
   /// Read a contiguous row range. Implementations may cache aggressively
   /// (jsonl whole-file) or stream on demand (jsonl streaming); the contract
   /// is the same.
-  readRows(rowStart: number, rowEnd: number, columns?: string[]): Promise<ReadRowsResult>
+  readRows(rowStart: number, rowEnd: number, columns?: string[], signal?: AbortSignal): Promise<ReadRowsResult>
 }
 
 /// Load a rows-view-ready source. Dispatches by file extension.
