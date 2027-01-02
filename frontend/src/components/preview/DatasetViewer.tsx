@@ -116,7 +116,7 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
           }
         }}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        className={hideControls ? 'flex h-dvh max-h-dvh max-w-screen flex-col gap-0 rounded-none border-0 p-0 sm:max-w-screen' : "flex h-[96dvh] max-h-[96dvh] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]"}>
+        className={hideControls ? 'flex h-dvh max-h-dvh max-w-screen flex-col gap-0 rounded-none border-0 p-0 sm:max-w-screen' : "flex h-dvh max-h-dvh max-w-full max-sm:rounded-none sm:h-[96dvh] sm:max-h-[96dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]"}>
         {hideControls && <Button variant="secondary" size="icon-sm" className="absolute right-2 top-2 z-30 opacity-60 hover:opacity-100"
           aria-label="Exit immersive view" onClick={() => setImmersive(false)}><Minimize /></Button>}
         <header hidden={hideControls} className="flex items-center border-b px-1 py-1.5 sm:gap-1 sm:px-3">

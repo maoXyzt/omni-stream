@@ -23,9 +23,16 @@ export function BlindTest({ rows, start, images, pair, seed, file, change, error
   const tests = images ? trials(rows, start, pair, images.baseFor, seed) : []
   const id = voteKey(file, pair, seed, tests)
   return <Dialog open onOpenChange={v => { if (!v) change() }}>
-    <DialogContent className="flex h-dvh max-h-dvh w-screen max-w-none flex-col rounded-none bg-background sm:max-w-none">
-      <DialogTitle>Blind test</DialogTitle>
-      <DialogDescription>Current page · Seed {seed} · Votes stay on this device.</DialogDescription>
+    <DialogContent showCloseButton={false} className="flex gap-2 max-sm:p-3 h-dvh max-h-dvh w-screen max-w-none flex-col rounded-none bg-background sm:max-w-none">
+      <div className="flex flex-wrap items-center gap-2">
+        <DialogTitle className="mr-auto">Blind test</DialogTitle>
+        <Button size="sm" variant="outline" onClick={async () => {
+          if (await copyText(window.location.href)) toast.success('Test link copied without votes')
+          else toast.error('Copy the address from the browser')
+        }}>Copy test link</Button>
+        <Button size="sm" variant="ghost" onClick={() => change()}>Exit</Button>
+      </div>
+      <DialogDescription className="text-xs">Current page · Seed {seed} · Votes stay on this device.</DialogDescription>
       {error ? <div role="alert">{error} <Button onClick={retry}>Retry</Button></div>
         : !tests.length ? <p role="status">Waiting for image pairs…</p>
           : <Ballot key={id} id={id} seed={seed} tests={tests} change={change}
@@ -53,11 +60,7 @@ function Ballot({ id, seed, tests, labels, change }: {
       <span className="text-sm tabular-nums" aria-live="polite">{votes.length} / {tests.length} rated or skipped</span>
       <Button size="sm" variant="outline" disabled={!votes.length} onClick={undo}>Undo</Button>
       {current?.prompt && <Button size="sm" variant="outline" aria-pressed={prompt} onClick={() => showPrompt(!prompt)}>Prompt</Button>}
-      <Button size="sm" variant="outline" onClick={async () => {
-        if (await copyText(window.location.href)) toast.success('Test link copied without votes')
-        else toast.error('Copy the address from the browser')
-      }}>Copy test link</Button>
-      <Button size="sm" variant="ghost" onClick={() => change()}>Exit</Button>
+
     </div>
     {current ? <>
       {prompt && current.prompt && <p className="max-h-24 overflow-auto whitespace-pre-wrap break-words text-sm">{current.prompt}</p>}

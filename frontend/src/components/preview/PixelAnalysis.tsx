@@ -45,8 +45,9 @@ function paint(canvas: HTMLCanvasElement, images: HTMLImageElement[], cache: Ref
   ].filter(Boolean).join(' · ')
 }
 
-export function PixelAnalysis({ stage, transform, options, maskOnly, regionUrl, color, opacity }: {
+export function PixelAnalysis({ stage, immersive, transform, options, maskOnly, regionUrl, color, opacity }: {
   stage: RefObject<HTMLDivElement | null>
+  immersive: boolean
   transform: string
   options: Analysis
   maskOnly: boolean
@@ -85,7 +86,7 @@ export function PixelAnalysis({ stage, transform, options, maskOnly, regionUrl, 
       onError={() => setFailed(true)} />}
     <canvas hidden ref={output} aria-label={maskOnly ? 'Mask overlay' : 'Difference heatmap'}
       className="absolute inset-0 size-full bg-black object-contain" style={{ transform }} />
-    <span role="status" className="absolute inset-x-2 bottom-2 mx-auto w-fit rounded-md bg-black/85 px-2 py-1 text-center text-xs text-white tabular-nums">
+    <span role="status" data-immersive={immersive} className="data-[immersive=true]:[canvas:not([hidden])+&]:hidden absolute inset-x-2 bottom-2 mx-auto w-fit rounded-md bg-black/85 px-2 py-1 text-center text-xs text-white tabular-nums">
       {needsRegion && !regionUrl ? 'Selected mask unavailable in this record.' : failed ? <>
         Mask failed to load. <button type="button" className="pointer-events-auto underline" onClick={() => {
           setFailed(false)
