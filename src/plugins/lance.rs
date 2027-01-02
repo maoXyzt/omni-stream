@@ -22,6 +22,7 @@ pub struct PageQuery {
   pub columns: Option<String>,
   // Structured predicates for a filtered schema, or a page of snapshot offsets.
   pub filter: Option<String>,
+  pub similar: Option<String>,
   pub indices: Option<String>,
   pub offset: usize,
   pub limit: Option<usize>,

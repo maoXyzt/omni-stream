@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { apiClient, ApiError } from '@/api/client'
 import { filterColumn, filterParams, parseConditions, validCondition } from './lance-filter'
+import { parseSimilar, similarParams } from './lance-similar'
 import { lanceSource } from './lance-source'
 import { detectEmbedded } from './lance-images'
 import { cardColumns, completeRow } from './parquet-cards'
@@ -80,4 +81,44 @@ it('rejects missing, unsorted and out-of-range matches instead of showing unfilt
   get.mockResolvedValueOnce({ data: { ...schema, matches: [] } })
   expect((await lanceSource('x.lance/', 's', '7', signal, filter)).totalRows).toBe(0)
   await expect(lanceSource('x.lance', 's', null, signal, filter)).rejects.toThrow()
+})
+
+const search = { field: 'embedding', row: 3, k: 3, metric: 'cosine' } as const
+const similar = JSON.stringify(search)
+
+it('shares a pinned reference without retaining positional state or leaking vectors', () => {
+  const params = similarParams(new URLSearchParams({ version: '7', lf: filter, row: '8', sample: 'x', matrix: '[]' }), search)
+  expect(Object.fromEntries(params)).toEqual({ version: '7', lf: filter, similar })
+  expect(parseSimilar(new URL(shareUrl('https://test/r/data/a.lance/?' + params, 2)).searchParams.get('similar'))).toEqual(search)
+  expect(Object.fromEntries(similarParams(params, null))).toEqual({ version: '7', lf: filter })
+  for (const invalid of [{ row: 0 }, { k: 51 }, { metric: 'sql' }]) {
+    expect(parseSimilar(JSON.stringify({ ...search, ...invalid }))).toBeNull()
+  }
+})
+
+it('reorders sparse projected batches after splitting and keeps images and raw records aligned', async () => {
+  const get = vi.spyOn(apiClient, 'get')
+    .mockResolvedValueOnce({ data: { ...schema, matches: [58, 13, 1], distances: [0, 0.2, 1] } })
+    .mockRejectedValueOnce(new ApiError(413, 'large'))
+    .mockResolvedValueOnce({ data: { ...schema, rows: [{ caption: 'a' }] } })
+    .mockResolvedValueOnce({ data: { ...schema, rows: [{ caption: 'c' }, { caption: 'b' }] } })
+    .mockResolvedValueOnce({ data: { ...schema, rows: [{ caption: 'a', score: 95 }] } })
+  const source = await lanceSource('x.lance/', 's', '7', signal, filter, similar)
+  expect(get.mock.calls[0][1]?.params).toMatchObject({ filter, similar })
+  const page = await source.readRows(0, 3, ['caption'], signal)
+  expect(get.mock.calls[1][1]?.params).toMatchObject({ indices: '[1,13,58]' })
+  expect(page.rows.map(r => r.caption)).toEqual(['a', 'b', 'c'])
+  expect(collectImages(page.rows[1], ['photo']).items[0].path).toBe('13')
+  expect(await completeRow(source, 0)).toMatchObject({ score: 95 })
+  expect(get.mock.calls[4][1]?.params).toMatchObject({ indices: '[58]' })
+})
+
+it('requires a snapshot and consistent ranked offsets and distances', async () => {
+  const get = vi.spyOn(apiClient, 'get')
+  await expect(lanceSource('x.lance/', 's', null, signal, null, similar)).rejects.toThrow()
+  expect(get).not.toHaveBeenCalled()
+  for (const matches of [[2, 3], [1, 1], [1], {}, undefined]) {
+    get.mockResolvedValueOnce({ data: { ...schema, matches, distances: [0, 1] } })
+    await expect(lanceSource('x.lance/', 's', '7', signal, null, similar)).rejects.toThrow()
+  }
 })

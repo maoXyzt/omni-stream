@@ -17,7 +17,8 @@ import { PinnedFields, RowActions, type RowFocus } from './RowActions'
 
 // Use the actual keys of each record. Schemaless files can gain new fields
 // after the initial sample, and a literal column name need not be a selector.
-export function DefaultRowCard({ preview, loadFull, index, row, ctx, images, onRepair, view = defaultView, children, onOpen, selected, onFocusRecord, onChange }: {
+export function DefaultRowCard({ similarity, preview, loadFull, index, row, ctx, images, onRepair, view = defaultView, children, onOpen, selected, onFocusRecord, onChange }: {
+  similarity?: ReactNode
   preview?: boolean
   selected?: boolean
   onFocusRecord?: RowFocus
@@ -49,7 +50,7 @@ export function DefaultRowCard({ preview, loadFull, index, row, ctx, images, onR
     <article id={preview ? undefined : 'dataset-row-' + (index + 1)} tabIndex={-1} aria-current={selected ? 'true' : undefined}
       className={cn(selected && 'border-primary/60 shadow-[inset_3px_0_var(--primary)]', '@container min-w-0 rounded-lg border bg-card px-3', compact ? 'py-1' : 'py-2')}>
       {preview ? <PinnedFields pins={view.pins} row={row} /> :
-        <RowActions loadFull={loadFull} onFocusRecord={onFocusRecord} pins={view.pins} row={row} index={index} images={images} />}
+        <RowActions similarity={similarity} loadFull={loadFull} onFocusRecord={onFocusRecord} pins={view.pins} row={row} index={index} images={images} />}
       {chat && <div className="mt-1 pb-1" style={{ '--media-height': height[view.size] } as CSSProperties}>
         <Conversation parsed={parsed} row={row} images={images} onOpen={onOpen} />
       </div>}

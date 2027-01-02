@@ -24,6 +24,8 @@ import { withImageSetup, MAX_IMAGE_FIELDS } from '@/lib/image-setup'
 import { hasCardSettings } from '@/lib/card-view'
 import { detectEmbedded, embeddedSelection } from '@/lib/lance-images'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
+import { SimilarRecords } from './preview/SimilarRecords'
+import { similarParams } from '@/lib/lance-similar'
 import { LanceFilter } from './preview/LanceFilter'
 import { lanceSource } from '@/lib/lance-source'
 import { loadRowsSource } from '@/lib/rows-source'
@@ -44,6 +46,7 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
   const lance = !folder && /\.lance\/?$/i.test(path)
   const dataset = lance && path.endsWith('/')
   const filter = lance ? search.get('lf') : null
+  const similar = lance ? search.get('similar') : null
   const version = lance ? search.get('version') : null
   const fileKey = folder ? datasetPrefix(path) : dataset ? path.slice(0, -1) : path
   const storagesQuery = useStorages()
@@ -53,16 +56,16 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
   const src = proxyUrl(fileKey, storageName || undefined)
 
   const sourceQuery = useQuery({
-    queryKey: lance ? ['lance-source', storageName, path, version, ...(filter === null ? [] : [filter])] : [folder ? 'folder-source' : 'rows-source', storageName, fileKey] as const,
+    queryKey: lance ? ['lance-source', storageName, path, version, ...(similar !== null ? [filter, similar] : filter === null ? [] : [filter])] : [folder ? 'folder-source' : 'rows-source', storageName, fileKey] as const,
     queryFn: lance ? async ({ signal }) => {
-      const source = await lanceSource(path, storageName, version, signal, filter)
+      const source = await lanceSource(path, storageName, version, signal, filter, similar)
       if (version === null && source.lance?.version && !signal.aborted) {
-        queryClient.setQueryData(['lance-source', storageName, path, String(source.lance.version), ...(filter === null ? [] : [filter])], source)
+        queryClient.setQueryData(['lance-source', storageName, path, String(source.lance.version), ...(similar !== null ? [filter, similar] : filter === null ? [] : [filter])], source)
       }
       return source
     } : folder ? ({ signal }) => folderSource(fileKey, storageName, signal) : () => loadRowsSource(src, fileKey),
     enabled: !!fileKey || (folderRoot && !!storage && !bucketList),
-    staleTime: lance && !version ? 0 : filter !== null ? Infinity : 60_000,
+    staleTime: lance && !version ? 0 : filter !== null || similar !== null ? Infinity : 60_000,
     gcTime: lance && !version ? 0 : undefined,
     refetchOnWindowFocus: folder || lance ? false : undefined,
     retry: folder || lance ? false : 1,
@@ -80,7 +83,7 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
     staleTime: Infinity,
   })
   const embedded = embeddedSelection(candidates, rawEmbedded, detection.data)
-  const canCopy = (filter === null || !!info?.matches) && hasCardSettings(search) && (!dataset || !!version) && !auto
+  const canCopy = ((filter === null && similar === null) || !!info?.matches) && hasCardSettings(search) && (!dataset || !!version) && !auto
 
   const location = useLocation()
   useEffect(() => {
@@ -188,12 +191,13 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
             {dataset ? 'Lance' + (version ? ' · v' + version : '') : 'Lance · ' + tr("Physical rows · May include deleted records")}
           </span>
           {version !== null && <button className="cursor-pointer underline underline-offset-2" onClick={() => {
-            const next = new URLSearchParams(search)
+            const next = similar === null ? new URLSearchParams(search) : similarParams(search, null)
             next.delete('version')
             setSearch(next)
           }}>{tr("Open latest version")}</button>}
           {(dataset || filter !== null) && <LanceFilter key={filter} raw={filter} columns={info?.filterColumns ?? []}
-            total={info?.unfiltered} count={info?.matches?.length} />}
+            total={info?.unfiltered} count={similar === null ? info?.matches?.length : undefined} />}
+          {similar !== null && <SimilarRecords vectors={info?.vectors ?? []} />}
           {candidates.length > 0 && <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="xs">{tr("Embedded images")} · {auto && detection.isPending ? '…' : embedded.length}</Button>
@@ -224,8 +228,9 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
         {sourceError ? (
           <Alert variant="destructive" className="max-w-xl">
             <AlertCircle className="size-4" />
-            <AlertTitle>{rosterFailed ? tr("Could not load storage list") : filter !== null ? tr("Filter failed") : folder ? tr("Failed to read folder") : tr("Failed to read data file")}</AlertTitle>
+            <AlertTitle>{rosterFailed ? tr("Could not load storage list") : similar !== null ? tr("Similarity search failed") : filter !== null ? tr("Filter failed") : folder ? tr("Failed to read folder") : tr("Failed to read data file")}</AlertTitle>
             <AlertDescription className="flex flex-col gap-3">
+              {similar !== null && <span>{tr("Check the reference row, vector field and snapshot. Cosine requires a nonzero vector.")}</span>}
               {filter !== null && <span>{tr("Could not apply the filter. Check the conditions or narrow the search.")}</span>}
               <span>{filter !== null && sourceError.message.includes('More than 100000 matches')
                 ? tr("More than 100,000 matches. Narrow the filter.") : sourceError.message}</span>

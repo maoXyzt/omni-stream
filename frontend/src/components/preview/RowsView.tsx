@@ -41,6 +41,7 @@ import { RulesDialog } from '@/components/preview/rows-rules-dialog'
 import { pageParams, readComparison, readPosition, rowParams, sampleReturn, ROWS_PAGE, type Comparison, type ImagePosition } from '@/lib/dataset-viewer'
 import { useGlobalShortcut } from '@/hooks/use-global-shortcut'
 import { encodeSample, lastRowKey, readSample, sampleRows, type Sample } from '@/lib/sampling'
+import { SimilarRecords } from './SimilarRecords'
 import { RowNavigator } from './RowNavigator'
 import { DatasetViewer } from './DatasetViewer'
 
@@ -617,7 +618,10 @@ function RowsContent({ fileKey, source, storage, loading, embedded = [] }: RowsV
                   </Alert>
                 )
                 return (
-                  <DefaultRowCard key={rowCardKey(storage, fileKey, absoluteIndex)}
+                  <DefaultRowCard similarity={source.lance?.vectors?.length ?
+                    <SimilarRecords vectors={source.lance.vectors} row={(source.lance.matches?.[absoluteIndex] ?? absoluteIndex) + 1}
+                      distance={source.lance.distances?.[absoluteIndex]} /> : undefined}
+                    key={rowCardKey(storage, fileKey, absoluteIndex)}
                     onOpen={(image) => showImage(absoluteIndex + 1, image)}
                     selected={absoluteIndex + 1 === rowNumber}
                     onFocusRecord={(image, comparison) => showImage(absoluteIndex + 1, image, comparison, true)}
