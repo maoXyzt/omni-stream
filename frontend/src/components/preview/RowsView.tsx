@@ -139,9 +139,8 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const rawImages = searchParams.get('images')
   const savedImages = useMemo(() => readImageSetup(rawImages), [rawImages])
   const repair = (field: string, value?: string) => setSetup({ field, value })
-  const locations = useMemo(() => savedImages && storagesData
-    ? imageLocations(savedImages, storagesData.storages, fileKey, storage) : null,
-  [savedImages, storagesData, fileKey, storage])
+  const locations = savedImages && storagesData
+    ? imageLocations(savedImages, storagesData.storages, fileKey, storage) : null
   const images = savedImages && locations ? {
     fields: savedImages.fields,
     baseFor: locations.baseFor,
@@ -434,7 +433,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   useEffect(() => {
     if (!pageSettled) return
     if (rowNumber && !activeRow && (knownTotal === 0 || (page && !page.hasMore))) {
-      toast.info(translate("Row") + ' ' + rowNumber + ' ' + translate("is unavailable. Showing the nearest page."))
+      toast.info(translate('Row {0} is unavailable. Showing the nearest page.', rowNumber))
       const total = page?.totalRows ?? knownTotal
       setPageIndex(total ? Math.floor((total - 1) / ROWS_PAGE) : 0)
       return
@@ -534,7 +533,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="max-sm:px-1" aria-label={tr("More card tools")} title={tr("More card tools")}>
                 <Ellipsis />
-                {rules.length > 0 && <span className="text-xs text-primary">{rules.length}<span className="hidden sm:inline"> {rules.length === 1 ? 'rule' : 'rules'}</span></span>}
+                {rules.length > 0 && <span className="text-xs text-primary"><span className="sm:hidden">{rules.length}</span><span className="hidden sm:inline">{tr('{0} rule{1}', rules.length, rules.length === 1 ? '' : 's')}</span></span>}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onCloseAutoFocus={event => {
@@ -580,7 +579,10 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
           <AlertTitle>{tr("Couldn't read rules from URL")}</AlertTitle>
-          <AlertDescription>{decodeError}</AlertDescription>
+          <AlertDescription>
+            {tr(decodeError.message)}
+            {decodeError.detail && <code className="break-all">{decodeError.detail}</code>}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -797,8 +799,8 @@ export function ImageRetryBanner({ count, retryAll }: { count: number; retryAll:
   if (!count) return null
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <span role="status">{count} {count === 1 ? 'image' : 'images'} {tr("failed to load")}</span>
-      <Button size="xs" variant="outline" onClick={retryAll}><RotateCw /> {tr("Retry failed")}</Button>
+      <span role="status">{tr('{0} image{1} failed to load', count, count === 1 ? '' : 's')}</span>
+      <Button size="xs" variant="outline" onClick={retryAll}><RotateCw /> {tr("Retry failed images")}</Button>
     </div>
   )
 }

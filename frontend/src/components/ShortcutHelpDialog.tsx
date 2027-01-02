@@ -58,7 +58,7 @@ export function ShortcutHelpDialog({ open, onClose }: ShortcutHelpDialogProps) {
           ))}
         </div>
         <p className="text-center text-xs text-muted-foreground">
-          {tr("Press")} <Kbd variant="default">?</Kbd> {tr("to toggle this dialog")}
+          {tr('Press {0} to toggle this dialog', '?')}
         </p>
       </DialogContent>
     </Dialog>

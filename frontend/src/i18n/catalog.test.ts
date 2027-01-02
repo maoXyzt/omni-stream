@@ -14,7 +14,7 @@ it('keeps display placeholders valid across the feature catalogs', () => {
         expect(english, chinese).toContain(token)
       }
       // English plural suffixes are omitted in Chinese. Keep all counts and user values.
-      const required = english.replace(/\b(file|page|column)\{[12]\}/g, '$1')
+      const required = english.replace(/\b(file|page|column|item|line|node|preset|fit|issue|field|rule|image)\{[12]\}/g, '$1')
       for (const token of required.match(/\{\d+\}/g) ?? []) {
         expect(chinese, english).toContain(token)
       }

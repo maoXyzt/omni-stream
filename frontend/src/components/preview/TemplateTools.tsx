@@ -1,3 +1,4 @@
+import { UiError } from '@/i18n/ui-error'
 import { useTr } from '@/i18n'
 import { TemplateGallery } from './TemplateGallery'
 import { DelayedPreview } from './ImageSetupDialog'
@@ -29,23 +30,23 @@ export function TemplateTools(props: Props) {
   const [online, setOnline] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const [template, choose] = useState<ViewTemplate | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Error | null>(null)
   const [busy, setBusy] = useState(false)
   async function load(file: File) {
     setBusy(true)
-    setError('')
+    setError(null)
     try {
-      if (file.size > templateLimit) throw new Error(tr("Template exceeds 32 KiB."))
+      if (file.size > templateLimit) throw new UiError('Template exceeds 32 KiB.')
       choose(parseTemplate(await file.text()))
     } catch (e) {
-      setError(e instanceof SyntaxError ? tr("Invalid JSON file.") : String(e))
+      setError(e instanceof SyntaxError ? new UiError('Invalid JSON file.') : e instanceof Error ? e : new Error(String(e)))
     } finally {
       setBusy(false)
     }
   }
   function download() {
     if (!props.current) return
-    setError('')
+    setError(null)
     try {
       const data = exportTemplate(props.current, props.name || 'Card view')
       const link = document.createElement('a')
@@ -58,7 +59,7 @@ export function TemplateTools(props: Props) {
         link.remove()
         setTimeout(() => URL.revokeObjectURL(link.href), 1000)
       }
-    } catch (e) { setError(String(e)) }
+    } catch (e) { setError(e instanceof Error ? e : new Error(String(e))) }
   }
   return <div className="space-y-2 border-t pt-2 text-xs">
     {template ? <TemplateSetup {...props} template={template} cancel={() => choose(null)} />
@@ -74,13 +75,13 @@ export function TemplateTools(props: Props) {
           {busy ? <Loader2 className="animate-spin" /> : <Upload />}{tr("Import template")}
         </Button>
         <Button size="xs" variant="ghost" disabled={!props.current} onClick={download}><Download />{tr("Export template")}</Button>
-        <Button size="xs" variant="ghost" disabled={busy} onClick={() => { setError(''); setOnline(true) }}>
+        <Button size="xs" variant="ghost" disabled={busy} onClick={() => { setError(null); setOnline(true) }}>
           <Globe />{tr("Browse online templates (GitHub)")}
         </Button>
       </div>
       <p className="text-muted-foreground">{tr("Export uses the view name above, layout and fields. Storage paths and rules stay out.")}</p>
     </>}
-    {error && <p role="alert" className="text-destructive">{error}</p>}
+    {error && <p role="alert" className="text-destructive">{error instanceof UiError ? tr(error.key) : error.message}</p>}
   </div>
 }
 

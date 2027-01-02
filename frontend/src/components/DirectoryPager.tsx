@@ -48,7 +48,10 @@ export function DirectoryPager({ page, total, count, hasNext, loading, failed, o
             <span>{tr("Page {0} unavailable", page.toLocaleString())}</span>
           ) : (
             <>
-              <span>{tr('{0} item{1}', count.toLocaleString(), count === 1 ? '' : 's')}<span className="hidden @xl/pager:inline"> {tr("on this page")}</span></span>
+              <span>
+                <span className="@xl/pager:hidden">{tr('{0} item{1}', count.toLocaleString(), count === 1 ? '' : 's')}</span>
+                <span className="hidden @xl/pager:inline">{tr('{0} item{1} on this page', count.toLocaleString(), count === 1 ? '' : 's')}</span>
+              </span>
               {hasNext ? (
                 <span className="font-medium text-primary">{tr("More available")}</span>
               ) : (

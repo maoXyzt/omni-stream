@@ -1,4 +1,4 @@
-import { uiLabel, useTr } from '@/i18n'
+import { type Message, uiLabel, useTr } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { available, imageChecks, pending, probeImages, skipped, type Check } from '@/lib/image-health'
@@ -28,7 +28,9 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
   const run = useRef<AbortController | null>(null)
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<Check[]>([])
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<
+    { message: Message; args?: number[] } | { detail: string } | null
+  >(null)
   useEffect(() => () => run.current?.abort(), [])
   const failures = report.filter(c => ![available, pending, skipped].includes(c.result))
   const done = report.filter(c => c.result !== pending).length
@@ -39,7 +41,7 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
     run.current = controller
     const { signal } = controller
     setBusy(true)
-    setNotice('')
+    setNotice(null)
     const checks: Check[] = []
     let timer: number | undefined
     function publish() {
@@ -49,24 +51,30 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
       if (numbers) {
         setReport([])
         for (const [i, n] of numbers.entries()) {
-          setNotice(tr("Reading record") + ' ' + (i + 1) + ' / ' + numbers.length)
+          setNotice({ message: 'Reading record {0} / {1}', args: [i + 1, numbers.length] })
           const data = rows[n - pageStart] ?? (await source.readRows(n - 1, n)).rows[0]
           if (signal.aborted) return
-          if (!data) throw Error(tr("Record #") + n + ' ' + tr("is unavailable. Refresh the sample."))
+          if (!data) {
+            setNotice({ message: 'Record #{0} is unavailable. Refresh the sample.', args: [n] })
+            return
+          }
           checks.push(...imageChecks(n, data, images.fields, images.baseFor))
-          if (checks.length > 1000) throw Error(tr("More than 1,000 entries. Select fewer fields or a smaller sample."))
+          if (checks.length > 1000) {
+            setNotice({ message: 'More than 1,000 entries. Select fewer fields or a smaller sample.' })
+            return
+          }
         }
       } else {
         checks.push(...report.map(c => c.url && c.result !== available ? { ...c, result: pending } : c))
       }
-      setNotice('')
+      setNotice(null)
       publish()
       await probeImages(checks, signal, () => {
         if (timer === undefined) timer = window.setTimeout(() => { timer = undefined; publish() }, 150)
       })
       publish()
     } catch (error) {
-      if (!signal.aborted) setNotice(error instanceof Error ? error.message : tr("Unable to read records"))
+      if (!signal.aborted) setNotice(error instanceof Error ? { detail: error.message } : { message: 'Unable to read records' })
     } finally {
       window.clearTimeout(timer)
       if (!signal.aborted) setBusy(false)
@@ -82,10 +90,10 @@ export function ImageHealth({ images, rows, source, pageStart, sample, visit }: 
         {busy && <Button size="sm" variant="secondary" onClick={() => {
           run.current?.abort()
           setBusy(false)
-          setNotice(tr("Cancelled. Results are partial."))
+          setNotice({ message: 'Cancelled. Results are partial.' })
         }}>{tr("Cancel")}</Button>}
       </div>
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status">{'detail' in notice ? notice.detail : tr(notice.message, ...(notice.args ?? []))}</p>}
       {!!report.length && <>
         <div role="status">{done} / {report.length} {tr("processed ·")} {tr('{0} issue{1}', failures.length, failures.length === 1 ? '' : 's')} · {report.filter(c => c.result === skipped).length} {tr("skipped")}</div>
         {images.fields.map(field => {

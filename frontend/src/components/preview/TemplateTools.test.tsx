@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { setLanguage } from '@/i18n'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -137,6 +138,28 @@ it('inherits late folder settings without replacing a manually cleared image roo
     expect(apply).toHaveBeenCalledWith(expect.objectContaining({ images: { fields: ['photo'], storage: 'other', root: '' } }))
   } finally {
     act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it('translates template validation failures again without reading the file twice', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const text = vi.fn(async () => '{}')
+  try {
+    await act(async () => root.render(<TemplateTools current={null} name="" storage="local" file="a.jsonl"
+      columns={[]} rows={[]} ready apply={vi.fn()} />))
+    const input = host.querySelector('input')!
+    Object.defineProperty(input, 'files', { value: [{ size: 2, text }] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+    expect(host.textContent).toContain('Expected a named template')
+    act(() => setLanguage('zh-CN'))
+    expect(host.textContent).toContain('模板必须包含名称')
+    expect(text).toHaveBeenCalledTimes(1)
+  } finally {
+    act(() => root.unmount())
+    setLanguage('auto')
     vi.unstubAllGlobals()
   }
 })

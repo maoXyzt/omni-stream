@@ -1,3 +1,4 @@
+import { UiError } from '@/i18n/ui-error'
 import { useTr, translate } from '@/i18n'
 import {
   useEffect,
@@ -151,9 +152,10 @@ function directionForView(view: ThreeViewportView): THREE.Vector3 {
   }
 }
 
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown): string | UiError {
+  if (error instanceof UiError) return error
   if (error instanceof Error && error.message) return error.message
-  return translate("The 3D file could not be parsed.")
+  return new UiError("The 3D file could not be parsed.")
 }
 
 export function ThreeViewport({
@@ -174,7 +176,7 @@ export function ThreeViewport({
   const showGridRef = useRef(true)
   const showAxesRef = useRef(true)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | UiError | null>(null)
   const [projection, setProjection] = useState<ThreeViewportProjection>('perspective')
   const [displayMode, setDisplayMode] = useState<ThreeViewportDisplayMode>(DISPLAY_MODE_SOLID)
   const [currentView, setCurrentView] = useState<ThreeViewportView>('front')
@@ -234,7 +236,7 @@ export function ThreeViewport({
       setError(
         rendererError instanceof Error && rendererError.message
           ? rendererError.message
-          : translate("WebGL is unavailable in this browser."),
+          : new UiError("WebGL is unavailable in this browser."),
       )
       return
     }
@@ -571,7 +573,7 @@ export function ThreeViewport({
           ![...bounds.min.toArray(), ...bounds.max.toArray()].every(Number.isFinite)) {
           disposeObject(object)
           setStatus('error')
-          setError(emptyLabel ?? translate("No renderable geometry was found."))
+          setError(null)
           return
         }
         const tree = collectSceneTree(object)
@@ -615,7 +617,7 @@ export function ThreeViewport({
       renderer.forceContextLoss()
       renderer.domElement.remove()
     }
-  }, [emptyLabel, loadObject])
+  }, [loadObject])
 
   const applyViewChange = (view: ThreeViewportView) => {
     setCurrentView(view)
@@ -737,7 +739,7 @@ export function ThreeViewport({
               {tr("Failed to load 3D preview.")}
             </p>
             <p className="text-xs text-muted-foreground">
-              {error ?? emptyLabel ?? tr("No renderable geometry was found.")}
+              {error instanceof UiError ? tr(error.key) : error ?? emptyLabel ?? tr("No renderable geometry was found.")}
             </p>
           </div>
         </div>

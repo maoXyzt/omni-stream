@@ -1,3 +1,4 @@
+import { UiError } from '@/i18n/ui-error'
 import { useTr, translate } from '@/i18n'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -78,7 +79,7 @@ function makePointCloud(
     }
   }
 
-  if (written === 0) throw new Error(translate("The selected point cloud has no finite points."))
+  if (written === 0) throw new UiError("The selected point cloud has no finite points.")
 
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions.subarray(0, written * 3), 3))
@@ -149,10 +150,10 @@ export function NpzPreview({ fileKey, src, storage }: PreviewerProps) {
   const loadObject = useCallback(
     async (_signal: AbortSignal): Promise<THREE.Object3D> => {
       if (!activeArray || !activeDimensions) {
-        throw new Error(translate("Select a two-dimensional numeric array with 3 or 6 columns."))
+        throw new UiError("Select a two-dimensional numeric array with 3 or 6 columns.")
       }
       const points = sampledPointRows(activeArray, MAX_RENDERED_POINTS)
-      if (!points) throw new Error(translate("The selected array is not a renderable point cloud."))
+      if (!points) throw new UiError("The selected array is not a renderable point cloud.")
       const labels = labelArray && labelArray.shape[0] === activeArray.shape[0]
         ? sampledScalarValues(labelArray, MAX_RENDERED_POINTS)
         : null

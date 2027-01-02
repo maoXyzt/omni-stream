@@ -113,7 +113,7 @@ export function ReadmePanel({ fileKey, storage, version, onViewSource }: ReadmeP
             {/* Truncation notice when the file was too large for the initial chunk */}
             {data && !data.isFull && (
               <p className="mt-4 text-xs text-muted-foreground italic">
-                {tr("README truncated — file exceeds")} {Math.round(CHUNK_BYTES / 1024)} {tr("KiB.")}{' '}
+                {tr('README truncated — file exceeds {0} KiB.', Math.round(CHUNK_BYTES / 1024))}{' '}
                 <button
                   className="underline underline-offset-2 hover:text-foreground"
                   onClick={onViewSource}

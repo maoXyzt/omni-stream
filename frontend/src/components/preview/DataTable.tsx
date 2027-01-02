@@ -38,6 +38,7 @@ export interface DataTableColumn {
 }
 
 export interface DataTableProps {
+  unnamed?: string
   columns: DataTableColumn[]
   rows: Record<string, unknown>[]
   loading: boolean
@@ -117,7 +118,7 @@ function formatCellForSort(v: unknown): string {
 // Component
 // ---------------------------------------------------------------------------
 
-export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataTableProps) {
+export function DataTable({ columns, unnamed, rows, loading, pageIndex, pageSize }: DataTableProps) {
   const tr = useTr()
   // Single dialog instance for the whole table — beats wiring up Dialog +
   // state inside every cell (which would be hundreds of unmounted dialogs).
@@ -184,6 +185,7 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                 #
               </TableHead>
               {columns.map((c) => {
+                const label = c.name === '' && unnamed ? unnamed : c.name
                 const isSorted = sortState?.column === c.name
                 const dir = isSorted ? sortState!.dir : null
                 return (
@@ -208,14 +210,14 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                           )}
                           aria-label={
                             dir === 'asc'
-                              ? tr("Sorted ascending by {0} — click to sort descending", c.name)
+                              ? tr("Sorted ascending by {0} — click to sort descending", label)
                               : dir === 'desc'
-                                ? tr("Sorted descending by {0} — click to clear", c.name)
-                                : tr("Sort by {0}", c.name)
+                                ? tr("Sorted descending by {0} — click to clear", label)
+                                : tr("Sort by {0}", label)
                           }
                         >
                           <span className="flex items-center gap-1">
-                            <span>{c.name}</span>
+                            <span>{label}</span>
                             <span className="shrink-0 text-muted-foreground">
                               {dir === 'asc' ? (
                                 <ArrowDown className="size-3" />
@@ -242,7 +244,7 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
                           ? tr("Sorted ascending (click for descending) · this page only")
                           : dir === 'desc'
                             ? tr("Sorted descending (click to clear) · this page only")
-                            : tr("Sort by {0} · this page only", c.name)}
+                            : tr("Sort by {0} · this page only", label)}
                       </TooltipContent>
                     </Tooltip>
                   </TableHead>
@@ -293,7 +295,7 @@ export function DataTable({ columns, rows, loading, pageIndex, pageSize }: DataT
         </Table>
       </div>
       <CellValueDialog
-        cell={expanded}
+        cell={expanded?.column === '' && unnamed ? { ...expanded, column: unnamed } : expanded}
         onClose={() => setExpanded(null)}
       />
     </>

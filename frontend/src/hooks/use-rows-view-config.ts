@@ -11,7 +11,7 @@ export interface RowsViewConfig {
   /// Non-null when the URL contained a `rows=` param that couldn't be
   /// decompressed or didn't pass schema validation. The Rows page surfaces
   /// this so a corrupted shared link doesn't silently look "empty".
-  decodeError: string | null
+  decodeError: ReturnType<typeof decodeRules>['decodeError']
   setRules: (next: Node[]) => void
   clear: () => void
   /// True when the URL currently carries a `rows=` param.

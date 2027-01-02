@@ -225,7 +225,7 @@ export function ParquetSqlTab({ fileKey, storage }: Props) {
         <Alert className="shrink-0 border-amber-500/50 text-amber-600 dark:text-amber-400">
           <TriangleAlert className="size-4" />
           <AlertDescription>
-            {tr("Results truncated to")} {result.row_count} {tr("rows by the server's row cap.")}
+            {tr("Results truncated to {0} rows by the server's row cap.", result.row_count)}
           </AlertDescription>
         </Alert>
       )}

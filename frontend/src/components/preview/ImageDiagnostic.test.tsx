@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { setLanguage } from '@/i18n'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -57,4 +58,17 @@ it('reports the checked status and clears it when the failed URL changes', async
   act(() => root.render(<ImageDiagnostic src="https://other.example/b.jpg" />))
   expect(container.textContent).toContain('external')
   expect(container.querySelector('button')).toBeNull()
+})
+
+it('relabels an existing timeout without repeating diagnosis', () => {
+  const head = vi.spyOn(apiClient, 'head')
+  act(() => root.render(<ImageDiagnostic src="/api/thumb/a.jpg" timedOut />))
+  expect(container.textContent).toContain('timed out')
+  try {
+    act(() => setLanguage('zh-CN'))
+    expect(container.textContent).toContain('请求超时')
+    expect(head).not.toHaveBeenCalled()
+  } finally {
+    act(() => setLanguage('auto'))
+  }
 })
