@@ -1,3 +1,4 @@
+import { ExperimentGrid } from './ExperimentGrid'
 import { QuickFilter } from './QuickFilter'
 import { cardColumns, completeRow } from '@/lib/parquet-cards'
 import { SetupHint } from './SetupHint'
@@ -113,7 +114,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   )
   const columns = source.columns
   // Wait for the menu to release its focus trap before opening another layer.
-  const pendingTool = useRef<'rules' | 'health' | null>(null)
+  const pendingTool = useRef<'rules' | 'health' | 'matrix' | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   // pageIndex lives in `?page=N` so reloads + shared links land on the
@@ -125,6 +126,13 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   const view = useMemo(() => readCardView(searchParams), [searchParams])
   const [draft, setDraft] = useState<Partial<CardView> | null>(null)
   const displayed = draft ? { ...view, ...draft } : view
+  const grid = searchParams.get('matrix')
+  function updateGrid(value: string | null) {
+    const params = new URLSearchParams(searchParams)
+    if (value === null) params.delete('matrix')
+    else params.set('matrix', value)
+    setSearchParams(params, { replace: true, state: location.state })
+  }
   const rawImages = searchParams.get('images')
   const savedImages = useMemo(() => readImageSetup(rawImages), [rawImages])
   const repair = (field: string, value?: string) => setSetup({ field, value })
@@ -227,9 +235,9 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   // Page-scoped query. Previous cards stay visible while another page from
   // this file loads, but never leak across storage or file switches.
   const [viewsOpen, setViewsOpen] = useState(false)
-  const projectionKey = useMemo(() => rules.length || draft || setup || dialogOpen || viewsOpen
+  const projectionKey = useMemo(() => rules.length || draft || setup || dialogOpen || viewsOpen || grid !== null
     ? undefined : JSON.stringify(cardColumns(source, view, savedImages?.fields)),
-  [source, view, savedImages, rules.length, draft, setup, dialogOpen, viewsOpen])
+  [source, view, savedImages, rules.length, draft, setup, dialogOpen, viewsOpen, grid])
   const projection = useMemo<string[] | undefined>(() =>
     projectionKey ? JSON.parse(projectionKey) : undefined, [projectionKey])
   const recordOptions = (index: number) => ({
@@ -521,9 +529,12 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
               if (!tool) return
               event.preventDefault()
               if (tool === 'rules') setDialogOpen(true)
+              else if (tool === 'matrix') updateGrid('[]')
               else setNavigation('health')
             }}>
               <DropdownMenuItem onSelect={() => { pendingTool.current = 'rules' }}><Settings2 />Advanced rules</DropdownMenuItem>
+              {images && <DropdownMenuItem disabled={!pageSettled || !rows.length}
+                onSelect={() => { pendingTool.current = 'matrix' }}><Images />Experiment grid</DropdownMenuItem>}
               {images && <DropdownMenuItem disabled={!pageSettled || !rows.length}
                 onSelect={() => { pendingTool.current = 'health' }}><Images />Check images</DropdownMenuItem>}
             </DropdownMenuContent>
@@ -624,6 +635,9 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
         </div>
       </div>
 
+      {grid !== null && images && !viewing && pageSettled && rows.length > 0 &&
+        <ExperimentGrid key={JSON.stringify([pageStart, rawImages])} raw={grid} update={updateGrid}
+          images={images} start={pageStart} rows={rows} names={[...fieldNames, ...nested]} />}
       {viewing && rowNumber && (
         <DatasetViewer number={rowNumber} total={totalRows} row={waitingForStorage ? undefined : projection ? fullRecord.data : activeRow} focus={focus}
           images={images ?? { fields: [], onRepair: repair, baseFor: () => ({ ok: false, reason: 'No image setup' }) }}
