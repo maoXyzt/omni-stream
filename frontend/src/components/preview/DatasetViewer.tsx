@@ -116,7 +116,7 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
           }
         }}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        className={hideControls ? 'flex h-dvh max-h-dvh max-w-screen flex-col gap-0 rounded-none border-0 p-0 sm:max-w-screen' : "flex h-[96dvh] max-h-[96dvh] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]"}>
+        className={hideControls ? 'flex h-dvh max-h-dvh max-w-screen flex-col gap-0 rounded-none border-0 p-0 sm:max-w-screen' : "flex h-dvh max-h-dvh max-w-full max-sm:rounded-none sm:h-[96dvh] sm:max-h-[96dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[96vw]"}>
         {hideControls && <Button variant="secondary" size="icon-sm" className="absolute right-2 top-2 z-30 opacity-60 hover:opacity-100"
           aria-label="Exit immersive view" onClick={() => setImmersive(false)}><Minimize /></Button>}
         <header hidden={hideControls} className="flex items-center border-b px-1 py-1.5 sm:gap-1 sm:px-3">
@@ -134,7 +134,7 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
           </DialogTitle>
           <Button size="icon-sm" variant="ghost" aria-label="Next row" title="Next row (→)"
             disabled={!row || !canNext} onClick={() => step(1)}><ChevronRight /></Button>
-          {comparison && startBlind && <Button size="xs" variant="outline" disabled={!ready} onClick={startBlind}>
+          {comparison && startBlind && <Button className="max-[380px]:hidden" size="xs" variant="outline" disabled={!ready} onClick={startBlind}>
             Blind test
           </Button>}
           <Button variant="ghost" size="icon-sm" className="ml-auto" title={focus ? 'Copy focus link' : 'Copy image link'} aria-label={focus ? 'Copy focus link' : 'Copy image link'}
@@ -148,7 +148,7 @@ export function DatasetViewer({ startBlind, focus, sample, navigationOpen, navig
             <Button size="icon-sm" variant="ghost" aria-label="Lock viewport" aria-pressed={locked}
               className="hidden aria-pressed:bg-accent sm:inline-flex" title="Keep zoom and pan across rows"
               onClick={() => setLocked(v => !v)}>{locked ? <Lock /> : <LockOpen />}</Button>
-            <ViewerTools key={selection} surface={surface} locked={locked} toggleLock={() => setLocked(v => !v)} baseFor={images.baseFor} inspect={inspect}
+            <ViewerTools startBlind={comparison && ready ? startBlind : undefined} key={selection} surface={surface} locked={locked} toggleLock={() => setLocked(v => !v)} baseFor={images.baseFor} inspect={inspect}
               items={!ready ? [] : comparison ? [preferred, comparison.second].map(pos => items.find(item => sameImage(item, pos))) : [current]}
               toggleHelp={() => setHelp(v => !v)} toggleInspect={() => setInspect(v => !v)} immerse={() => setImmersive(true)} />
           </>}

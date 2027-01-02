@@ -153,10 +153,15 @@ it('opens a shared experiment grid and compares images from different records', 
   }))
   const tiles = document.querySelectorAll('[data-grid-tile]')
   expect(tiles.length).toBe(4)
+  expect(tiles[0].getAttribute('aria-label')).toBe('#1 · source')
   for (const n of [0, 3]) {
     await act(async () => tiles[n].querySelector<HTMLButtonElement>('button[aria-label="Open image at full size"]')!.click())
   }
   const comparison = document.querySelector('[aria-label="Image comparison"]')!
+  const zoom = comparison.querySelector('[aria-label="Image zoom"]')!
+  expect([...zoom.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual([
+    'Original resolution', 'Zoom out', 'Fit both images', 'Zoom in',
+  ])
   expect(comparison.querySelector('select[aria-label="Image A"]')?.getAttribute('title')).toContain('#1')
   expect(comparison.querySelector('select[aria-label="Image B"]')?.getAttribute('title')).toContain('#2')
   await act(async () => comparison.querySelector<HTMLButtonElement>('[aria-label="Difference"]')!.click())
@@ -195,6 +200,8 @@ it('keeps blind votes local, gates rating on both loads and restores progress af
   const dialog = () => document.querySelector<HTMLElement>('[role=dialog]')!
   const button = (label: string) => [...dialog().querySelectorAll('button')].find(b => b.textContent === label)!
   expect(dialog().textContent).not.toContain('source')
+  expect(dialog().querySelector('[data-slot=dialog-close]')).toBeNull()
+  expect(button('Copy test link').parentElement).toBe(button('Exit').parentElement)
   expect(button('↓ Tie').disabled).toBe(true)
   const failed = dialog().querySelector('img')!
   act(() => failed.dispatchEvent(new Event('error')))
@@ -266,4 +273,40 @@ it.each(['blind', 'grid'])('reads only the current Parquet page in shared %s mod
       expect(button.disabled).toBe(false)
     } finally { encode.mockRestore() }
   }
+})
+
+it('opens the matrix from cards and preserves the shared image setup across axis changes', async () => {
+  roster.ready = true
+  const images = JSON.stringify({ v: 1, storage: 'local', root: '', fields: ['source', 'mask'] })
+  await render(new URLSearchParams({ images }))
+  const button = [...container.querySelectorAll('button')].find(b => b.textContent === 'Experiment grid')!
+  await act(async () => button.click())
+  const axes = () => document.querySelectorAll<HTMLSelectElement>('[role=dialog] select')
+  expect(axes()).toHaveLength(3)
+  await act(async () => {
+    const column = axes()[1]
+    column.value = 'source'
+    column.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(axes()).toHaveLength(4)
+  const params = new URLSearchParams(container.querySelector('output')!.textContent!)
+  expect(params.get('images')).toBe(images)
+  expect(JSON.parse(params.get('matrix')!)[1]).toBe('source')
+  expect([...document.querySelectorAll('button')].filter(b => b.textContent === 'Export PNG')).toHaveLength(1)
+})
+
+it('starts a blind test from the narrow viewer menu without losing the comparison', async () => {
+  roster.ready = true
+  const params = new URLSearchParams({
+    images: JSON.stringify({ v: 1, storage: 'local', root: '', fields: ['source', 'mask'] }),
+    row: '1', viewer: '1', field: 'source', index: '1', compare: 'split', fieldB: 'mask', indexB: '1',
+  })
+  await render(params)
+  const trigger = document.querySelector<HTMLButtonElement>('[aria-label="Image tools"]')!
+  await act(async () => { trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  const item = [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(el => el.textContent?.trim() === 'Blind test')!
+  await act(async () => item.click())
+  const link = new URLSearchParams(container.querySelector('output')!.textContent!)
+  expect(Number(link.get('blind'))).toBeGreaterThan(0)
+  for (const [key, value] of params) expect(link.get(key)).toBe(value)
 })

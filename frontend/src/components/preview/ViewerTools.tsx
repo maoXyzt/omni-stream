@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
-import { Copy, Download, Ellipsis, FolderOpen, Pipette, Scan, Lock, Keyboard, Link2 } from 'lucide-react'
+import { Copy, Download, Ellipsis, FolderOpen, Pipette, Scan, EyeOff, Lock, Keyboard, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -61,7 +61,8 @@ function FileActions({ storage, file, url, image, side }: {
   )
 }
 
-export function ViewerTools({ surface, items, baseFor, inspect, toggleInspect, toggleHelp, locked, toggleLock, immerse }: {
+export function ViewerTools({ startBlind, surface, items, baseFor, inspect, toggleInspect, toggleHelp, locked, toggleLock, immerse }: {
+  startBlind?: () => void
   surface: Surface
   items: (DatasetImage | undefined)[]
   baseFor: CardImageSettings['baseFor']
@@ -79,6 +80,7 @@ export function ViewerTools({ surface, items, baseFor, inspect, toggleInspect, t
         <Button size="icon-sm" variant="ghost" title="Image tools" aria-label="Image tools"><Ellipsis /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-[75dvh] overflow-y-auto">
+        {startBlind && <DropdownMenuItem className="min-[380px]:hidden" onSelect={startBlind}><EyeOff /> Blind test</DropdownMenuItem>}
         <DropdownMenuItem className="sm:hidden" onSelect={toggleLock}><Lock /> {locked ? 'Unlock' : 'Lock'} viewport</DropdownMenuItem>
         <DropdownMenuItem onSelect={toggleInspect}><Pipette /> {inspect ? 'Hide' : 'Show'} pixel inspector</DropdownMenuItem>
         <DropdownMenuItem onSelect={immerse}><Scan /> Immersive view (V)</DropdownMenuItem>

@@ -7,7 +7,7 @@ import { nestedFields } from '@/lib/nested-fields'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ellipsis, AlertCircle, ChevronLeft, ChevronRight, Shuffle, Images, Loader2, RotateCw, Settings2 } from 'lucide-react'
+import { Ellipsis, AlertCircle, ChevronLeft, ChevronRight, Shuffle, Images, Grid2X2, Loader2, RotateCw, Settings2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -521,6 +521,10 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
               <span className="hidden text-xs text-muted-foreground sm:inline">{detected.length} detected</span>
             )}
           </Button>
+          {images && <Button className="hidden xl:inline-flex" variant="ghost" size="sm"
+            disabled={!pageSettled || !rows.length} onClick={() => updateGrid('[]')}>
+            <Grid2X2 />Experiment grid
+          </Button>}
           <span className="mx-1 hidden h-4 border-l sm:block" />
           <ViewPresets pageFailure={errorMessage ? { message: errorMessage, retry } : undefined}
             rows={rows} onDiscovery={setViewsOpen} key={JSON.stringify([storage, fileKey])} storage={storage ?? ''} file={fileKey}

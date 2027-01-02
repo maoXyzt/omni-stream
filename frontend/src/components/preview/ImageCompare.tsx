@@ -264,7 +264,7 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
           )
         })}
         {analysis && status.every(s => s === 'loaded') &&
-          <PixelAnalysis key={JSON.stringify([mode, regionUrl, !!activeRegion])} stage={stage}
+          <PixelAnalysis key={JSON.stringify([mode, regionUrl, !!activeRegion])} stage={stage} immersive={immersive}
             transform={'translate(' + visible.x * 100 + '%, ' + visible.y * 100 + '%) scale(' + analysisZoom + ')'}
             maskOnly={mask} options={analysis} regionUrl={regionUrl} color={color} opacity={opacity} />}
         {!split && mode === 'slider' && (
@@ -322,12 +322,12 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
           {!mask && <>
             <label className="flex items-center gap-1 text-xs" title="Maximum change in any RGB channel, 0–255">
               Threshold
-              <input type="range" min={0} max={255} className="w-24" value={analysis.threshold}
+              <input type="range" min={0} max={255} className="w-20 @[26rem]:w-24" value={analysis.threshold}
                 onChange={e => update({ analysis: { ...analysis, threshold: e.target.valueAsNumber } })} />
               {analysis.threshold}
             </label>
             {(regions.length > 0 || activeRegion) && <select value={regionIndex} aria-label="Region mask"
-              className="h-8 max-w-44 rounded border bg-background text-xs"
+              className="h-8 pointer-coarse:min-h-11 max-w-28 @[28rem]:max-w-44 rounded border bg-background text-xs"
               onChange={e => {
                 const item = regions[Number(e.target.value)]
                 update({ analysis: { ...analysis, region: item && { field: item.field, index: item.index } } })
@@ -351,26 +351,28 @@ function Stage({ stage, regions, sources, comparison, update, initialView, saveV
             {mask && <input type="color" aria-label="Mask color" className="size-7 cursor-pointer" value={color}
               onChange={e => update({ color: e.target.value })} />}
             <label className="flex items-center gap-2">{analysis ? 'Opacity' : 'B'}
-              <input type="range" aria-label="Overlay opacity" min={0} max={100} className="w-24 accent-primary"
+              <input type="range" aria-label="Overlay opacity" min={0} max={100} className="w-16 @[26rem]:w-24 accent-primary"
                 value={opacity} onChange={e => update({ opacity: e.target.valueAsNumber })} />
               <span className="w-9 tabular-nums">{opacity}%</span>
             </label>
           </div>
         )}
-        <Button size="sm" variant="ghost" aria-label="Original resolution" className="aria-pressed:bg-accent" aria-pressed={!!view.actual && view.zoom === 1}
-          onClick={() => setView({ ...fit, actual: true })}>1:1</Button>
         {toggle && (
           <Button variant="secondary" size="sm" title="Hold Space to peek at the other image"
             aria-label={showB ? 'Show A' : 'Show B'} onClick={() => update({ showB: !showB })}>
             <ArrowLeftRight /> Show {showB ? 'A' : 'B'}<span className="hidden text-xs text-muted-foreground sm:inline">Hold Space</span>
           </Button>
         )}
-        <Button size="icon-sm" variant="ghost" aria-label="Zoom out" disabled={view.zoom <= (view.actual ? 0.05 : 1)} onClick={() => zoom(0.8)}><Minus /></Button>
-        <Button size="sm" variant="ghost" aria-label="Fit both images" title="Reset zoom and pan (0)"
-          aria-pressed={!view.actual && view.zoom === 1}
-          className="min-w-16 tabular-nums aria-pressed:bg-accent" onClick={() => setView(fit)}>
-          {!view.actual && view.zoom === 1 ? 'Fit' : Math.round(view.zoom * 100) + '%'}</Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Zoom in" disabled={view.zoom >= 16} onClick={() => zoom(1.25)}><Plus /></Button>
+        <div role="group" aria-label="Image zoom" className="flex shrink-0 items-center gap-px">
+          <Button size="sm" variant="ghost" aria-label="Original resolution" className="aria-pressed:bg-accent" aria-pressed={!!view.actual && view.zoom === 1}
+            onClick={() => setView({ ...fit, actual: true })}>1:1</Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Zoom out" disabled={view.zoom <= (view.actual ? 0.05 : 1)} onClick={() => zoom(0.8)}><Minus /></Button>
+          <Button size="sm" variant="ghost" aria-label="Fit both images" title="Reset zoom and pan (0)"
+            aria-pressed={!view.actual && view.zoom === 1}
+            className="min-w-14 tabular-nums aria-pressed:bg-accent" onClick={() => setView(fit)}>
+            {!view.actual && view.zoom === 1 ? 'Fit' : Math.round(view.zoom * 100) + '%'}</Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Zoom in" disabled={view.zoom >= 16} onClick={() => zoom(1.25)}><Plus /></Button>
+        </div>
       </div>
     </>
   )
