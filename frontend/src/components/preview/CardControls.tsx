@@ -16,6 +16,7 @@ interface Props {
   view: CardView
   onChange: (change: Partial<CardView>) => void
   preview?: (draft: Partial<CardView> | null) => void
+  pageFailure?: { message: string, retry: () => void }
   rows?: Record<string, unknown>[] | null
   nested?: string[]
   hasChat?: boolean
@@ -74,7 +75,7 @@ export function CardControls(props: Props) {
   )
 }
 
-function FieldsDialog({ rows, preview, nested = [], view, onChange, names, images, custom, close }: Props & { close: () => void }) {
+function FieldsDialog({ pageFailure, rows, preview, nested = [], view, onChange, names, images, custom, close }: Props & { close: () => void }) {
   const [schema, setSchema] = useState(false)
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState(view)
@@ -132,10 +133,10 @@ function FieldsDialog({ rows, preview, nested = [], view, onChange, names, image
         {rows !== undefined && <Button size="sm" variant={schema ? 'secondary' : 'outline'} aria-pressed={schema}
           onClick={() => setSchema(!schema)}>Schema</Button>}
       </div>
-      {schema ? rows ? (
-        <DatasetSchema rows={rows} names={[...new Set([...names, ...nested, ...selected, ...pins])].filter(matches)} selected={checked}
+      {schema ? (
+        <DatasetSchema failure={pageFailure} columns={names} rows={rows} names={[...new Set([...names, ...nested, ...selected, ...pins])].filter(matches)} selected={checked}
           toggle={name => setSelected(checked.has(name) ? selected.filter(n => n !== name) : [...selected, name])} />
-      ) : <p role="status" className="text-sm text-muted-foreground">Waiting for page data…</p> : <>
+      ) : <>
       <div className="flex items-center gap-1 text-xs">
         <span aria-live="polite" className="mr-auto text-muted-foreground">{selected.length} selected</span>
         <Button size="xs" variant="ghost" onClick={() => setSelected([...new Set([...selected, ...visible, ...nestedMatches])])}>

@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { fieldValue, nestedPrefix } from '@/lib/nested-fields'
 
 type Row = Record<string, unknown>
@@ -12,13 +14,13 @@ function describe(value: NonNullable<unknown>) {
   return [typeof value, typeof value === 'string' ? JSON.stringify(example) : example]
 }
 
-function profileField(rows: Row[], name: string) {
+function profileField(rows: Row[], name: string, literal: boolean) {
   const types = new Map<string, number>()
   let missing = 0
   let nulls = 0
   let sample = ''
   for (const row of rows) {
-    const value = fieldValue(row, name)
+    const value = literal && !Object.hasOwn(row, name) ? undefined : fieldValue(row, name)
     if (value === undefined) missing++
     else if (value === null) nulls++
     else {
@@ -30,18 +32,34 @@ function profileField(rows: Row[], name: string) {
   return { types, missing, nulls, sample, populated: rows.length - missing - nulls }
 }
 
-export function DatasetSchema({ rows, names, selected, toggle }: {
-  rows: Row[]
+export function DatasetSchema({ rows, failure, names, columns, selected, toggle }: {
+  rows?: Row[] | null
+  failure?: { message: string, retry: () => void }
   names: string[]
+  columns: string[]
   selected: Map<string, number>
   toggle: (name: string) => void
 }) {
+  if (failure) return (
+    <div role="alert" className="min-h-0 overflow-auto rounded-md border p-3 text-sm">
+      <p className="mb-2 break-words">{failure.message}</p>
+      <Button size="sm" variant="outline" onClick={failure.retry}>Retry</Button>
+    </div>
+  )
+  if (!rows) return (
+    <div role="status" aria-label="Loading schema" className="space-y-2">
+      <Skeleton className="h-5 w-2/3" />
+      <Skeleton className="h-14" />
+      <Skeleton className="h-14" />
+    </div>
+  )
   if (!rows.length) return <p className="text-sm text-muted-foreground">No records to inspect.</p>
   const sample = rows.slice(0, 100)
   // A fan-out selector synthesizes an array even for absent fields.
   // Profile arrays at their root so coverage always refers to records.
+  const literal = new Set(columns)
   const fields = names.filter(name => !name.startsWith(nestedPrefix) || !name.includes('[]') ||
-    sample.some(row => Object.hasOwn(row, name)))
+    literal.has(name))
   return (
     <section aria-label="Dataset schema" className="min-h-0 overflow-auto rounded-md border text-xs">
       <div className="sticky top-0 border-b bg-muted px-3 py-2 text-muted-foreground">
@@ -51,7 +69,7 @@ export function DatasetSchema({ rows, names, selected, toggle }: {
       </div>
       {!fields.length && <p className="p-3">No matching fields</p>}
       {fields.slice(0, 100).map(name => {
-        const { types, missing, nulls, sample: example, populated } = profileField(sample, name)
+        const { types, missing, nulls, sample: example, populated } = profileField(sample, name, literal.has(name))
         return (
           <label key={name} className="flex cursor-pointer items-start gap-2 border-b px-3 py-2 last:border-0 hover:bg-muted/50">
             <input type="checkbox" aria-label={name || '(unnamed)'} className="mt-0.5"

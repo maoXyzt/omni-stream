@@ -42,8 +42,8 @@ it('profiles loaded values and applies nested fields only on confirmation', asyn
   const root = createRoot(container)
   const change = vi.fn()
   try {
-    const rows = [{ a: 0, meta: { id: false } }, { a: null }, { a: '' }, {}, { a: 'x'.repeat(500) }]
-    await act(async () => root.render(<CardControls names={['a', 'meta']} nested={['↳ meta.id', '↳ list[].id']}
+    const rows = [{ a: 0, meta: { id: false }, list: [] }, { a: null }, { a: '' }, {}, { a: 'x'.repeat(500) }]
+    await act(async () => root.render(<CardControls names={['a', 'meta', 'list', '↳ literal[].id']} nested={['↳ meta.id', '↳ list[].id']}
       rows={rows} custom={false} view={{ ...defaultView, fields: ['a'] }} onChange={change} />))
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-haspopup=dialog]')!.click())
     const dialog = document.querySelector<HTMLElement>('[role=dialog]')!
@@ -54,11 +54,39 @@ it('profiles loaded values and applies nested fields only on confirmation', asyn
     expect(section.textContent).toContain('number 1 · string 2 · null 1 · missing 1')
     expect(section.textContent).toContain('boolean 1 · missing 4')
     expect(section.textContent).not.toContain('list[].id')
+    expect(section.textContent).toContain('array 1 · missing 4')
+    expect(section.querySelector('[aria-label="↳ literal[].id"]')?.closest('label')?.textContent).toContain('missing 5')
     expect(section.querySelector('code')!.textContent).toBe('0')
     await act(async () => section.querySelector<HTMLInputElement>('[aria-label="↳ meta.id"]')!.click())
     expect(change).not.toHaveBeenCalled()
     await click('Apply')
     expect(change).toHaveBeenCalledWith(expect.objectContaining({ fields: ['a', '↳ meta.id'] }))
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it('distinguishes loading, failure with retry, and empty schema without closing Fields', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const retry = vi.fn()
+  const render = (rows: Record<string, unknown>[] | null, failed = false) => act(async () =>
+    root.render(<CardControls names={[]} rows={rows} custom={false} view={defaultView} onChange={vi.fn()}
+      pageFailure={failed ? { message: 'Read failed', retry } : undefined} />))
+  try {
+    await render(null)
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-haspopup=dialog]')!.click())
+    const dialog = document.querySelector<HTMLElement>('[role=dialog]')!
+    await act(async () => [...dialog.querySelectorAll('button')].find(b => b.textContent === 'Schema')!.click())
+    expect(dialog.querySelector('[aria-label="Loading schema"] [data-slot=skeleton]')).toBeTruthy()
+    await render(null, true)
+    expect(dialog.querySelector('[role=alert]')?.textContent).toContain('Read failed')
+    await act(async () => dialog.querySelector<HTMLButtonElement>('[role=alert] button')!.click())
+    expect(retry).toHaveBeenCalledOnce()
+    await render([])
+    expect(dialog.textContent).toContain('No records to inspect')
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()
