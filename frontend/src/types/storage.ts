@@ -139,6 +139,7 @@ export interface ConvertAccepted {
 
 /** Response from GET /api/convert/{job_id}. */
 export interface ConvertStatus {
+  retry_full_scan?: boolean
   job_id: string
   /** `"running"` | `"done"` | `"failed"` */
   state: 'running' | 'done' | 'failed'

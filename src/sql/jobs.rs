@@ -38,6 +38,7 @@ enum JobState {
     summary: String,
     hint: String,
     raw: String,
+    retry_full_scan: bool,
   },
 }
 
@@ -67,6 +68,8 @@ pub struct JobStatusResponse {
   pub hint: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub raw: Option<String>,
+  #[serde(skip_serializing_if = "std::ops::Not::not")]
+  pub retry_full_scan: bool,
 }
 
 /// Thread-safe, in-memory registry of background conversion jobs.
@@ -130,9 +133,35 @@ impl JobRegistry {
 
   /// Mark a job as failed with a classified diagnosis.
   pub fn fail(&self, id: &str, summary: String, hint: String, raw: String) {
+    self.finish_failure(id, summary, hint, raw, false);
+  }
+
+  pub(super) fn fail_with_scan_retry(&self, id: &str, raw: String) {
+    self.finish_failure(
+      id,
+      "A JSON record did not match the inferred fields or types.".into(),
+      "Scan all records to detect late fields and mixed types before converting. This can take longer and read the file twice.".into(),
+      raw,
+      true,
+    );
+  }
+
+  fn finish_failure(
+    &self,
+    id: &str,
+    summary: String,
+    hint: String,
+    raw: String,
+    retry_full_scan: bool,
+  ) {
     let mut map = self.inner.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(e) = map.get_mut(id) {
-      e.state = JobState::Failed { summary, hint, raw };
+      e.state = JobState::Failed {
+        summary,
+        hint,
+        raw,
+        retry_full_scan,
+      };
       e.finished = Some(Instant::now());
     }
   }
@@ -170,6 +199,7 @@ impl JobRegistry {
         summary: None,
         hint: None,
         raw: None,
+        retry_full_scan: false,
       },
       JobState::Done {
         output_key,
@@ -183,8 +213,14 @@ impl JobRegistry {
         summary: None,
         hint: None,
         raw: None,
+        retry_full_scan: false,
       },
-      JobState::Failed { summary, hint, raw } => JobStatusResponse {
+      JobState::Failed {
+        summary,
+        hint,
+        raw,
+        retry_full_scan,
+      } => JobStatusResponse {
         job_id: id.to_owned(),
         state: "failed",
         elapsed_ms,
@@ -193,6 +229,7 @@ impl JobRegistry {
         summary: Some(summary.clone()),
         hint: Some(hint.clone()),
         raw: Some(raw.clone()),
+        retry_full_scan: *retry_full_scan,
       },
     };
     Some(resp)

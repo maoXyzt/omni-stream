@@ -36,6 +36,7 @@ curl 'http://127.0.0.1:28080/api/proxy/hello.txt'
 - `POST /api/move` —— JSON 字段为 `from`、`to`，可选 `storage`、`overwrite`。
 - `POST /api/query` —— DuckDB 只读查询。
 - `POST /api/convert` —— 用 `key` 指定源文件，返回 202 和 `job_id`。用 `GET /api/convert/{job_id}` 轮询进度。
+  - JSONL / NDJSON 默认抽样推断字段。若失败响应包含 `retry_full_scan: true`，可用同一 `key` 和 `storage` 重新提交并添加 `"full_scan": true`。这会扫描所有记录来推断类型，可能额外读取一次源文件。覆盖已有输出仍需显式传入 `"overwrite": true`。CSV / TSV 不接受全量 JSON 推断。
 
 文件写入、SQL 查询和格式转换的启用条件不同，见[编辑指南](edit_features_guide.md)。
 

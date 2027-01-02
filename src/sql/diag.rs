@@ -196,12 +196,15 @@ pub fn diagnose(target: &SqlTarget, context: Option<&str>, raw: &str) -> Option<
   }
 
   // Rule 7 — JSON / CSV parse error (most relevant for the convert endpoint).
-  // Only fire when a file-reader function name appears in the error — bare
+  // Match reader names or specific JSON reader diagnostics — bare
   // "invalid input syntax" and "malformed" are too broad: they also match
   // SQL type-cast errors ("invalid input syntax for type INTEGER") and S3
   // configuration errors ("Malformed URL", "malformed endpoint").
-  let is_parse_error =
-    lower.contains("read_json") || lower.contains("read_csv") || lower.contains("json parse error");
+  let is_parse_error = lower.contains("read_json")
+    || lower.contains("read_csv")
+    || lower.contains("json parse error")
+    || lower.starts_with("invalid input error: malformed json in file")
+    || lower.starts_with("invalid input error: json transform error in file");
   if is_parse_error {
     return Some(Diagnosis {
       summary: "The source file could not be parsed as JSON/CSV.".into(),
