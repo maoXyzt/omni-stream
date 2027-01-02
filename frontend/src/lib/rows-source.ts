@@ -55,7 +55,8 @@ export interface ReadRowsResult {
 
 export interface RowsSource {
   parquet?: ParquetSource
-  kind: 'parquet' | 'jsonl' | 'json' | 'csv'
+  kind: 'parquet' | 'jsonl' | 'json' | 'csv' | 'folder'
+  folder?: { images: string[], partial: boolean, snapshot: number }
   columns: ColumnInfo[]
   /// Best-known row count at source-load time. Parquet's metadata gives the
   /// exact number; jsonl whole-file load knows it after parsing; jsonl

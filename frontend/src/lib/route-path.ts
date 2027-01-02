@@ -34,3 +34,12 @@ export function getSidebarEntryRoute(
     cleanKey,
   }
 }
+
+export function datasetPrefix(key: string) {
+  const path = key.replace(/^\/+|\/+$/g, '')
+  return path ? path + '/' : ''
+}
+
+export function datasetRoute(storage: string, key: string) {
+  return '/dataset/' + encodeURIComponent(storage) + '/' + encodePathSegments(datasetPrefix(key))
+}

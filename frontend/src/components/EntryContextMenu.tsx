@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { datasetRoute } from '@/lib/route-path'
 import { fileCopies, previewLink } from '@/lib/file-export'
 import { copyText as writeClipboard } from '@/lib/clipboard'
 import { useCallback, useState, type ReactNode } from 'react'
@@ -195,6 +197,13 @@ export function EntryContextMenu({
       <ContextMenu>
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
         <ContextMenuContent>
+          {entry.is_dir && storageName && (
+            <ContextMenuItem asChild>
+              <Link to={datasetRoute(storageName, entry.key)}>
+                <FolderTree /> Open as dataset
+              </Link>
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={() => copyText(name, 'name')}>
             <Copy />
             Copy name

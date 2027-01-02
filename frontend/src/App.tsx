@@ -35,6 +35,7 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <StorageRedirect /> },
       { path: '/s/:storage/*', element: <FileList /> },
+      { path: '/dataset/:storage/*', element: <RowsPage folder /> },
       { path: '/r/:storage/*', element: <RowsPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
