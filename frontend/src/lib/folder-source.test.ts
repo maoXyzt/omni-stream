@@ -1,3 +1,4 @@
+import { datasetRoute, datasetPrefix } from './route-path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { listFiles } from '@/api/storage'
 import { folderSource } from './folder-source'
@@ -34,4 +35,10 @@ it('limits S3 pages and fan-out, retaining partial results and supporting cancel
   expect(result.folder?.partial).toBe(true)
   await expect(folderSource('run/', 's', AbortSignal.abort())).rejects.toThrow()
   await expect(folderSource('run/', 's', signal)).rejects.toThrow('No supported images')
+})
+
+it('canonicalizes and escapes folder links without changing the storage key', () => {
+  expect(datasetPrefix('/r #?/a///')).toBe('r #?/a/')
+  expect(datasetRoute('a b', '/r #?/a/')).toBe('/dataset/a%20b/r%20%23%3F/a/')
+  expect(datasetRoute('s', 'x')).toBe(datasetRoute('s', 'x/'))
 })

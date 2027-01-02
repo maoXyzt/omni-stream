@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { datasetRoute } from '@/lib/route-path'
 import { fileCopies, previewLink } from '@/lib/file-export'
 import { copyText as writeClipboard } from '@/lib/clipboard'
 import { useCallback, useState, type ReactNode } from 'react'
@@ -44,7 +46,7 @@ import { Input } from '@/components/ui/input'
 import { FileDetailsDialog } from '@/components/FileDetailsDialog'
 import { useFavorites } from '@/hooks/use-favorites'
 import { useStorages } from '@/hooks/use-storage'
-import { absolutePathOf, basenameOf, encodeKey } from '@/lib/path'
+import { absolutePathOf, basenameOf } from '@/lib/path'
 import type { FileEntry } from '@/types/storage'
 
 interface EntryContextMenuProps {
@@ -197,9 +199,9 @@ export function EntryContextMenu({
         <ContextMenuContent>
           {entry.is_dir && storageName && (
             <ContextMenuItem asChild>
-              <a href={`/dataset/${encodeURIComponent(storageName)}/${encodeKey(entry.key)}`}>
+              <Link to={datasetRoute(storageName, entry.key)}>
                 <FolderTree /> Open as dataset
-              </a>
+              </Link>
             </ContextMenuItem>
           )}
           <ContextMenuItem onClick={() => copyText(name, 'name')}>

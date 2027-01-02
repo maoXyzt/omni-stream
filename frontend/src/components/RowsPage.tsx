@@ -14,7 +14,8 @@ import { useStorages } from '@/hooks/use-storage'
 import { extractErrorDetail } from '@/lib/api-error'
 import { copyText } from '@/lib/clipboard'
 import { folderSource } from '@/lib/folder-source'
-import { encodeKey } from '@/lib/path'
+import { datasetPrefix } from '@/lib/route-path'
+import { folderLink } from '@/lib/image-inspection'
 import { withImageSetup, MAX_IMAGE_FIELDS } from '@/lib/image-setup'
 import { loadRowsSource } from '@/lib/rows-source'
 
@@ -31,7 +32,7 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
   // first segment is the file's top-level directory, not an empty string.
   const path = (params['*'] ?? '').replace(/^\/+/, '')
 
-  const fileKey = folder && path ? path.replace(/\/+$/, '') + '/' : path
+  const fileKey = folder ? datasetPrefix(path) : path
   const storagesQuery = useStorages()
   const src = proxyUrl(fileKey, storageName || undefined)
 
@@ -39,7 +40,8 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
     queryKey: [folder ? 'folder-source' : 'rows-source', storageName, fileKey] as const,
     queryFn: folder ? ({ signal }) => folderSource(fileKey, storageName, signal) : () => loadRowsSource(src, fileKey),
     enabled: fileKey.length > 0,
-    staleTime: folder ? Infinity : 60_000,
+    staleTime: 60_000,
+    refetchOnWindowFocus: folder ? false : undefined,
     retry: folder ? false : 1,
   })
 
@@ -88,11 +90,7 @@ export function RowsPage({ folder = false }: { folder?: boolean }) {
     return <Navigate replace to={{ search: preset.toString() }} />
   }
 
-  const backToBrowser = () => {
-    const lastSlash = fileKey.lastIndexOf('/')
-    const parentDir = lastSlash >= 0 ? fileKey.slice(0, lastSlash + 1) : ''
-    navigate(`/s/${encodeURIComponent(storageName)}/${parentDir ? encodeKey(parentDir) + "/" : ""}`)
-  }
+  const backToBrowser = () => navigate(folderLink(storageName, fileKey))
 
   const fileName = fileKey.replace(/\/$/, '').split('/').pop() ?? fileKey
   const sourceError = sourceQuery.error
