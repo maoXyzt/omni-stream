@@ -57,3 +57,11 @@ it('only associates record dimensions with an unambiguous single image', () => {
   expect(render(['a.jpg'])).toContain('1024 × 768')
   expect(render(['a.jpg', 'b.jpg'])).not.toContain('1024 × 768')
 })
+
+it.each([2, 3, 4])('uses the wide strip only for three visible tiles (%i)', count => {
+  const paths = Array.from({ length: count }, (_, i) => i + '.png')
+  const html = renderToStaticMarkup(<CardImages settings={settings} row={{ 'image.path': paths }} />)
+  expect(html.includes('data-strip')).toBe(count === 3)
+  expect(html.includes('@[54rem]:grid-cols-3')).toBe(count === 3)
+  expect(html.match(/loading="lazy"/g)).toHaveLength(count)
+})

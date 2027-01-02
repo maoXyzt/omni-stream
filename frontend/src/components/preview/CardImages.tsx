@@ -51,7 +51,8 @@ export function CardImages({ row, settings, compact, onOpen }: {
   const visible = items.slice(0, limit)
   const multiple = visible.length > 1
   return (
-    <div className={cn('grid min-w-0 gap-1', multiple ? 'grid-cols-2' : 'grid-cols-1')}>
+    <div data-strip={visible.length === 3 || undefined} className={cn('grid min-w-0 gap-1', multiple ? 'grid-cols-2' : 'grid-cols-1',
+      visible.length === 3 && '@[54rem]:grid-cols-3')}>
       {visible.map((image, i) => {
         const { path, field, index } = image
         const tall = visible.length === 3 && i === 0
@@ -60,7 +61,8 @@ export function CardImages({ row, settings, compact, onOpen }: {
         const resolution = resolveImage(base, path)
         return (
           <div key={JSON.stringify([field, index, path])}
-            className={cn('group/tile relative min-w-0', tall && 'row-span-2',
+            className={cn('group/tile relative min-w-0', tall && 'row-span-2 @[54rem]:row-span-1',
+              visible.length === 3 && '@[54rem]:[--tile-height:calc(var(--media-height)*0.52)]',
               half && '[--tile-height:calc((var(--media-height)-0.25rem)/2)]')}>
             <SetupImage framed dimensions={count === 1 ? recordDimensions(row) : undefined} resolution={resolution}
               storage={base.ok ? base.target.name : ''} onRepair={onRepair && (() => onRepair(field, path))}

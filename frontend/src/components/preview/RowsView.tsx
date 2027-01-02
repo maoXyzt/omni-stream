@@ -115,7 +115,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   )
   const columns = source.columns
   // Wait for the menu to release its focus trap before opening another layer.
-  const pendingTool = useRef<'rules' | 'health' | 'matrix' | null>(null)
+  const pendingTool = useRef<'rules' | 'health' | 'matrix' | 'jump' | 'sample' | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   // pageIndex lives in `?page=N` so reloads + shared links land on the
@@ -465,7 +465,7 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
   return (
     <div className={cn('flex h-full min-h-0 flex-col gap-2', (setup || draft) && 'lg:pr-[28rem]')}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs tabular-nums text-muted-foreground xl:gap-x-2">
           {!sampling && <span>{formatRowRange(renderedPageIndex, ROWS_PAGE, rows.length, totalRows)}</span>}
           {!sampling && source.kind !== 'parquet' && source.kind !== 'folder' && <PartialInfoNotice format={source.kind} compact />}
           {diagnostics?.skippedLines && diagnostics.skippedLines > 0 && (
@@ -498,9 +498,9 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
             <Button size="icon-xs" variant="outline" aria-label="Next sample" title="Next sample" disabled={!pageSettled || cursor + 1 === sequence.length} onClick={() => visit(sequence[cursor + 1], sample)}><ChevronRight /></Button>
             <Button size="xs" variant="ghost" onClick={() => visit(sequence[cursor])} aria-label="End sample">End<span className="hidden sm:inline"> sample</span></Button>
           </div>}
-          <Button size="sm" variant="ghost" className={sampling ? "hidden sm:inline-flex" : "max-sm:px-1"} title="Go to row (G)" disabled={!pageSettled || !rows.length}
+          <Button size="sm" variant="ghost" className="hidden sm:inline-flex max-xl:px-1" title="Go to row (G)" disabled={!pageSettled || !rows.length}
             onClick={() => setNavigation('jump')}>Go to <kbd className="hidden text-xs text-muted-foreground lg:inline">G</kbd></Button>
-          {!sampling && <Button size="sm" variant="ghost" className="max-sm:px-1" title="Sample records and check images" disabled={!pageSettled || !rows.length}
+          {!sampling && <Button size="sm" variant="ghost" className="hidden sm:inline-flex max-xl:px-1" title="Sample records and check images" disabled={!pageSettled || !rows.length}
             onClick={() => setNavigation('sample')}><Shuffle />Sample</Button>}
           {pageSettled && rows.length > 0 && !viewing && <CardShortcuts start={pageStart} length={rows.length} more={hasMore}
             current={activeRow ? rowNumber : null} sequence={sampling ? sequence : undefined}
@@ -539,8 +539,12 @@ function RowsContent({ fileKey, source, storage, loading }: RowsViewProps & {
               event.preventDefault()
               if (tool === 'rules') setDialogOpen(true)
               else if (tool === 'matrix') updateGrid('[]')
-              else setNavigation('health')
+              else setNavigation(tool)
             }}>
+              <DropdownMenuItem className="sm:hidden" disabled={!pageSettled || !rows.length}
+                onSelect={() => { pendingTool.current = 'jump' }}>Go to row</DropdownMenuItem>
+              {!sampling && <DropdownMenuItem className="sm:hidden" disabled={!pageSettled || !rows.length}
+                onSelect={() => { pendingTool.current = 'sample' }}><Shuffle />Sample</DropdownMenuItem>}
               <DropdownMenuItem onSelect={() => { pendingTool.current = 'rules' }}><Settings2 />Advanced rules</DropdownMenuItem>
               {images && <DropdownMenuItem disabled={!pageSettled || !rows.length}
                 onSelect={() => { pendingTool.current = 'matrix' }}><Images />Experiment grid</DropdownMenuItem>}

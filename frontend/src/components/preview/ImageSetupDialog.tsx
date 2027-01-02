@@ -1,6 +1,6 @@
 import { fieldValue } from '@/lib/nested-fields'
 import { NestedFields } from './NestedFields'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Folder, FolderOpen, Loader2 } from 'lucide-react'
 import { useInfiniteListFiles } from '@/hooks/use-storage'
 import { fieldLocation, imageBase, imageLocations, imagePaths, type FieldOverride, MAX_IMAGE_FIELDS, resolveImage, type ImageSetup } from '@/lib/image-setup'
@@ -38,11 +38,17 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
   const [sample, setSample] = useState(repair.field ?? fields[0])
   const [search, setSearch] = useState('')
   const [overrides, setOverrides] = useState<FieldOverride[]>(saved?.overrides ?? [])
+  const [openFields, setOpenFields] = useState(() => new Map<string, boolean>(overrides.map(item => [item.field, true])))
+  function disclose(name: string, open: boolean) {
+    setOpenFields(prev => new Map(prev).set(name, open))
+  }
   const [drag, setDrag] = useState<number | null>(null)
-  const available = [...new Set([...fields, ...detected, ...columns, ...rows.flatMap(Object.keys)])]
+  const rowKeys = useMemo(() => rows.flatMap(Object.keys), [rows])
+  const available = [...new Set([...fields, ...detected, ...columns, ...rowKeys])]
   const names = available.filter((name) => name && name.toLowerCase().includes(search.toLowerCase()))
   const field = fields.includes(sample) ? sample : fields[0]
   const override = overrides.find(item => item.field === field)
+  const showOverrides = openFields.get(field) ?? false
   const activeOverrides = overrides.filter(item => fields.includes(item.field))
   const setup = { fields, storage, root, overrides: activeOverrides.length ? activeOverrides : undefined }
   const { baseFor, problem } = imageLocations(setup, storages, fileKey, source)
@@ -129,14 +135,17 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
             </fieldset>
             {problem && (!storageAlert || storages.length > 0) && (
               <div role="alert" className="break-all text-xs text-destructive">
-                <button type="button" className="font-medium underline" onClick={() => setSample(problem.field)}>{problem.field}</button>
+                <button type="button" className="font-medium underline" onClick={() => { setSample(problem.field); disclose(problem.field, true) }}>{problem.field}</button>
                 {' · '}{problem.reason}
               </div>
             )}
           </div>
           <div className="min-w-0 rounded-lg border bg-muted/20 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="shrink-0 text-sm font-medium">Field settings</span>
+              <button type="button" className="shrink-0 text-sm font-medium hover:underline pointer-coarse:min-h-11"
+                disabled={!field} aria-expanded={!!showOverrides} onClick={() => disclose(field, !showOverrides)}>
+                Field settings {showOverrides ? '−' : '+'}
+              </button>
               {fields.length > 0 && (
                 <select aria-label="Preview field" className="h-8 min-w-0 rounded-md border bg-background px-1 text-xs"
                   value={field} onChange={(e) => setSample(e.target.value)}>
@@ -146,7 +155,7 @@ export function ImageSetupDialog({ fileKey, source, storages, storageAlert, rows
                 </select>
               )}
             </div>
-            {field && (
+            {field && showOverrides && (
               <div className="mb-3 space-y-2 border-b pb-3">
                 <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
                   <label className="flex items-center gap-1.5 pointer-coarse:min-h-10">

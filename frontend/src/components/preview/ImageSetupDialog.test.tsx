@@ -42,17 +42,35 @@ it('edits the repaired field independently, reorders it and drops deselected ove
 it('uses a non-submitting button to select the field with an unavailable storage', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const root = createRoot(document.createElement('div'))
+  const ownKeys = vi.fn(Reflect.ownKeys)
+  const rows = [new Proxy<Record<string, unknown>>({ photo: 'a.png' }, { ownKeys })]
   const saved = { fields: ['photo', 'mask'], root: '/', storage: 'data',
     overrides: [{ field: 'mask', storage: 'offline' }] }
   try {
     await act(async () => root.render(<ImageSetupDialog fileKey="train.jsonl" source="data"
       storages={[{ name: 'data', type: 'local', valid: true, writeable: false }]}
-      storageAlert={null} rows={[]} columns={[]} detected={[]} saved={saved}
+      storageAlert={null} rows={rows} columns={[]} detected={[]} saved={saved}
       repair={{}} onApply={vi.fn()} onClose={vi.fn()} />))
+    const settings = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Field settings'))!
+    expect(settings.getAttribute('aria-expanded')).toBe('false')
+    act(() => settings.click())
+    expect(document.body.textContent).toContain('Custom storage')
+    const picker = document.querySelector<HTMLSelectElement>('[aria-label="Preview field"]')!
+    function select(name: string) {
+      act(() => { picker.value = name; picker.dispatchEvent(new Event('change', { bubbles: true })) })
+    }
+    select('mask')
+    act(() => settings.click())
+    select('photo')
+    expect(settings.getAttribute('aria-expanded')).toBe('true')
+    expect(ownKeys).toHaveBeenCalledOnce()
     const repair = document.querySelector<HTMLButtonElement>('[role=alert] button')!
     expect(repair.type).toBe('button')
     act(() => repair.click())
+    expect(settings.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector<HTMLSelectElement>('[aria-label="Preview field"]')!.value).toBe('mask')
+    act(() => document.querySelector<HTMLInputElement>('input[type=checkbox]')!.click())
+    expect(settings.getAttribute('aria-expanded')).toBe('true')
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()

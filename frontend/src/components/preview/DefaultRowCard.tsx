@@ -55,7 +55,9 @@ export function DefaultRowCard({ preview, loadFull, index, row, ctx, images, onR
         grid ? 'flex-col' : compact ? 'flex-col @[24rem]:flex-row' : 'flex-col @[36rem]:flex-row')}>
         {images && !chat && (
           <div style={{ '--media-width': width[view.size], '--media-height': height[view.size] } as CSSProperties}
-            className={cn('w-full min-w-0 shrink-0', !grid && hasContent &&
+            className={cn('w-full min-w-0 shrink-0',
+              !grid && hasContent && '@[54rem]:has-[[data-strip]]:w-[min(45%,calc(var(--media-width)*1.7))]',
+              !grid && hasContent &&
               (compact ? '@[24rem]:w-[min(30%,var(--media-width))]' : '@[36rem]:w-[min(35%,var(--media-width))]'))}>
             <CardImages compact={compact} onOpen={onOpen} row={row} settings={images} />
           </div>
@@ -63,7 +65,7 @@ export function DefaultRowCard({ preview, loadFull, index, row, ctx, images, onR
         {(hasContent || (!chat && !images)) && (
           <div className="w-full min-w-0 flex-1">
             <dl className={cn('grid gap-x-3',
-              grid ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))]',
+              grid ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))]' : 'grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))]',
               compact ? 'gap-y-0.5' : 'gap-y-2')}>
               {visibleKeys.map(name => {
                 const value = fieldValue(row, name)
